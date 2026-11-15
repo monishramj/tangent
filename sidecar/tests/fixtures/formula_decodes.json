@@ -1,0 +1,55 @@
+{
+  "provenance": "Made up for this test, with the mistakes the formula reader really made (see docs/formula-check-2026-11.md). No course material.",
+  "examples": [
+    {
+      "id": "1",
+      "orig": "\\sigma_{\\bar X}=12/\\sqrt{36}=12/6=2\\ \\mathrm{cm}",
+      "decoded": "\\sigma _ { \\bar { X } } = \\frac { 1 2 } { \\sqrt { 3 6 } } = \\frac { 1 2 } { 6 } = 2 \\ c m"
+    },
+    {
+      "id": "3",
+      "orig": "\\mathrm{SE}_{old}/\\mathrm{SE}_{new}=(\\sigma/\\sqrt{n_{old}})/(\\sigma/\\sqrt{n_{new}})=\\sqrt{n_{new}/n_{old}}=\\sqrt{81/9}=3",
+      "decoded": "\\text {In general} \\colon \\frac { \\text {SE} _ { o l d } } { \\text {SE} _ { n e w } } = \\frac { \\sigma / \\sqrt { n _ { o l d } } } { \\sigma / \\sqrt { n _ { n o w } } } = \\sqrt { \\frac { n _ { n o w } } { n _ { o l d } } } = \\sqrt { \\frac { 8 1 } { 9 } } = 3 ."
+    },
+    {
+      "id": "4",
+      "orig": "\\text{We need }\\sigma/\\sqrt n\\le1,\\text{ which gives }\\sqrt n\\ge\\sigma=9,\\text{ so }n\\ge81.",
+      "decoded": "\\ W \\text { need } \\frac { \\sigma } { \\sqrt { n } } \\leq 1 , \\text { which gives } \\sqrt { n } \\geq \\sigma = 9 , \\text { so } n \\geq 8 1 ."
+    },
+    {
+      "id": "8",
+      "orig": "4=30/\\sqrt n\\Rightarrow\\sqrt n=30/4\\Rightarrow n=(30/4)^2=900/16=56.25",
+      "decoded": "4 = \\frac { 3 0 } { \\sqrt { n } } \\, \\Longrightarrow \\, \\sqrt { n } = \\frac { 3 0 } { 4 } \\, \\Longrightarrow \\, n = \\left ( \\frac { 3 0 } { 4 } \\right ) ^ { 2 } = \\frac { 9 0 0 } { 1 6 } = 5 6 . 2 5"
+    },
+    {
+      "id": "11",
+      "orig": "P(X>70)=P(Z>(70-64)/4)=P(Z>1.50)=1-0.9332=0.0668",
+      "decoded": "P ( X > 7 0 ) = P \\left ( Z > \\frac { 7 0 - 6 4 } { 4 } \\right ) = P ( Z > 1 . 5 0 ) = 1 - 0 . 9 3 2 = 0 . 0 6 6 8"
+    },
+    {
+      "id": "14",
+      "orig": "P(\\bar X>21)=P(Z>(21-20)/0.8)=P(Z>1.25)=1-\\Phi(1.25)=1-0.8944=0.1056",
+      "decoded": "P ( \\bar { X } > 2 1 ) & = P \\left ( Z > \\frac { 2 1 - 2 0 } { 0 . 8 } \\right ) = P ( Z > 1 . 2 5 ) \\\\ & = 1 - \\Phi ( 1 . 2 5 ) = 1 - 0 . 8 9 4 4 = 0 . 1 0 5 6"
+    },
+    {
+      "id": "18",
+      "orig": "P(\\bar X>85)\\approx P(Z>(85-80)/2.5)=P(Z>2.00)=1-0.9772=0.0228",
+      "decoded": "P ( \\bar { X } > 8 5 ) \\approx P \\left ( Z > \\frac { 8 5 - 8 0 } { 2 . 5 } \\right ) = P ( Z > 2 . 0 0 ) = 1 - 0 . 9 7 7 2 = 0 . 0 2 2 8"
+    },
+    {
+      "id": "22",
+      "orig": "\\sigma_{\\bar X}=6/\\sqrt{144}=0.5\\ \\mathrm{kg}",
+      "decoded": "\\sigma _ { X } = \\frac { 6 } { \\sqrt { 1 4 4 } } = 0 . 5 \\, k g"
+    },
+    {
+      "id": "25",
+      "orig": "\\mu=np=60,\\quad\\sigma^2=np(1-p)=150(0.4)(0.6)=36;\\quad X\\overset{approx}{\\sim}N(60,36),\\quad\\sigma=\\sqrt{36}=6.00",
+      "decoded": "\\mu = n p = 6 0 , \\quad \\sigma ^ { 2 } = n p ( 1 - p ) = 1 5 0 ( 0 . 4 ) ( 0 . 6 ) = 3 6 \\\\ \\\\ X ^ { \\text {approx} } \\sim N ( 6 0 , 3 6 ) , \\quad \\text {with } \\sigma = \\sqrt { 3 6 } = 6 . 0 0"
+    },
+    {
+      "id": "28",
+      "orig": "\\bullet\\ n(1-p)=400(0.97)=388\\ge10\\quad\\checkmark",
+      "decoded": "\\bullet \\ n ( 1 - p ) = 4 0 0 ( 0 . 9 7 ) = 3 8 8 \\geq 1 0 \\, \\sqrt { \\ }"
+    }
+  ]
+}
