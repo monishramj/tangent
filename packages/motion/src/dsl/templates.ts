@@ -2,6 +2,7 @@
 // objects and word-anchored actions. Layout, sizing and timing live here, so a weak model can't make a clunky frame.
 // Positions are stage fractions on a 16:9 stage. Anchors: a phrase from `say` if it occurs exactly once, else "@f".
 import { z } from "zod";
+import { fraction, grouping, canGroup, canSplit, groupAnswer, fractionText } from "./partition";
 import { pictureFor } from "./pictures";
 import { canRaise, sample } from "./averages";
 import { Tangenter, addTangenter, type Presenter } from "./tangenter";
@@ -28,6 +29,8 @@ export const TEMPLATES = {
     other: z.object({ pose: Pose.default("stand"), says: s.optional() }).optional() }),
   diagram: z.object({ title: s.optional(), nodes: z.array(Node).min(2).max(8), edges: z.array(z.object({ from: s, to: s, label: z.string().optional() })).default([]),
     pulse: z.array(z.tuple([s, s])).max(4).optional() }),
+  groups: z.object({ ...grouping, title:s, ...at, answerAt:s.optional() }).refine(canGroup, "Need at least one item per group"),
+  fraction: z.object({ ...fraction, title:s, ...at, answerAt:s.optional() }).refine(canSplit, "Show at most one whole and 24 pieces after cutting"),
   averages: z.object({ ...sample, title: s, label: s.optional(), middleAt: s.optional(), meanAt: s.optional(), ...at, whyAt: s.optional() })
     .refine(canRaise, "raiseTo must exceed the largest observation"),
   worked: z.object({ title: s, steps: z.array(z.object({ tex: s, why: s, ...at })).min(2).max(3) }),
@@ -46,13 +49,26 @@ export const TEMPLATES = {
 export type TemplateName = keyof typeof TEMPLATES;
 export const VARIANTS: Record<TemplateName, string[]> = {
   title: ["slam", "punch", "words", "stack"], stat: ["center", "side"], versus: ["split", "cards"], list: ["column", "grid", "steps"],
-  character: ["left", "right", "duo"], diagram: ["flow-h", "flow-v", "cycle", "hub", "datapath", "layers"], averages: ["default"], worked: ["steps"], math: ["derive", "focus"],
+  character: ["left", "right", "duo"], diagram: ["flow-h", "flow-v", "cycle", "hub", "datapath", "layers"], groups: ["counters","coins","people","tickets","books"], fraction: ["wheel","strip"], averages: ["default"], worked: ["steps"], math: ["derive", "focus"],
   code: ["walk"], array: ["default"], tree: ["default"], chart: ["bars", "line"], figure: ["kenburns"], gif: ["full", "center"],
   callout: ["underline", "box", "punch"], table: ["default"], ...VOCAB_VARIANTS, ...tCodex.VARIANTS, ...tAgy.VARIANTS, ...tClaude.VARIANTS,
 };
-/** The variant a beat actually gets: the requested one if valid, else a rotation by beat index. */
-export const resolveVariant = (template: TemplateName, variant: string | undefined, b: number) =>
-  variant && VARIANTS[template].includes(variant) ? variant : template === "gif" ? "full" : VARIANTS[template][b % VARIANTS[template].length];
+/** A station in the timeline cannot tell us whether the items are books or people. */
+export function resolveVariant(template: TemplateName, variant: string | undefined, b: number, beat?: { say:string; data?:unknown }) {
+  if (variant && VARIANTS[template].includes(variant)) return variant;
+  if (template === "gif") return "full";
+  if (template === "groups" || template === "fraction") {
+    const title = (beat?.data as {title?:unknown} | undefined)?.title;
+    const topic = (typeof title === "string" ? title : "") + " " + (beat?.say ?? "");
+    if (template === "fraction") return /\b(ribbons?|lengths?|meters?|strips?|bars?|ropes?|tape)\b/i.test(topic) ? "strip" : "wheel";
+    if (/\b(tickets?|passes|coupons?)\b/i.test(topic)) return "tickets";
+    if (/\b(books?|novels?|textbooks?)\b/i.test(topic)) return "books";
+    if (/\b(coins?|cents?|tokens?)\b/i.test(topic)) return "coins";
+    if (/\b(people|players?|students?|kids?|friends?|children|guests?)\b/i.test(topic)) return "people";
+    return "counters";
+  }
+  return VARIANTS[template][b % VARIANTS[template].length];
+}
 
 const Sticker = z.object({ ...visual, ...at }).refine(x => x.icon || x.emoji, "sticker needs icon or emoji");
 export const TemplateBeat = z.object({
@@ -285,6 +301,25 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
     (d.pulse ?? []).map(([f, t]) => edgeIds.get(`${f}>${t}`)).filter(Boolean)
       .forEach((id, i, all) => c.act({ at: frac(.78 + .18 * i / Math.max(1, all.length)), do: "pulse", target: id }));
   },
+  groups(c,d,v) {
+    const [when, answer] = orderedAnchors(c.say,[.32,.74],[d.at,d.answerAt]);
+    c.add({ id:c.id("title"), type:"text", x:.5, y:.105, size:.082, text:d.title, weight:"bold", maxW:.89, maxH:.13, opacity:1 }, "@0", {style:"type"});
+    const id = c.key(c.add({id:c.id("groups"), type:"groups", count:d.count, groups:d.groups, motif:v, x:.5,y:.5}, "@0", {style:"stagger",duration:.82}));
+    c.act({at:when,do:"transform",target:id,snap:1,duration:1.25,easing:"linear"});
+    c.add({id:c.id("answer"),type:"text",x:.5,y:.89,size:.089,text:groupAnswer(d.count,d.groups),weight:"bold",maxW:.86,maxH:.12,opacity:1},answer,{style:"type"});
+  },
+  fraction(c,d,v) {
+    const [when, answer] = orderedAnchors(c.say, [.42,.75], [d.at,d.answerAt]);
+    c.add({id:c.id("title"),type:"text",text:d.title,x:.07,y:.24,align:"left",weight:"bold",opacity:1,size:.075,maxW:.37,maxH:.22},"@0",{style:"type"});
+    const id = c.key(c.add({id:c.id("fraction"),type:"fraction",kind:v,x:.712,y:.5,numerator:d.numerator,denominator:d.denominator,split:d.split},
+      d.split ? "@0" : when,{style:"stagger",duration:.9}));
+    c.add({id:c.id("amount"),type:"text",text:fractionText(d),x:.255,y:d.split ? .49 : .56,size:.165,maxW:.35,weight:"bold",opacity:1},d.split?"@0":when,{style:"pop"});
+    if (d.split) {
+      c.act({at:when,do:"transform",target:id,snap:1,duration:.92,easing:"linear"});
+      c.add({id:c.id("equal"),type:"text",text:"= "+fractionText(d,true),color:PAPER.accent,x:.255,y:.728,size:.122,
+        maxW:.37,weight:"bold",opacity:1},answer,{style:"type"});
+    }
+  },
   averages(c, d) {
     const { title, label, values, raiseTo, motif } = d;
     c.add({ id: c.id("title"), type: "text", text: title, align: "left", x: .05, y: .122, size: .13, maxH: .17, maxW: .66, opacity: 1, weight: "bold" }, "@0", { style: "type", duration: .63 });
@@ -501,7 +536,7 @@ export function expandTemplates(raw: unknown, initial: SceneObject[] = []): { sc
       const data = schema.safeParse(beat.data ?? {});
       if (!data.success) for (const i of data.error.issues) errors.push({ path: `beats[${b}].data${issuePath(i.path)}`, message: `${beat.template}: ${i.message}`, beat: b });
       else {
-        const variant = resolveVariant(beat.template, beat.variant, b);
+        const variant = resolveVariant(beat.template, beat.variant, b, beat);
         try { (EXPAND[beat.template] as (c: C, d: unknown, v: string) => void)(c, data.data, variant); }
         catch (e) { errors.push({ path: `beats[${b}].data`, message: `${beat.template}: ${e instanceof Error ? e.message : String(e)}`, beat: b }); }
       }
@@ -579,6 +614,8 @@ export const TEMPLATE_GUIDE = `Templates (beat.template + beat.variant + beat.da
 - list {title?, items:[{text, icon?|emoji?, at?}] 2-5} column|grid|steps. Properties, causes, ordered steps.
 - character {pose, poseTo?, says?, thinks?, icon?|emoji?, other?:{pose, says?}} left|right|duo. Poses: ${Pose.options.join(", ")}. A stick figure reacting, asking, explaining; duo = a dialogue.
 - diagram {title?, nodes:[{id,label,icon?,shape?,sub?,at?}] 2-8, edges:[{from,to,label?}], pulse?:[[from,to]]} flow-h|flow-v|cycle|hub|datapath|layers. Flowcharts (shape: decision|terminal|io|database|rect), processes, cycles, architecture (datapath: ALU/MUX/register/memory blocks with signals pulsing along wires), layered stacks.
+- groups {title,count:2-30,groups:2-6,at?,answerAt?} counters|coins|people|tickets|books. Integer division.
+- fraction {title,numerator,denominator,split?,at?,answerAt?} wheel|strip. Split each piece equally.
 - averages {title,values:3-7 integers,label?,raiseTo?,at?,motif?} mean & median. Optionally raise maximum at phrase at. Bags for deliveries, cards otherwise.
 - worked {title, steps:[{tex,why,at?}] 2-3}. Pair each equation with the reason for the change. Keep exact values here while the voice explains why.
 - math {steps:[latex] 1-4, notes?:[{text, at?}]} derive|focus. Equations; derive shows each step.

@@ -1,6 +1,7 @@
 // What is ON SCREEN right now, as compact text for the tutor prompt (a cheap model can't see pixels reliably).
 // Pure: (scene, applyEventsAt state) -> lines like `arr (Array): [9, 4, 7, 1, 3], slot 0 highlighted`.
 import type { Scene, SceneObject, TreeNode } from "../dsl/schema";
+import { fractionText } from "../dsl/partition";
 import { fromLevel } from "../dsl/trees/shared";
 import type { ObjState, SceneState } from "./scene";
 import type { GraphSnap, SeqSnap } from "../dsl/components";
@@ -42,6 +43,8 @@ function detail(o: SceneObject, s: ObjState): { tag: string; info: string } {
     case "emoji": return { tag: `emoji ${o.char}`, info: parts(o.label && q(o.label), hl) };
     case "person": return { tag: `stick figure, pose ${s.pose ?? o.pose}`, info: parts(o.label && q(o.label), hl) };
     case "gif": return { tag: "reaction gif", info: parts(o.query && q(o.query), o.caption && `caption ${q(o.caption)}`) };
+    case "groups": return {tag:"grouping",info:parts(o.count + " " + o.motif, s.snap === 1 && o.groups + " groups", "slot[i] in dealing order")};
+    case "fraction": return {tag:o.kind,info:parts(fractionText(o), s.snap === 1 && (s.snapP ?? 1) === 1 && "same area as " + fractionText(o,true), o.kind === "wheel" ? "slot[0] clockwise from top" : "slot[0] from left")};
     case "averages": {
       const step = Number(s.snap), { sorted, median, mean } = averages(o, step);
       return { tag: "ordered observations", info: parts(sorted.join(", "), step >= 1 && "median " + median, step >= 2 && "mean " + decimal(mean)) };

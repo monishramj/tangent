@@ -4,6 +4,8 @@ import type { TemplateName } from "@motion/dsl/templates";
 // the instructions or require a particular drawing because of a keyword.
 // Keep this data independent of the renderer so scripting stays lightweight.
 const choices = {
+  groups: [/\b(?:divide[ds]? equally|shared? equally|groups? of|equal groups|remainder|left over|split evenly|integer division|distributed evenly)\b/gi, "{title,count:2-30,groups:2-6,at?,answerAt?} deal whole items equally. Optional variant coins|people|tickets|books"],
+  fraction: [/\b(?:fractions?|numerator|denominator|halves|thirds|quarters|equal pieces|equal parts)\b/gi, "{title,numerator,denominator:2-16,split?,at?,answerAt?} wheel|strip. Up to one whole, split=parts per slice, max 24 total"],
   timeline: [/\b(?:1[5-9]\d\d|20\d\d|timeline|chronolog\w+|decades?|centuries|historical)\b/gi, "{events:[{date,text,at?}] 2-6} dated changes"],
   numberline: [/\b(?:intervals?|inequalit(?:y|ies)|endpoints?|number line|upper bound|lower bound)\b|[≤≥]/gi, "{min,max,intervals:[{from,to,openFrom?,openTo?,at?}]} bounds"],
   venn: [/\b(?:overlap\w*|intersections?|mutually exclusive|union of|in common|venn)\b/gi, "{sets:[{label,items}] 2-3,both:[shared items]} overlap"],
