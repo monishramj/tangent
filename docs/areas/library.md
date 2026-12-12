@@ -10,9 +10,11 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 
 - Recent videos lists only saved bundles with scenes and opens them directly (never regenerates); old localStorage recent shortcuts are ignored. Generate again = open the PDF and use Make a video.
 
-- Scrollbars hidden app-wide (`src/index.css`); scrolling still works.
+- The library uses thin scrollbars in the workspace and sidebar.
 
 ## Log
+- 2026-12-12 The light library has a compact folder sidebar and a searchable list of sources and videos.
+  Cmd/Ctrl+F focuses search. The source view places generation controls beside section selection.
 - 2026-11-18 Row menus no longer open under later rows: folder-row and .tl-content entry animations use fill `backwards` (a kept transform made each row a stacking context) and any row/heading with an open menu gets z-index 40. CSS only; checked in rebuilt app.
 - 2026-11-18 Source row menu: folders are menuitemradio items (the native <select> inside the focus-closing popover closed before a pick landed in WKWebView) plus "Delete…" with inline confirm; delete removes the source, its cached IR and the videos it owns (bundle recovery would otherwise restore it), never the file. Compose rows: "1 section", "Not transcribed yet". Evidence: Home tests.
 - 2026-11-17 Make video panel stays pinned in short windows (<650px, incl. the default 800x600) in compact form; before, a 1926-section outline meant scrolling past every row to reach it. CSS only; not rebuilt.

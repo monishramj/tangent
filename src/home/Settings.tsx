@@ -35,7 +35,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
   };
   return <LibraryShell onHome={onBack} wide>
     <button className="tl-back" onClick={onBack}><Icon icon={ArrowLeft01Icon} size={16} />Home</button>
-    <div className="tl-heading"><div><h1>Settings</h1><p>Make yourself at home.</p></div></div>
+    <div className="tl-heading"><div><h1>Settings</h1></div></div>
     <div className="tl-settings-layout">
       <nav className="tl-settings-nav" aria-label="Settings sections">{sections.map(name => <button type="button" key={name} aria-current={section === name ? 'page' : undefined} aria-controls={`settings-${sections.indexOf(name)}`} onClick={() => setSection(name)}>{name}</button>)}</nav>
       <div className="tl-settings">
