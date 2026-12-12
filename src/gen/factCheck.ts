@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { LLMProvider } from "../llm/provider";
 import { dataBlock, dataReminder, dataRule } from "./sanitize";
 import { checkGrounding, checkScript, parseRepair, SCRIPT_OPTS, type Beat } from "./script";
+import { screenText } from "./grounding";
+import { terms } from "../tutor/retrieve";
 import { devlog } from "../devlog";
 
 /** Step 12: does each beat's narration say what its source paragraphs say? Production sessions enable this after
@@ -13,9 +15,38 @@ export type Source = { id: string; markdown: string };
 const Answer = z.array(z.object({ beat: z.number().int(), verdict: z.enum(["supported", "unsupported", "unclear"]), anchor: z.string().optional() }));
 const sourceText = (sources: Source[]) => sources.map(p => `[${p.id}] ${p.markdown}`).join("\n\n");
 
+/** Keep citations intact. Fill spare space with lexical matches (a cite can be wrong)
+ * and nearby explanations. Without valid citations leave the evidence set unchanged. */
+export function sceneEvidence(beats: Beat[], sources: Source[], budget = 12_000): Source[] {
+  const cost = (s: Source) => s.id.length + s.markdown.length + 5;
+  if (sources.reduce((n, s) => n + cost(s), 0) <= budget) return sources;
+  const known = new Set(sources.map(s => s.id));
+  if (beats.some(b => !b.passages?.length || b.passages.some(id => !known.has(id)))) return sources;
+  const picked = new Set(beats.flatMap(b => b.passages ?? []));
+  const keywords = new Set(terms(beats.map(b => b.say).join(" ")));
+  const candidates: { index: number; score: number }[] = [];
+  sources.forEach((s, index) => {
+    if (picked.has(s.id)) { budget -= cost(s); return; }
+    const adjacent = picked.has(sources[index - 1]?.id) || picked.has(sources[index + 1]?.id);
+    const hits = new Set(terms(s.markdown).filter(t => keywords.has(t))).size;
+    if (hits || adjacent) candidates.push({ index, score: hits + (adjacent ? 2 : 0) });
+  });
+  for (const { index } of candidates.sort((a, b) => b.score - a.score)) {
+    const s = sources[index];
+    if (cost(s) > budget) continue;
+    picked.add(s.id);
+    budget -= cost(s);
+  }
+  return sources.filter(s => picked.has(s.id));
+}
+
 function prompt(beats: Beat[], sources: Source[]): string {
-  const rows = beats.map((b, beat) => ({ beat, say: b.say, cited: b.passages ?? [] }));
-  return `Fact-check narration against its source. For each beat decide whether everything it states as fact (numbers, names, definitions, claims) is stated or directly implied by the source paragraphs. Jokes, analogies and signposting are fine. Verdicts: "supported", "unsupported" (a number, name or claim differs from or is missing in the source), or "unclear" (cannot tell). For a supported beat also give "anchor": the id of the source paragraph that best supports it, which may differ from the cited ids. Return JSON only: [{"beat": number, "verdict": string, "anchor"?: string}], one entry per beat.
+  const rows = beats.map((b, beat) => {
+    const labels = screenText(typeof b.visual?.template === "string" ? b.visual.template : undefined, b.visual?.data);
+    const drawing = labels.join(" | ").slice(0, 280);
+    return { beat, say: b.say, cited: b.passages ?? [], ...(drawing ? { drawing } : {}) };
+  });
+  return `Fact-check narration against its source. For each beat decide whether everything it states as fact (numbers, names, definitions, claims) is stated or directly implied by the source paragraphs. When drawing is supplied, check its factual labels and calculations against the same evidence. A drawing may illustrate several neighboring lines. Jokes, analogies and signposting are fine. Verdicts: "supported", "unsupported" (a number, name or claim differs from or is missing in the source), or "unclear" (cannot tell). For a supported beat also give "anchor": the id of the source paragraph that best supports it, which may differ from the cited ids. Return JSON only: [{"beat": number, "verdict": string, "anchor"?: string}], one entry per beat.
 ${dataRule(["source", "narration"])}
 ${dataBlock("source", sourceText(sources))}
 ${dataBlock("narration", JSON.stringify(rows))}
@@ -36,11 +67,12 @@ export async function checkBeats(beats: Beat[], sources: Source[], provider: LLM
 
 /**
  * A supported beat whose cite anchor is not the supporting paragraph gets the right anchor; an unsupported beat gets
- * one targeted repair, is re-checked, and is cut if still unsupported (never all beats). `sayChanged` = narration
+ * one targeted repair and must pass re-check. If nothing survives, the caller skips this scene. `sayChanged` = narration
  * differs from the input, so the caller must redo that scene's audio.
  */
 export async function factCheckBeats({ beats, sources, provider }: { beats: Beat[]; sources: Source[]; provider: LLMProvider }): Promise<{ beats: Beat[]; sayChanged: boolean; checked: boolean; log: string[] }> {
   const log: string[] = [];
+  sources = sceneEvidence(beats, sources);
   const known = new Set(sources.map(s => s.id));
   const checks = await checkBeats(beats, sources, provider);
   const out = beats.map((b, i) => {
@@ -50,28 +82,29 @@ export async function factCheckBeats({ beats, sources, provider }: { beats: Beat
     return { ...b, passages: [anchor] };
   });
   const bad = checks.flatMap((c, i) => c.verdict === "unsupported" ? [i] : []);
-  let cut = new Set<number>(bad);
+  const cut = new Set<number>(bad);
   if (bad.length) try {
-    const prev = JSON.stringify(out.map(({ say, visualIntent, passages }) => ({ say, visualIntent, ...(passages ? { passages } : {}) })));
-    const fixed = parseRepair(await provider.complete(`These narration beats were judged unsupported by their source paragraphs. Rewrite ONLY beats ${bad.join(", ")} so every fact, number and claim comes from the source, keeping their meaning and place. If the source does not support the idea, say a plainly true one-sentence version of what it does say. Speech rules hold: short sentences, no parentheticals. Return JSON only: an object keyed by beat index, like {"${bad[0]}": {"say": "...", "visualIntent": "..."}}.\n${dataRule(["source", "previous_answer"])}\n${dataBlock("source", sourceText(sources))}\n${dataBlock("previous_answer", prev)}\n${dataReminder(["source", "previous_answer"])}`, SCRIPT_OPTS), out, bad);
+    const prev = JSON.stringify(out.map(({ say, visual, visualIntent, passages }) => ({ say, visualIntent: visual ?? visualIntent, ...(passages ? { passages } : {}) })));
+    const fixed = parseRepair(await provider.complete(`These narration beats were judged unsupported by their source paragraphs. Rewrite ONLY beats ${bad.join(", ")} so every fact, number and claim comes from the source, keeping their meaning and place. If the source does not support the idea, say a plainly true one-sentence version of what it does say. Correct the attached visualIntent in place and keep its timing cues aligned. Keep supported words unchanged if only the drawing is wrong. Use short sentences, no parentheticals. Return JSON only: an object keyed by beat index, like {"${bad[0]}": {"say": "...", "visualIntent": {...}}}.\n${dataRule(["source", "previous_answer"])}\n${dataBlock("source", sourceText(sources))}\n${dataBlock("previous_answer", prev)}\n${dataReminder(["source", "previous_answer"])}`, SCRIPT_OPTS), out, bad);
     if (fixed && fixed.length === out.length) {
       const repaired = bad.map(i => ({ ...fixed[i], ...(out[i].passages ? { passages: out[i].passages } : {}) }));
       // The repair must pass the same deterministic gates and the fact-check again, else the beat is cut.
       const again = await checkBeats(repaired, sources, provider);
       const all = sources.map(s => s.markdown).join("\n");
       bad.forEach((i, k) => {
-        if (repaired[k].say !== out[i].say && again[k].verdict !== "unsupported" && !checkScript([repaired[k]]).length && !checkGrounding([repaired[k]], all).length) {
+        const correctedDrawing = !!out[i].visual && !!repaired[k].visual
+          && JSON.stringify(repaired[k].visual) !== JSON.stringify(out[i].visual);
+        if ((repaired[k].say !== out[i].say || correctedDrawing) && again[k].verdict === "supported" && !checkScript([repaired[k]]).length && !checkGrounding([repaired[k]], all).length) {
           out[i] = repaired[k]; checks[i] = again[k]; cut.delete(i); log.push(`beat ${i}: repaired`);
         }
       });
     }
   } catch (e) { log.push(`repair failed: ${e instanceof Error ? e.message.slice(0, 80) : e}`); }
-  if (cut.size >= out.length) { log.push("all beats unsupported; kept"); cut = new Set(); }
   if (cut.size) log.push(`cut beats ${[...cut].join(", ")}`);
   const sayChanged = cut.size > 0 || out.some((b, i) => b.say !== beats[i].say);
   const unchecked = checks.flatMap((c, i) => !cut.has(i) && c.verdict !== "supported" ? [i] : []);
   if (unchecked.length) log.push(`unchecked beats ${unchecked.join(", ")}`);
-  return { beats: out.filter((_, i) => !cut.has(i)), sayChanged, checked: !unchecked.length, log };
+  return { beats: out.filter((_, i) => !cut.has(i)), sayChanged, checked: cut.size < out.length && !unchecked.length, log };
 }
 
 /** Share of factually correct beats (including wrong-anchor cases) flagged unsupported. */

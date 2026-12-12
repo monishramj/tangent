@@ -2,7 +2,7 @@
 import { expect, it, vi } from "vitest";
 vi.mock("../devlog", () => ({ devlog: vi.fn() }));
 import type { LLMProvider } from "../llm/provider";
-import { checkBeats, factCheckBeats, falseFlagRate } from "./factCheck";
+import { checkBeats, factCheckBeats, falseFlagRate, sceneEvidence } from "./factCheck";
 import type { Beat } from "./script";
 import fixtures from "./factCheck.fixtures.json";
 import { startSession } from "../pipeline/session";
@@ -63,10 +63,10 @@ it("cuts a beat whose repair is still unsupported or breaks the number gate", as
   expect(r.sayChanged).toBe(true);
 });
 
-it("never cuts every beat", async () => {
+it("drops a fully rejected group instead of reinstating contradicted claims", async () => {
   const r = await run([beat("A heap has 9 nodes.")], fake([[{ beat: 0, verdict: "unsupported" }]]));
-  expect(r.beats).toHaveLength(1);
-  expect(r.log).toContain("all beats unsupported; kept");
+  expect(r.beats).toHaveLength(0);
+  expect(r.log).toContain("cut beats 0");
   expect(r.checked).toBe(false);
 });
 
@@ -84,7 +84,26 @@ it("production sessions enable the measured fact-check by default", () => {
   expect(streamVideo).toHaveBeenCalledWith(expect.objectContaining({ factCheck: true }));
 });
 
-it("an unclear repair never marks the scene checked", async () => {
+it("an unclear repair cannot replace rejected content", async () => {
   const r = await run([beat("A heap has 9 nodes.")], fake([[{ beat: 0, verdict: "unsupported" }], [{ beat: 0, verdict: "unclear" }]], JSON.stringify({ 0: { say: "A heap has 7 nodes.", visualIntent: "x" } })));
-  expect(r).toMatchObject({ sayChanged: true, checked: false });
+  expect(r).toMatchObject({ beats: [], sayChanged: true, checked: false });
+});
+
+it("limits repeated chapter context without cutting the cited passage or losing a distant match", () => {
+  const chapter = Array.from({ length: 150 }, (_, i) => ({ id: "p" + i, markdown: "Unrelated passage. ".repeat(12) }));
+  chapter[80].markdown = "Inserting takes log n time.";
+  const checked = sceneEvidence([beat("Inserting takes log n time.")], chapter);
+  expect(checked.map(p => p.id)).toEqual(["p0", "p1", "p2", "p80"]);
+  expect(sceneEvidence([beat("A heap.", ["p1"])], chapter, 10)).toEqual([chapter[1]]);
+  expect(sceneEvidence([beat("A heap.", [])], chapter)).toBe(chapter);
+});
+
+it("checks factual labels in the same request and can repair just the picture", async () => {
+  const say = "Here's the heap.";
+  const card = (text: string) => ({ template: "callout", data: { text } });
+  const p = fake([[{ beat: 0, verdict: "unsupported" }], [{ beat: 0, verdict: "supported" }]],
+    JSON.stringify({ 0: { say, visualIntent: card("7 nodes") } }));
+  const r = await run([{ ...beat(say), visual: card("9 nodes") }], p);
+  expect(p.complete.mock.calls[0][0]).toContain('"drawing":"9 nodes"');
+  expect(r).toMatchObject({ sayChanged: false, checked: true, beats: [{ say, visual: card("7 nodes") }] });
 });

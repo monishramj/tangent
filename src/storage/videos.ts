@@ -92,12 +92,22 @@ export async function* replayStream(b: VideoBundle, gifSearch?: GifSearch | null
       try {
         // Resolve a copy so a late lookup cannot mutate a scene already playing.
         scene = await Promise.race([
-          search.then(async fn => { await resolveGifs(resolved, fn); return resolved; }),
+          search.then(async fn => { await resolveGifs(resolved, fn, undefined, 1500); return resolved; }),
           new Promise<Scene>(resolve => { timer = setTimeout(() => resolve(scene), 1500); }),
         ]);
       } finally { clearTimeout(timer); }
     }
     yield { type: "scene", sceneId: s.sceneId, scene, timeline: s.timeline, wavPath: s.audioFile, generationMs: 0, ...(s.factCheck ? { factCheck: s.factCheck } : {}), ...(s.passages ? { passages: s.passages } : {}), ...(s.passageIds ? { passageIds: s.passageIds } : {}), ...(s.sourceIds?.length ? { sourceIds: s.sourceIds } : {}) };
   }
-  if (b.checkpoints?.length) yield { type: "checkpoints", items: b.checkpoints };
+  if (b.checkpoints?.length) {
+    // Saved bundles omit the live skip cards. Map the original scene ID to
+    // its compressed replay position once, without modifying the bundle.
+    const positions = new Map(b.scenes.map((s, index) => [s.sceneId, index]));
+    const items = b.complete || !b.scenes.every(s => /^scene-\d+$/.test(s.sceneId)) ? b.checkpoints :
+      b.checkpoints.flatMap(cp => {
+        const afterScene = positions.get(`scene-${cp.afterScene + 1}`);
+        return afterScene === undefined ? [] : [{ ...cp, afterScene }];
+      });
+    yield { type: "checkpoints", items };
+  }
 }

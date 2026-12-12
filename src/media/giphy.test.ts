@@ -29,9 +29,11 @@ it("passes generation cancellation to a running GIF fetch", async () => {
   }));
   const scene = { scene: "s", beats: [], objects: [{ id: "g", type: "gif", query: "wow" }] } as unknown as Scene;
   const pending = resolveGifs(scene, giphySearch("KEY", fetchFn), controller.signal);
-  expect(fetchFn).toHaveBeenCalledWith(expect.any(String), { signal: controller.signal });
+  const child = fetchFn.mock.calls[0][1]?.signal;
+  expect(child?.aborted).toBe(false);
   controller.abort();
   await pending;
+  expect(child?.aborted).toBe(true);
   expect((scene.objects[0] as { src?: string }).src).toBeUndefined();
 });
 
@@ -73,4 +75,30 @@ it("a failed save leaves the flag alone", async () => {
   vi.mocked(invoke).mockRejectedValue("denied");
   await expect(saveGiphyKey("abc")).rejects.toBe("denied");
   expect(hasGiphyKey()).toBe(false);
+});
+
+it("simplifies empty searches, prefers lighter hits and preserves alternatives in a single request per query", async () => {
+  const hit = (name: string) => ({ images: { fixed_height: { url: "https://g/" + name }, original: { url: "https://g/big" } } });
+  const fetchFn = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ data: [] }))
+    .mockResolvedValueOnce(Response.json({ data: [{}, hit("one"), hit("two"), hit("three")] }));
+  const scene: Scene = { scene: "s", beats: [], objects: ["a", "b"].map(id => ({ id, type: "gif", query: "funny traffic jam" })) };
+  await resolveGifs(scene, giphySearch("KEY", fetchFn));
+  expect(fetchFn).toHaveBeenCalledTimes(2);
+  expect(String(fetchFn.mock.calls[1][0])).toContain("q=traffic%20jam&");
+  for (const gif of scene.objects) expect(gif).toMatchObject({ src: "https://g/one", alternates: ["https://g/two", "https://g/three"] });
+});
+
+it("lets narration proceed when an adapter stalls and ignores late hits", async () => {
+  vi.useFakeTimers();
+  try {
+    const scene: Scene = { scene: "s", beats: [], objects: [{ id: "a", type: "gif", query: "traffic jam" }] };
+    let done!: (url: string) => void;
+    const pending = resolveGifs(scene, () => new Promise(resolve => { done = resolve; }));
+    await vi.advanceTimersByTimeAsync(1200);
+    await pending;
+    done("https://g/late");
+    await Promise.resolve();
+    expect(scene.objects[0]).not.toHaveProperty("src");
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
 });

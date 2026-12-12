@@ -32,6 +32,11 @@ it("sends one segment per beat with a configurable gap and checks the segment co
   const audio = await sidecarTts(["One.", "Two."], { sceneId: "s", gapSec: 0.5 });
   expect(audio.segments).toHaveLength(2);
   expect(vi.mocked(invoke).mock.calls[0][1]).toMatchObject({ params: { segments: ["One.", "Two."], gap_sec: 0.5 } });
+  expect(vi.mocked(invoke).mock.calls[0][1]).not.toHaveProperty("params.natural_pauses");
+  await sidecarTts(["One.", "Two."]);
+  expect(vi.mocked(invoke).mock.calls[1][1]).toMatchObject({ params: { natural_pauses: true, gap_sec: BEAT_GAP_SEC } });
+  await sidecarTts(["One.", "Two."], { sceneId: "s", breathers: [1] });
+  expect(vi.mocked(invoke).mock.calls[2][1]).toMatchObject({ params: { natural_pauses: true, breathers: [1] } });
   await expect(sidecarTts(["One.", "Two.", "Three."])).rejects.toThrow(/segments/);
 });
 

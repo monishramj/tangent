@@ -1,9 +1,9 @@
 // GIPHY lookup for `gif` objects. Resolved at generation time and backfilled on replay when a saved GIF has no URL.
-// No key (Settings -> GIPHY) = no lookup: the renderer shows a framed reaction card with the caption instead.
+// A missing clip never supplies text to the lesson. Alternate URLs are tried on decode failure.
 import { invoke } from "@tauri-apps/api/core";
 import type { Scene } from "@motion/dsl/schema";
 
-export type GifSearch = (query: string, signal?: AbortSignal) => Promise<string | null>;
+export type GifSearch = (query: string, signal?: AbortSignal) => Promise<string | string[] | null>;
 const BANNED = /\b(nsfw|sexy|gore|blood|drunk)\b/i;
 
 // Secrets are an owner-only file in app data (the Keychain prompted for the login password on every unsigned rebuild). A non-secret localStorage flag says whether a
@@ -28,27 +28,59 @@ export async function saveGiphyKey(value: string): Promise<void> {
 }
 export const resetGiphyKey = () => { key = undefined; };
 
-/** GIPHY's most relevant hit for the query. Top-1, not a random pick from the top few: lower ranks drift off-topic. */
+/** Prefer small animated renditions. Keep a few different hits for offline or broken CDN links. */
 export function giphySearch(apiKey: string, fetchFn: typeof fetch = fetch): GifSearch {
   return async (query, signal) => {
-    if (BANNED.test(query)) return null;
-    const url = `https://api.giphy.com/v1/gifs/search?api_key=${encodeURIComponent(apiKey)}&q=${encodeURIComponent(query)}&limit=3&rating=pg-13&lang=en`;
-    const r = await fetchFn(url, { signal });
-    if (!r.ok) return null;
-    const hits = ((await r.json()) as { data?: { images?: Record<string, { url?: string }> }[] }).data ?? [];
-    const urls = hits.map(h => h.images?.downsized_medium?.url ?? h.images?.fixed_height?.url).filter((u): u is string => !!u);
-    return urls[0] ?? null;
+    const q = query.trim().replace(/\s+/g, " ").slice(0, 80);
+    if (!q || BANNED.test(q)) return null;
+    const simple = q.replace(/\b(?:a|an|the|is|are|gif|meme|animation|animated|funny|clip)\b/gi, " ").replace(/\s+/g, " ").trim();
+    const shorter = simple === q && q.split(" ").length > 2 ? q.split(" ").slice(-2).join(" ") : simple;
+    for (const term of new Set([q, shorter])) {
+      if (!term || signal?.aborted) continue;
+      const url = `https://api.giphy.com/v1/gifs/search?api_key=${encodeURIComponent(apiKey)}&q=${encodeURIComponent(term)}&limit=5&rating=pg-13&lang=en`;
+      const r = await fetchFn(url, { signal });
+      if (!r.ok) return null;
+      const hits = ((await r.json()) as { data?: { images?: Record<string, { url?: string }> }[] }).data ?? [];
+      const urls = new Set<string>();
+      for (const hit of hits) {
+        for (const size of ["fixed_height", "downsized", "downsized_medium", "fixed_width", "original"]) {
+          const src = hit.images?.[size]?.url;
+          if (src?.startsWith("https://") && !urls.has(src)) { urls.add(src); break; }
+        }
+        if (urls.size >= 3) break;
+      }
+      if (urls.size) return [...urls];
+    }
+    return null;
   };
 }
 
-/** Fill `src` on gif objects that only have a query. Failures leave the placeholder card. */
-export async function resolveGifs(scene: Scene, search: GifSearch | null, signal?: AbortSignal): Promise<void> {
-  if (!search) return;
-  await Promise.all(scene.objects.map(async o => {
-    if (o.type !== "gif" || o.src || !o.query) return;
-    try {
-      const src = await (signal ? search(o.query, signal) : search(o.query));
-      if (!signal?.aborted) o.src = src ?? undefined;
-    } catch { /* keep the card */ }
-  }));
+/** One deadline for all cutaways in a scene, including retries and uncooperative adapters. */
+export async function resolveGifs(scene: Scene, search: GifSearch | null, signal?: AbortSignal, deadlineMs = 1200): Promise<void> {
+  if (!search || signal?.aborted || !scene.objects.some(o => o.type === "gif" && !o.src && o.query)) return;
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  signal?.addEventListener("abort", stop, { once: true });
+  const deadline = setTimeout(stop, deadlineMs);
+  const stopped = new Promise<void>(resolve => controller.signal.addEventListener("abort", () => resolve(), { once: true }));
+  try {
+    const pending = new Map<string, ReturnType<GifSearch>>();
+    const lookups = scene.objects.map(async o => {
+      if (o.type !== "gif" || o.src || !o.query) return;
+      const query = o.query.trim();
+      if (!query || BANNED.test(query)) return;
+      try {
+        if (!pending.has(query)) pending.set(query, search(query, controller.signal));
+        const hit = await pending.get(query);
+        if (!hit || controller.signal.aborted) return;
+        const [src, ...others] = Array.isArray(hit) ? hit : [hit];
+        if (src) o.src = src;
+        if (others.length) o.alternates = others.slice(0, 2);
+      } catch { /* No cutaway on a network failure. */ }
+    });
+    await Promise.race([Promise.all(lookups), stopped]);
+  } finally {
+    clearTimeout(deadline);
+    signal?.removeEventListener("abort", stop);
+  }
 }

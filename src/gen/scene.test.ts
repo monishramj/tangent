@@ -31,7 +31,7 @@ describe("generateGroupScene", () => {
     expect(validateScene(r.scene)).toEqual([]);
     const p = provider.complete.mock.calls[0][0];
     expect(TEMPLATE_GUIDE.length).toBeLessThan(8500); // prompt budget
-    for (const t of ["Code Report", "versus", "diagram", "datapath", "verbatim", "siftDown"]) expect(p).toContain(t);
+    for (const t of ["single worked example", "versus", "diagram", "datapath", "Omit say", "siftDown"]) expect(p).toContain(t);
   });
 
   it("retries once with the previous answer and errors", async () => {
@@ -62,30 +62,30 @@ describe("generateGroupScene", () => {
     const same = { objects: [], beats: beats.map(b => ({ say: b.say, template: "callout" as const, variant: "box", data: { text: "x" } })) };
     const msgs = checkTemplateScene(same, beats).map(e => e.message).join(" ");
     expect(msgs).toContain("vary it");
-    expect(msgs).toContain("at least 2 different templates");
+
     const fig = { objects: [], beats: [{ say: beats[0].say, template: "figure" as const, data: { src: "x.png" } }] };
     const gif = (say: string) => ({ say, template: "gif" as const, data: { query: "traffic jam" } });
     expect(checkTemplateScene({ objects: [], beats: [gif(beats[0].say), gif(beats[1].say)] }, beats.slice(0, 2)).map(e => e.message)).toContain("no two gif beats in a row");
     expect(checkTemplateScene(fig, beats.slice(0, 1), [{ id: "f", caption: "", src: "y.png" }])[0].message).toContain("figure src");
     const dia = (say: string, variant: string) => ({ say, template: "diagram" as const, variant, data: {} });
-    expect(checkTemplateScene({ objects: [], beats: [dia(beats[0].say, "flow-h"), dia(beats[1].say, "cycle")] }, beats.slice(0, 2)).map(e => e.message).join(" ")).toContain("at most one diagram");
+    expect(checkTemplateScene({ objects: [], beats: [dia(beats[0].say, "flow-h"), dia(beats[1].say, "cycle")] }, beats.slice(0, 2))).toEqual([]);
   });
 });
 
 describe("variety across scenes", () => {
-  it("rejects the previous scene's last two template+variants and a template on > half the beats", () => {
+  it("can flag recent variants but permits a run of related layouts", () => {
     const recent = [{ template: "title", variant: "slam" }, { template: "callout", variant: "underline" }];
     const msgs = checkTemplateScene(TemplateScene.parse(good), beats, [], recent).map(e => e.message).join(" ");
     expect(msgs).toContain("title/slam was just used");
     expect(msgs).toContain("callout/underline was just used");
     expect(checkTemplateScene(TemplateScene.parse(good), beats, [], [{ template: "title", variant: "punch" }])).toEqual([]);
     const heavy = { objects: [], beats: [good.beats[0], { ...good.beats[1], template: "title" as const, variant: "words", data: { text: "x" } }, good.beats[2]] };
-    expect(checkTemplateScene(TemplateScene.parse(heavy), beats).map(e => e.message).join(" ")).toContain("more than half");
+    expect(checkTemplateScene(TemplateScene.parse(heavy), beats)).toEqual([]);
   });
   it("puts recent templates in the prompt and records what a scene used", async () => {
     const provider = mockProvider(JSON.stringify(good));
     const p1 = { ...plan }, r = await generateGroupScene({ beats, plan: p1, provider, recent: [{ template: "stat", variant: "side" }] });
-    expect(provider.complete.mock.calls[0][0]).toContain("Recently used (avoid repeating; the last two are not allowed): stat/side");
+    expect(provider.complete.mock.calls[0][0]).toContain("Recently used (vary when helpful): stat/side");
     expect(r.used).toEqual([{ template: "title", variant: "slam" }, { template: "array", variant: "default" }, { template: "callout", variant: "underline" }]);
     expect(recentFor([p1], 2)).toEqual(r.used!.slice(-2));
     expect(provider.complete.mock.calls[0][0].length).toBeLessThan(13000);
@@ -205,4 +205,60 @@ describe("on-screen number grounding", () => {
     expect(provider.complete.mock.calls[1][0]).toContain("on-screen number");
     expect(provider.complete.mock.calls[0][0]).not.toContain(source); // the check costs no prompt tokens
   });
+});
+
+it("keeps one working layout through a follow-up and restores omitted narration locally", async () => {
+  const provider = mockProvider(JSON.stringify({ beats: [
+    { template: "array", data: { id: "arr", values: [3, 9, 7] } },
+    { keep: true, actions: [{ at: "bigger child", do: "highlight", target: "arr.slot[1]" }] },
+    { keep: true, actions: [{ at: "root", do: "indicate", target: "arr.slot[0]" }] },
+  ] }));
+  const r = await generateGroupScene({ beats, plan, provider });
+  expect(r.errors).toEqual([]);
+  expect(r.scene?.beats.map(b => "say" in b && b.say)).toEqual(beats.map(b => b.say));
+  expect(provider.complete).toHaveBeenCalledTimes(1);
+  const prompt = provider.complete.mock.calls[0][0];
+  expect(prompt).not.toContain("- gif {");
+  expect(prompt).toContain("- worked {");
+  const overlap = TemplateScene.parse(good);
+  overlap.beats[1].keep = true;
+  expect(checkTemplateScene(overlap, beats).some(e => e.message.includes("Remove keep"))).toBe(true);
+});
+
+it("handles a recent layout locally without a second prompt", async () => {
+  const provider = mockProvider(JSON.stringify(good));
+  const r = await generateGroupScene({ beats, plan, provider, recent: [
+    { template: "title", variant: "slam" }, { template: "array", variant: "default" },
+  ] });
+  expect(r.attempts).toBe(1);
+  expect(r.used?.[0].variant).toBe("words");
+  expect(r.used?.[1].template).toBe("array");
+});
+
+it("fills specialist directions without replacing a paired drawing", async () => {
+  const provider = mockProvider(JSON.stringify({ beats: [good.beats[0], {}, {}] }));
+  const result = await generateGroupScene({ provider, plan, beats: [
+    beats[0],
+    { ...beats[1], visual: { template: "array", data: { id: "heap", values: [9, 7] } } },
+    { ...beats[2], visual: { keep: true, focus: "heap.slot[0]", at: "root" } },
+  ] });
+  expect(result.attempts).toBe(1);
+  expect(result.scene?.objects).toContainEqual(expect.objectContaining({ type: "Array", id: "heap" }));
+  expect(result.scene?.beats[2]).toMatchObject({ actions: [{ do: "highlight", target: "heap.slot[0]", at: "root" }] });
+});
+
+it("points at the current role after a layout reuses the same node IDs", async () => {
+  const diagram = (label: string) => ({ template: "diagram", data: {
+    nodes: [{ id: "app", label }, { id: "cache", label: "Cache" }], edges: [{ from: "app", to: "cache" }],
+  } });
+  const provider = mockProvider();
+  const result = await generateGroupScene({ plan, provider, beats: [
+    { ...beats[0], visual: diagram("Photos") },
+    { ...beats[1], visual: diagram("Files") },
+    { ...beats[2], visual: { keep: true, pulse: "e_app_cache", at: "root" } },
+  ] });
+  expect(result.errors).toEqual([]);
+  expect(result.used?.map(x => x.variant)).toEqual(["flow-h", "flow-h"]);
+  expect(result.scene?.beats[2]).toMatchObject({ actions: [{ do: "pulse", target: "e_app_cache_2" }] });
+  expect(provider.complete).not.toHaveBeenCalled();
 });
