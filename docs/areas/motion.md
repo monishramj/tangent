@@ -76,6 +76,9 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 - Layout: shapes and Math pack 3 per row, and big components get their own row, with cell sizes (`cw`/`ch`) that shapes fit into. Arrows are trimmed to box edges and sit under the boxes, and boxes are opaque.
 
 ## Log
+- 2026-12-12 Carry transforms, pan, code timing and camera crop across explicit continuations. Reserve chart space for a presenter.
+  Animated loops stop requesting frames after a fade. A simulated 20-second code clip requested 53 draws in 1,200 ticks.
+  Tested serialized joins, automatic placement, cutaways and presenter bounds. Real laptop CPU and GPU use remain unmeasured.
 - 2026-12-12 Line and bar charts use signed axes, spoken cues and point targets. The board retains the series on a keep.
   Tested zero, negative values, ambiguous order and seeking across the next chunk. Reviewed two silent examples in Orca. Native GPU timing remains unmeasured.
 - 2026-12-12 The stage uses Helvetica Neue, white and gray cutouts, one blue accent and a darker grain texture.
