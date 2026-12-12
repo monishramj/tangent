@@ -43,12 +43,13 @@ async function upload(container: HTMLElement, path = '/book.pdf') {
   await screen.findByText('Heaps');
   await waitFor(() => expect(screen.queryByText('Tidying section titles…')).toBeNull());
 }
-it('has folders, a dropzone, empty recents and no demo', async () => {
+it('shows one import area and no empty lists in a fresh library', async () => {
   setup();
   expect(screen.getByRole('heading', { name: 'library' })).toBeTruthy();
   expect(screen.getByTestId('dropzone')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /demo/i })).toBeNull();
-  await screen.findByText('No recent videos yet.');
+  expect(screen.queryByRole('list', { name: 'Recent videos' })).toBeNull();
+  await screen.findByRole('button', { name: /Drop files here or browse/ });
 });
 it('imports once into durable sources and displays sections without generating on click', async () => {
   const { container, jsonStore, onStart } = setup();
@@ -393,7 +394,7 @@ it('resumes unfinished library sources at startup without opening them', async (
 
 it('library shortcuts open the existing folder form, file picker and Settings', async () => {
   const { container } = setup();
-  await screen.findByText('No recent videos yet.');
+  await screen.findByRole('button', { name: /Drop files here or browse/ });
   fireEvent.keyDown(window, { key: 'n', ctrlKey: true, shiftKey: true });
   expect(screen.getByRole('region', { name: 'Create folder' })).toBeTruthy();
   const picker = vi.spyOn(container.querySelector('input[type="file"]') as HTMLInputElement, 'click');
@@ -419,7 +420,7 @@ it('accepts slides and Word docs and still rejects other files', async () => {
 it('hidden Home ignores library and app shortcuts', async () => {
   const onNavigate = vi.fn();
   setup({ active: false, onNavigate });
-  await screen.findByText('No recent videos yet.');
+  await screen.findByRole('button', { name: /Drop files here or browse/ });
   fireEvent.keyDown(window, { key: ',', ctrlKey: true });
   fireEvent.keyDown(window, { key: 'n', ctrlKey: true, shiftKey: true });
   expect(onNavigate).not.toHaveBeenCalled();
@@ -428,7 +429,7 @@ it('hidden Home ignores library and app shortcuts', async () => {
 
 it('counts unique photos before starting and cancels without saving or reading them', async () => {
   const { container, jsonStore } = setup();
-  await screen.findByText('No recent videos yet.');
+  await screen.findByRole('button', { name: /Drop files here or browse/ });
   const input = container.querySelector('input[type="file"]') as HTMLInputElement;
   for (const ext of ['.jpg', '.jpeg', '.png', '.heic', '.webp']) expect(input.accept).toContain(ext);
   fireEvent.change(input, { target: { files: [{ name: 'a.jpg', path: '/a.jpg' }, { name: 'b.png', path: '/b.png' }, { name: 'a.jpg', path: '/a.jpg' }] } });

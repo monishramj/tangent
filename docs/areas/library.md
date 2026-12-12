@@ -13,6 +13,9 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 - The library uses thin scrollbars in the workspace and sidebar.
 
 ## Log
+- 2026-12-12 Restored the matte book folders in a compact monochrome library. Drop anywhere in the workspace to import. Search hides the shelf.
+  Reviewed in Orca. Browser checks covered keyboard opening, saved playback and widths from 390 to 1400 px with mocked storage.
+  Native file dragging and VoiceOver are unverified.
 - 2026-12-12 Load the player on opening a video and import the generator only when starting a lesson.
   Entry script fell from 1,188 kB to 474 kB minified. Checked saved playback, Back, source selection and uploads.
   Player and Stage still exceed Vite's size warning. Native launch time remains unmeasured.

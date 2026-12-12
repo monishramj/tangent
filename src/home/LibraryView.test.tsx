@@ -36,3 +36,29 @@ it('finds sources by name and folder, resets search, and filters unfiled sources
   expect(screen.queryByText('Chapter 0')).toBeNull();
   expect(screen.getByText('Chapter 1')).toBeTruthy();
 });
+
+it('offers recent folders on the shelf and keeps the entire collection accessible in navigation', () => {
+  const p = props();
+  p.folders = Array.from({ length: 7 }, (_, i) => ({ id: String(i), name: 'Course ' + i, sourceCount: 1 }));
+  render(<LibraryView {...p} />);
+  expect(screen.getByRole('region', { name: 'Recent folders' }).querySelectorAll('.tl-book')).toHaveLength(5);
+  fireEvent.click(screen.getByRole('button', { name: 'Course 0 1 file' }));
+  expect(p.onOpenFolder).toHaveBeenCalledWith('0');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Course 6' } });
+  expect(screen.queryByRole('region', { name: 'Recent folders' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Course 6 folder' }));
+  expect(p.onOpenFolder).toHaveBeenCalledWith('6');
+});
+
+it('accepts a drop over the file list without a permanent upload banner', () => {
+  const p = props();
+  render(<LibraryView {...p} />);
+  const item = screen.getByText('Chapter 1');
+  expect(screen.getByTestId('dropzone').hidden).toBe(true);
+  fireEvent.dragOver(item);
+  expect(screen.getByTestId('dropzone').hidden).toBe(false);
+  const file = new File(['notes'], 'notes.pdf');
+  fireEvent.drop(item, { dataTransfer: { files: [file] } });
+  expect(p.onDropFiles).toHaveBeenCalledWith([file]);
+  expect(screen.getByTestId('dropzone').hidden).toBe(true);
+});

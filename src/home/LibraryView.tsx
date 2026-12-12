@@ -14,6 +14,7 @@ import type { LoadProgress } from '../library';
 import { isPreparing, preparationLabel, type IngestItem } from './ingestQueue';
 import logo from '../../assets/tangent-icon.png';
 import FolderCompose, { type FolderComposeProps } from './FolderCompose';
+import FolderShelf from './FolderShelf';
 import './views.css';
 
 export type SourceSummary = {
@@ -130,6 +131,8 @@ export default function LibraryView(props: LibraryViewProps) {
     choosePdfs: composing ? undefined : choose,
     findLibrary: composing ? undefined : () => { search.current?.focus(); search.current?.select(); },
   }, props.shortcutsActive ?? true);
+  const empty = !props.sources.length && !props.videos.length && (!!folder || !folders.length);
+  const title = folder?.name ?? (view === 'loose' ? 'Unfiled' : view);
   return <main className="tl-library tl-workspace">
     <nav className="tl-sidebar" aria-label="Library navigation">
       <button className="tl-wordmark" onClick={home} aria-label="Tangent home"><img src={logo} alt="" />Tangent</button>
@@ -146,19 +149,31 @@ export default function LibraryView(props: LibraryViewProps) {
       </div>
       {props.onSettings && <button className="tl-settings-link" onClick={props.onSettings}><Icon icon={Settings01Icon} size={18} />Settings</button>}
     </nav>
-    <div ref={scroller} className="tl-desk">
+    <div ref={scroller} className="tl-desk"
+      onDragOver={e => { if (!composing) { e.preventDefault(); setDragOver(true); } }}
+      onDragLeave={e => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDragOver(false); }}
+      onDrop={e => {
+        e.preventDefault(); setDragOver(false);
+        if (composing || props.loading) return;
+        setQuery(''); setView('library'); props.onDropFiles(Array.from(e.dataTransfer.files ?? []));
+      }}>
       <header className="tl-tools">
+        <div className="tl-path">
+          {folder && <><button aria-label="Back to library" onClick={home}>Library</button><span aria-hidden>/</span></>}
+          <h1 className="tl-truncate" title={title}>{title}</h1>
+        </div>
         {!composing && <label className="tl-search"><Icon icon={Search01Icon} size={17} />
-          <input ref={search} type="search" aria-label="Search library" placeholder={folder ? 'Search this folder' : view === 'videos' ? 'Search videos' : view === 'loose' ? 'Search unfiled sources' : 'Search sources, folders and videos'}
+          <input ref={search} type="search" aria-label="Search library" placeholder={folder ? 'Search this folder' : view === 'videos' ? 'Search videos' : view === 'loose' ? 'Search unfiled sources' : 'Search library'}
             value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQuery(''); }} />
           {!query && findKey && <kbd>{displayBinding(findKey)}</kbd>}
         </label>}
         {!composing && <button className="tl-primary" disabled={!!props.loading} onClick={choose}><Icon icon={Add01Icon} size={16} />Import files</button>}
       </header>
       <div className="tl-content">
-        <div className="tl-heading"><div><h1>{folder?.emoji && folder.emoji !== '📚' && <span className="tl-heading-emoji" aria-hidden>{folder.emoji}</span>}{folder?.name ?? (view === 'loose' ? 'Unfiled' : view)}</h1></div>
-          {folder && <div className="tl-heading-actions">{props.compose && !composing && <button className="tl-primary" disabled={!props.compose.sources.some(s => s.sections?.length)} onClick={() => setComposing(true)}>Make a video <Icon icon={Add01Icon} size={16} /></button>}<Menu label="Folder actions" trigger={<Icon icon={MoreHorizontalIcon} size={20} />}><button role="menuitem" tabIndex={-1} onClick={() => startForm('rename')}>Rename folder</button><button role="menuitem" tabIndex={-1} onClick={() => startForm('delete')}>Delete folder</button></Menu></div>}
-        </div>
+        {folder && <div className="tl-heading">
+          <span className="tl-folder-count">{sources.length} {sources.length === 1 ? 'source' : 'sources'} · {videos.length} {videos.length === 1 ? 'video' : 'videos'}</span>
+          <div className="tl-heading-actions">{props.compose && !composing && <button className="tl-primary" disabled={!props.compose.sources.some(s => s.sections?.length)} onClick={() => setComposing(true)}>Make a video <Icon icon={Add01Icon} size={16} /></button>}<Menu label="Folder actions" trigger={<Icon icon={MoreHorizontalIcon} size={20} />}><button role="menuitem" tabIndex={-1} onClick={() => startForm('rename')}>Rename folder</button><button role="menuitem" tabIndex={-1} onClick={() => startForm('delete')}>Delete folder</button></Menu></div>
+        </div>}
       {form && <section className="tl-form" aria-label={form === 'create' ? 'Create folder' : form === 'rename' ? 'Rename folder' : 'Delete folder'}>
         {form === 'delete' && folder ? <><p>Delete “{folder.name}”? Its files will stay in your library.</p><div className="tl-form-actions"><button className="tl-primary" disabled={busy} onClick={() => void mutate(() => props.onDeleteFolder(folder.id))}>Delete folder</button><button className="tl-text-button" disabled={busy} onClick={() => setForm(null)}>Cancel</button></div></>
           : <form onSubmit={e => { e.preventDefault(); if (!name.trim()) return; void mutate(() => form === 'create' ? props.onCreateFolder(name.trim(), emoji.trim() || '📚') : props.onRenameFolder(folder!.id, name.trim())); }}>
@@ -170,26 +185,26 @@ export default function LibraryView(props: LibraryViewProps) {
       {(error || props.error) && <div className="tl-error" role="alert">{error || props.error}{props.onRetry && <button className="tl-text-button" onClick={props.onRetry}>Try again</button>}</div>}
       {folder && composing && props.compose && <FolderCompose {...props.compose} onCancel={() => setComposing(false)} />}
       {!composing && <>
-        <div data-testid="dropzone" className="tl-drop" data-over={dragOver || props.over || undefined} hidden={view === 'videos' && !props.over}
-          onDragOver={e => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)}
-          onDrop={e => { e.preventDefault(); setDragOver(false); setQuery(''); if (!props.loading) props.onDropFiles(Array.from(e.dataTransfer.files ?? [])); }}>
+        <div data-testid="dropzone" className="tl-drop" data-over={dragOver || props.over || undefined}
+          hidden={!dragOver && !props.over && !props.loading && (!empty || view === 'videos' || !!needle)}>
           {props.loading ? <div className="tl-loading" role="status">{props.loading}{props.progress && <><progress aria-label="Reading PDF" value={props.progress.fraction} max={1} /><small>{props.progress.label}</small></>}</div>
             : <button onClick={choose}><Icon icon={Upload04Icon} size={22} /><span><strong>Drop files here or browse</strong><small>PDF, PowerPoint, Word or photos</small></span></button>}
           <input ref={input} type="file" multiple accept=".jpg,.jpeg,.png,.heic,.webp,application/pdf,.pdf,.pptx,.docx,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={e => { props.onDropFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
         </div>
+        {!needle && !folder && view === 'library' && folders.length > 0 && <FolderShelf folders={folders} open={onOpenFolder} />}
         {needle && !folder && view === 'library' && folders.some(f => matches(f.name)) &&
           <div className="tl-hits">{folders.filter(f => matches(f.name)).map(f =>
             <button key={f.id} className="tl-quiet" onClick={() => onOpenFolder(f.id)}><Icon icon={Folder01Icon} size={16} />{f.name}</button>)}</div>}
-        <div className={view === 'library' ? 'tl-library-columns' : ''}>
+        {(!empty || !!needle || view !== 'library') && <div className={view === 'library' ? 'tl-library-columns' : ''}>
           {view !== 'videos' && <section className="tl-section">
             <div className="tl-list-head"><h2>Sources <small>{sources.length}</small></h2>
-              <button onClick={() => setAlphabetical(!alphabetical)} className="tl-text-button" aria-pressed={alphabetical} aria-label="Sort by name"><Icon icon={SortingAZ01Icon} size={16} />{alphabetical ? 'Name' : 'Newest'}</button>
+              <button title={alphabetical ? "Show newest first" : "Sort by name"} onClick={() => setAlphabetical(!alphabetical)} className="tl-text-button" aria-pressed={alphabetical} aria-label="Sort by name"><Icon icon={SortingAZ01Icon} size={16} />{alphabetical ? 'Name' : 'Newest'}</button>
             </div>{sourceList()}</section>}
           {view !== 'loose' && <section className="tl-section">
             {view === 'library' && <div className="tl-list-head"><h2>{needle ? 'Videos' : 'Recent videos'} <small>{videos.length}</small></h2></div>}
             {needle && !videos.length ? <p className="tl-empty">No matching videos.</p> : <VideoList videos={videos} onOpen={onOpenVideo} onDelete={props.onDeleteVideo} />}
           </section>}
-        </div>
+        </div>}
       </>}
       </div>
     </div>
@@ -200,7 +215,7 @@ export default function LibraryView(props: LibraryViewProps) {
     return <ul className="tl-files" aria-label="Reading material">{sources.map(s => {
       const upload = props.uploads?.find(item => item.path === s.pdfPath);
       return <li key={s.id}>
-      <button className="tl-file-open" onClick={() => onOpenSource(s.id)}><span className="tl-file-icon">{s.thumbnailUrl ? <img src={s.thumbnailUrl} alt="" /> : <Icon icon={File02Icon} size={21} />}<PreparationOverlay item={upload} /></span><span><strong>{s.name}</strong><small>{/\.pptx$/i.test(s.pdfPath) ? 'Slides' : isOfficeSource(s.pdfPath) ? 'Document' : isPhotoSource(s.pdfPath) ? 'Photo' : `PDF${s.pageCount ? ` · ${s.pageCount} pages` : ''}`}{upload && ` · ${preparationLabel(upload)}`}</small>{upload?.status === 'reading' && <span className="tl-loading" role="status"><progress aria-label={`Reading ${s.name}`} value={upload.progress?.fraction} max={1} /><small>{upload.progress?.label}</small></span>}</span>{!folder && s.folderId && <span className="tl-location"><Icon icon={Folder01Icon} size={15} /><span className="tl-truncate">{names.get(s.folderId)}</span></span>}</button>
+      <button className="tl-file-open" title={s.name} onClick={() => onOpenSource(s.id)}><span className="tl-file-icon">{s.thumbnailUrl ? <img src={s.thumbnailUrl} alt="" /> : <Icon icon={File02Icon} size={21} />}<PreparationOverlay item={upload} /></span><span><strong>{s.name}</strong><small>{/\.pptx$/i.test(s.pdfPath) ? 'Slides' : isOfficeSource(s.pdfPath) ? 'Document' : isPhotoSource(s.pdfPath) ? 'Photo' : `PDF${s.pageCount ? ` · ${s.pageCount} pages` : ''}`}{upload && ` · ${preparationLabel(upload)}`}</small>{upload?.status === 'reading' && <span className="tl-loading" role="status"><progress aria-label={`Reading ${s.name}`} value={upload.progress?.fraction} max={1} /><small>{upload.progress?.label}</small></span>}</span>{!folder && s.folderId && <span className="tl-location"><Icon icon={Folder01Icon} size={15} /><span className="tl-truncate">{names.get(s.folderId)}</span></span>}</button>
       {props.heldPhotos?.includes(s.pdfPath) && !upload && <button className="tl-text-button" aria-label={`Transcribe ${s.name} again`} onClick={() => props.onTranscribe?.(s.pdfPath)}>Transcribe again</button>}
       {upload?.status === 'failed' && <button className="tl-text-button" aria-label={`Retry ${s.name}`} title={upload.error} onClick={() => props.onRetryUpload?.(s.pdfPath)}>Retry</button>}
       {/* Plain menu items, not a <select>: a native picker steals focus and the popup closed before a choice landed. */}
