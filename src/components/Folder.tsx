@@ -30,6 +30,7 @@ export type FolderEntry = FolderItem | string | number | ReactElement;
 export interface FolderProps {
   items?: FolderEntry[];
   label?: string;
+  ariaLabel?: string;
   cover?: ReactNode;
   mode?: 'flap' | 'book';
   variant?: 'solid' | 'glass' | 'matte';
@@ -1176,6 +1177,7 @@ const placeFlap = (
 const Folder = ({
   items,
   label,
+  ariaLabel,
   cover,
   mode = 'flap',
   variant = 'solid',
@@ -2269,7 +2271,7 @@ const Folder = ({
         role="button"
         tabIndex={0}
         aria-expanded={isOpen}
-        aria-label={label ? `${label} folder` : 'Folder'}
+        aria-label={ariaLabel ?? (label ? `${label} folder` : 'Folder')}
         onClick={toggle}
         onKeyDown={event => {
           if (event.target !== event.currentTarget) return;
