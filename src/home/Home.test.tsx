@@ -295,7 +295,7 @@ it('multi-drops PDFs immediately, skips duplicates and rejects other files while
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [{ name: 'c.pdf', path: '/c.pdf' }, { name: 'b.PDF', path: '/b.PDF' }] } });
   await screen.findByText('c.pdf');
   await waitFor(() => expect(screen.getAllByText(/Queued/).length).toBeGreaterThan(1));
-  expect(screen.getByRole('button', { name: /Choose PDFs/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Import files/ })).toBeTruthy();
   expect(screen.getByRole('list', { name: 'Recent videos' })).toBeTruthy();
   await act(async () => { finish(ir); });
   await waitFor(() => expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/b.PDF', '/c.pdf']));
@@ -324,7 +324,8 @@ it('opening a queued PDF shares the background job instead of starting another i
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [{ name: 'a.pdf', path: '/a.pdf' }, { name: 'b.pdf', path: '/b.pdf' }] } });
   fireEvent.click(await screen.findByRole('button', { name: /^b.pdf/ }));
-  expect(vi.mocked(loadIr)).toHaveBeenCalledTimes(1);
+  // The list commits before the background queue drains its first microtask.
+  await waitFor(() => expect(vi.mocked(loadIr)).toHaveBeenCalledTimes(1));
   await act(async () => { finish(ir); });
   expect(await screen.findByText('Heaps')).toBeTruthy();
   expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/b.pdf']);
@@ -337,7 +338,7 @@ it('requests native multi-selection and imports every returned PDF', async () =>
   vi.mocked(open).mockResolvedValue(['/a.pdf', '/b.pdf']);
   setup();
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
-  fireEvent.click(screen.getByRole('button', { name: /Choose PDFs/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Import files/ }));
   await screen.findByText('b.pdf');
   expect(open).toHaveBeenCalledWith({ multiple: true, filters: [{ name: 'Documents and photos', extensions: ['pdf', 'pptx', 'docx', 'jpg', 'jpeg', 'png', 'heic', 'webp'] }] });
   await waitFor(() => expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/b.pdf']));
