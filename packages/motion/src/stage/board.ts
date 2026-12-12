@@ -28,6 +28,7 @@ export function continuation(scene: Scene, timeline: Timeline): { initial: Scene
     if (next.type === "Array" && s.slots) next.init = s.slots.map(slot => slot.value);
     if (next.type === "Tree" && s.treeInit !== undefined) next.init = s.treeInit;
     if (next.type === "chart" && next.timed) next.shown = Number(s.snap);
+    if (next.type === "share") next.remainder = s.snap === 1;
     if (next.type === "averages") next.stage = Number(s.snap);
     if (next.type === "Graph") next.traversal = s.snap;
     if ((next.type === "Stack" || next.type === "Queue" || next.type === "LinkedList") && s.snap)
