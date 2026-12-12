@@ -9,6 +9,7 @@ import { annotationShapes, type Pt } from "./annotate";
 import type { SceneFrame } from "./transition";
 import { DEFAULT_POS, type ObjState, type SceneState } from "./scene";
 import { layoutScene, type Placed } from "./layout";
+import { buildGroups, buildFraction } from "./partition";
 import { buildPicture } from "./pictures";
 import { buildAverages } from "./averages";
 import { buildVisual, fitText, MONO, type ChartPoint } from "./visuals";
@@ -147,8 +148,8 @@ export class SceneRenderer {
           return [size / 2, size / 2];
         } };
       }
-      case "averages": {
-        const v = buildAverages(o), point = this.setPoint.bind(this);
+      case "groups": case "fraction": case "averages": {
+        const v = o.type === "groups" ? buildGroups(o) : o.type === "fraction" ? buildFraction(o) : buildAverages(o), point = this.setPoint.bind(this);
         this.root.addChild(v.node);
         return { node: v.node, draw: (s, w, h) => { place(s, w, h, v.node); return v.draw(s, w, h, point); } };
       }

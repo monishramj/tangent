@@ -16,7 +16,7 @@ export type Used = { template: string; variant: string };
 
 /** Template + resolved variant per templated beat (what the viewer actually saw). */
 export const usedTemplates = (raw: TemplateSceneT): Used[] =>
-  raw.beats.flatMap((b, i) => b.template ? [{ template: b.template, variant: resolveVariant(b.template as TemplateName, b.variant, i) }] : []);
+  raw.beats.flatMap((b, i) => b.template ? [{ template: b.template, variant: resolveVariant(b.template as TemplateName, b.variant, i, b) }] : []);
 
 // What earlier scenes of a video used, keyed by their plan object (streamVideo passes the plans of earlier scenes).
 const history = new WeakMap<ScenePlan, Used[]>();
@@ -32,7 +32,7 @@ export function checkTemplateScene(raw: TemplateSceneT, beats: ScriptBeat[], fig
   // Only checked when the source is known; illustrative/computed templates (array, tree, ...) are exempt.
   // Several sources: each beat is checked against that beat's source text only. Empty text fails closed.
   const support = perBeatSource || source === undefined ? null : supportSet(source, ...beats.map(b => b.say));
-  const used = raw.beats.map((b, i) => b.template ? `${b.template}/${resolveVariant(b.template as TemplateName, b.variant, i)}` : "");
+  const used = raw.beats.map((b, i) => b.template ? `${b.template}/${resolveVariant(b.template as TemplateName, b.variant, i, b)}` : "");
   const last2 = new Set(recent.slice(-2).map(u => `${u.template}/${u.variant}`));
   if (raw.beats.length !== beats.length) errs.push(err("beats", `need exactly ${beats.length} beats, got ${raw.beats.length}`));
   raw.beats.forEach((b, i) => {

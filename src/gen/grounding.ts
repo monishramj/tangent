@@ -92,7 +92,7 @@ export function unsupportedNumbers(claim: string, support: number[]): string[] {
 const ILLUSTRATIVE = new Set(["array", "tree", "stack", "queue", "linkedlist", "graph", "matrix", "code", "math", "encoding",
   "pipeline", "numberline", "scale", "race", "gif", "figure"]);
 // Keys that hold ids, timing phrases, layout or styling, never a claim.
-const SKIP_KEYS = new Set(["at", "remainderAt", "icon", "emoji", "query", "src", "id", "from", "to", "variant", "decimals", "min", "max",
+const SKIP_KEYS = new Set(["at", "answerAt", "remainderAt", "icon", "emoji", "query", "src", "id", "from", "to", "variant", "decimals", "min", "max",
   "step", "focus", "highlight", "highlightRows", "weight", "bits", "word", "args", "op", "ops", "pose", "poseTo", "kind", "shape"]);
 
 /** Text and numeric leaves of a template's data that would show a quantity on screen. */
