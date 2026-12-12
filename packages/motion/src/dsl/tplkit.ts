@@ -1,6 +1,7 @@
 // Shared template helpers: slot fragments, the expansion context (ids, anchors, objects/actions), reveal spreading.
 import { z } from "zod";
-import { Transition, type SceneObject } from "./schema";
+import { type SceneObject } from "./schema";
+import { PAPER } from "../stage/paper";
 import { TYPE } from "../stage/motion";
 
 export const s = z.string().min(1);
@@ -12,7 +13,6 @@ export const Op = z.object({ op: s, args: z.array(z.unknown()).default([]), ...a
 export const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const occurrences = (say: string, phrase: string) => [...say.matchAll(new RegExp(`(?<![\\w'])${esc(phrase)}(?![\\w'])`, "gi"))].length;
 export const frac = (f: number) => `@${Math.min(1, Math.max(0, f)).toFixed(3).replace(/\.?0+$/, "") || "0"}`;
-export const TRANSITIONS: z.infer<typeof Transition>[] = ["whip", "push", "cut", "whip"];
 
 export type Ctx = { b: number; say: string; objects: SceneObject[]; actions: unknown[]; ids: Set<string> };
 
@@ -21,13 +21,17 @@ export function ctx(b: number, say: string, ids: Set<string>): Ctx & {
   add(o: Record<string, unknown>, when: string, create?: Record<string, unknown>): string; act(a: Record<string, unknown>): void;
   key(id: string): string; keyId?: string;
 } {
+  const names = new Map<string, string>();
   const c = { b, say, objects: [] as SceneObject[], actions: [] as unknown[], ids };
   return {
     ...c,
-    id(base) { let id = base, n = 2; while (ids.has(id)) id = `${base}_${n++}`; ids.add(id); return id; },
+    id(base) { let id = base, n = 2; while (ids.has(id)) id = `${base}_${n++}`; ids.add(id); if (id !== base) names.set(id, base); return id; },
     anchor(f, phrase) { return phrase && occurrences(say, phrase) === 1 ? phrase : frac(f); },
     add(o, when, create = {}) {
       if (o.type === "text" && typeof o.size === "number" && o.size < TYPE.caption) o.size = TYPE.caption; // type-scale floor: nothing smaller than a caption
+      // The same role can occur in a later layout. Keep its spoken name
+      // alongside the scene-unique ID so a later "focus" follows that layout.
+      if (names.has(String(o.id))) o.roleId = names.get(String(o.id));
       c.objects.push(o as SceneObject); c.actions.push({ at: when, do: "create", target: o.id, ...create }); return o.id as string; },
     act(a) { c.actions.push(a); },
     key(id) { if (!this.keyId) this.keyId = id; return id; }, keyId: undefined as string | undefined,
@@ -66,8 +70,8 @@ export const leader = (c: C, base: string, from: [number, number], to: [number, 
 
 /** Frame heading in the title size, with the house detail under it: a short hand-drawn tick, drawn on after the words. */
 export function heading(c: C, base: string, title: string, y = .1, o: Record<string, unknown> = {}) {
-  const id = c.add({ id: c.id(base), type: "text", text: title, x: .5, y, size: TYPE.title, weight: "bold", opacity: 1, maxW: .84, ...o }, frac(0), { style: "type" });
-  const ty = y + TYPE.title * .78;
-  c.add({ id: c.id(`${base}_tick`), type: "line", from: [.468, ty], to: [.532, ty], points: [[.468, ty + .003], [.489, ty - .002], [.511, ty + .002], [.532, ty - .003]] }, frac(0), { style: "draw", duration: .3 });
+  const id = c.add({ id: c.id(base), type: "text", text: title, x: .5, y, size: TYPE.title, weight: "bold", opacity: 1, maxW: .84, maxH: .1, ...o }, frac(0), { style: "type" });
+  const ty = y + Number(o.size ?? TYPE.title) * .72;
+  c.add({ id: c.id(`${base}_tick`), type: "line", color: PAPER.accent, from: [.468, ty], to: [.532, ty], points: [[.468, ty + .003], [.489, ty - .002], [.511, ty + .002], [.532, ty - .003]] }, frac(0), { style: "draw", duration: .3 });
   return id;
 }

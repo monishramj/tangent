@@ -19,6 +19,20 @@ describe("motion math", () => {
   it.each(["outCubic", "outBack", "inOutQuad"] as const)("%s has exact endpoints", name => {
     expect(ease(0, name)).toBe(0); expect(ease(1, name)).toBe(1);
   });
+  it("front-loads the motion and slows continuously without a bounce or a final snap", () => {
+    const steps = Array.from({ length: 5 }, (_, i) => ease(i / 4, "outExpo"));
+    expect(steps[0]).toBe(0);
+    expect(steps[1]).toBeCloseTo(.75, 2);
+    expect(steps[4]).toBe(1);
+    for (let i = 1; i < 4; i++) {
+      expect(steps[i + 1] - steps[i]).toBeGreaterThan(0);
+      expect(steps[i + 1] - steps[i]).toBeLessThan(steps[i] - steps[i - 1]);
+    }
+    expect(ease(1 - 1e-7, "outExpo")).toBeCloseTo(1, 7);
+    expect(obj(.14, [event("create", { style: "slide" })]).x).toBeCloseTo(.44 + .06 * steps[1]);
+    expect(obj(.25, [event("create")]).reveal).toBeCloseTo(steps[1]);
+    expect(obj(.25, [event("create", { easing: "linear" })]).reveal).toBe(.25);
+  });
   it("back overshoots; stagger settles all children", () => {
     expect(ease(.7, "outBack")).toBeGreaterThan(1);
     expect(staggerProgress(.2, 0, 4, .15)).toBeGreaterThan(staggerProgress(.2, 3, 4, .15));

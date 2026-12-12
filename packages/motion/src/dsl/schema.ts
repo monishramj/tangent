@@ -1,6 +1,7 @@
 // Scene DSL v0. zod over hand-rolled: one definition gives both the runtime check (with issue paths) and the TS types.
 // Objects/actions are loose: extra style/layout props (x, y, color, ...) pass through; layout is not specified yet.
 import { z } from "zod";
+import { canRaise, sample } from "./averages";
 import { TREE_OPS } from "./treeOps";
 
 const id = z.string().regex(/^[A-Za-z_][\w-]*$/);
@@ -64,13 +65,14 @@ export type TreeObject = z.infer<typeof tree>;
 export const SceneObject = z.discriminatedUnion("type", [
   // size: font size as a fraction of stage height; weight/mono/align/maxW only matter for explicitly placed text.
   obj("text", { text: z.string(), size, weight: z.enum(["normal", "bold"]).optional(), mono: z.boolean().optional(), align: z.enum(["left", "center", "right"]).optional(), maxW: unit.optional(), maxH: unit.optional(), opacity: unit.optional() }), // maxH: explicitly placed text shrinks to fit this height
-  obj("KineticText", { text: z.string(), variant: z.string().optional(), size, maxW: unit.optional() }), // variant: slam | punch | words | stack
-  obj("Math", { tex: z.string(), size }), // KaTeX
-  obj("shape", { shape: z.enum(SHAPES), points: z.array(num2).min(3).max(128).optional(), label: z.string().optional(), sublabel: z.string().optional(), width: z.number().positive().optional(), height: z.number().positive().optional(), filled: z.boolean().optional(), ghost: z.boolean().optional(), pivot: z.enum(["bottom", "top", "left", "corner"]).optional(), tail: z.enum(["left", "right"]).optional(), radius: unit.optional(), typing: z.boolean().optional() }), // pivot: rotate/grow about the bottom/top edge, left edge, or bottom-right corner (a domino tipping right); radius: corner radius (fraction of stage height, capped at half the short side); typing: three bouncing dots inside (chat typing indicator); tail: speech-bubble pointer under the shape; ghost: translucent fill (overlaps show, e.g. venn)
+  obj("KineticText", { text: z.string(), variant: z.string().optional(), size, maxW: unit.optional(), maxH: unit.optional() }), // variant: slam | punch | words | stack
+  obj("Math", { tex: z.string(), size, maxW: unit.optional(), maxH: unit.optional() }), // KaTeX
+  obj("averages", { ...sample, stage: z.number().int().min(0).max(4).optional() }).refine(canRaise),
+  obj("shape", { sheet: z.number().int().nonnegative().optional(), shape: z.enum(SHAPES), points: z.array(num2).min(3).max(128).optional(), label: z.string().optional(), sublabel: z.string().optional(), width: z.number().positive().optional(), height: z.number().positive().optional(), filled: z.boolean().optional(), ghost: z.boolean().optional(), pivot: z.enum(["bottom", "top", "left", "corner"]).optional(), tail: z.enum(["left", "right"]).optional(), radius: unit.optional(), typing: z.boolean().optional() }), // pivot: rotate/grow about the bottom/top edge, left edge, or bottom-right corner (a domino tipping right); radius: corner radius (fraction of stage height, capped at half the short side); typing: three bouncing dots inside (chat typing indicator); tail: speech-bubble pointer under the shape; ghost: translucent fill (overlaps show, e.g. venn)
   obj("icon", { name: z.string().min(1), size, label: z.string().optional() }), // Hugeicons name, e.g. "laptop", "database", "user"
   obj("emoji", { char: z.string().min(1).max(16), size, label: z.string().optional() }),
   obj("person", { tangenter: z.boolean().optional(), aim: num2.optional(), pose: Pose.default("stand"), size, facing: z.enum(["left", "right"]).default("right"), label: z.string().optional() }), // stick figure
-  obj("gif", { query: z.string().optional(), src: z.string().optional(), caption: z.string().optional(), width: z.number().positive().optional(), height: z.number().positive().optional() }),
+  obj("gif", { alternates: z.array(z.string()).max(2).optional(), query: z.string().optional(), src: z.string().optional(), caption: z.string().optional(), width: z.number().positive().optional(), height: z.number().positive().optional() }),
   obj("chart", { kind: z.enum(["bar", "line"]).default("bar"), labels: z.array(z.string()).min(1), values: z.array(z.number()).min(1), max: z.number().positive().optional(), width: z.number().positive().optional(), height: z.number().positive().optional() }).superRefine((o, ctx) => {
     if (o.labels.length !== o.values.length) ctx.addIssue({ code: "custom", message: "chart needs one label per value" });
   }),

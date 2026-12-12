@@ -40,7 +40,7 @@ describe("claude templates", () => {
     expect(one("myth").objects.some(o => o.type === "mark")).toBe(true);
     expect(one("fact").objects.some(o => o.type === "mark")).toBe(false);
     const sc = one("myth");
-    expect(sc.objects.find(o => o.id === "stamp_word")).toMatchObject({ text: "MYTH", color: "#ffb224" });
+    expect(sc.objects.find(o => o.id === "stamp_word")).toMatchObject({ text: "MYTH", color: "#84baff" });
     expect((sc.beats[0] as { actions: { at: string; target?: string }[] }).actions.find(a => a.target === "stamp_word")!.at).toBe("myth");
   });
 

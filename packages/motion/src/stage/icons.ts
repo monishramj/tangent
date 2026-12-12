@@ -1,5 +1,5 @@
 // Loose icon names -> Hugeicons. resolveIcon never throws; unknown names get a generic icon.
-import * as all from "@hugeicons/core-free-icons";
+import * as all from "./iconSet";
 
 export type IconNode = [string, Record<string, string>];
 export type IconDef = readonly IconNode[];

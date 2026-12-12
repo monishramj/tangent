@@ -4,9 +4,9 @@ import type { SceneObject } from "../dsl/schema";
 import type { ObjState } from "./scene";
 import { fitLabel } from "./layout";
 import { ease, RADIUS, STROKE, staggerProgress, strokeW, type Point } from "./motion";
-import { body, leaderTick, rectLoop } from "./look";
+import { cutPaper, leaderTick, rectLoop } from "./look";
 
-export const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
+import { FONT, PAPER, sheets } from "./paper";
 export const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 export function fitText(t: Text, text: string, width: number, height: number, size: number) {
   const style = new TextStyle({ fontFamily: t.style.fontFamily, fontWeight: t.style.fontWeight, fontSize: size });
@@ -37,7 +37,7 @@ export function box(o: Record<string, unknown>, w: number, h: number, dw: number
 export const fmtNum = (v: number) => String(Math.round(v * 100) / 100);
 export type Visual = Extract<SceneObject, { type: "flow" | "table" | "code" | "figure" | "bits" | "stack" | "chart" }>;
 type Cell = { cw?: number; ch?: number } | undefined;
-export function buildVisual(o: Visual, fg: string, refresh: () => void, bg = "#000", cellOf: () => Cell = () => undefined) {
+export function buildVisual(o: Visual, fg: string, refresh: () => void, cellOf: () => Cell = () => undefined) {
   const node = new Container();
   const ink = new Graphics(); node.addChild(ink);
   let lastW = 0, lastH = 0;
@@ -81,9 +81,11 @@ export function buildVisual(o: Visual, fg: string, refresh: () => void, bg = "#0
         c.x = c.def.x === undefined ? (i - (cells.length-1)/2) * fw / cells.length : (c.def.x - .5) * fw;
         c.y = c.def.y === undefined ? 0 : (c.def.y - .5) * fh;
         const p = childProgress(s, Math.min(cells.length + o.edges.length - 1, i * 2), cells.length + o.edges.length);
-        c.g.clear(); body(c.g, rectLoop(bw, bh, h * RADIUS), 0, 0, h, fg, bg, { p, hl: s.hl * .15 }); // drawn, then solid
-        c.g.position.set(c.x, c.y);
-        c.t.position.copyFrom(c.g.position); c.t.alpha = Math.max(0, Math.min(1, (p - .35) / .55));
+        const k = ease(p, "outExpo");
+        if (resize) { c.g.clear(); cutPaper(c.g, rectLoop(bw, bh, h * RADIUS), h, sheets[i % sheets.length]); }
+        c.g.position.set(c.x, c.y + bh * .5 * (1 - k));
+        c.t.position.copyFrom(c.g.position); c.t.alpha = c.g.alpha = Math.min(1, k * 1.5);
+        c.t.style.fill = PAPER.ink;
         if (resize) fitText(c.t, c.def.label, bw * .84, bh * .75, h * .035);
       });
       ink.clear();
@@ -122,13 +124,16 @@ export function buildVisual(o: Visual, fg: string, refresh: () => void, bg = "#0
       strokePath(ink, [[-bw / 2, base], [bw / 2, base]], ax, fg, sw * .7, .55, true);
       if (line) strokePath(ink, [[-bw / 2, base], [-bw / 2, base - bh]], ax, fg, sw * .7, .55, true);
       if (line) {
-        strokePath(ink, pts, rv, fg, sw * 1.3, 1, true);
-        pts.forEach(([x, y], i) => { if (rv >= i / Math.max(1, n - 1)) ink.circle(x, y, sw * 1.6 + (hc === i ? sw * 1.6 * s.hl : 0)).fill({ color: fg }); });
+        strokePath(ink, pts, rv, PAPER.muted, sw * 1.3, 1, true);
+        pts.forEach(([x, y], i) => { if (rv >= i / Math.max(1, n - 1)) ink.circle(x, y, sw * 1.6 + (hc === i ? sw * 1.6 * s.hl : 0)).fill({ color: PAPER.accent }); });
       }
       o.values.forEach((v, i) => {
         const p = line ? rv >= i / Math.max(1, n - 1) ? 1 : 0 : staggerProgress(rv, i, n, s.gap), [x, y] = pts[i];
-        const bar = (base - y) * ease(p, "outQuart"), on = hc === i ? s.hl : 0, dim = hc === undefined ? 1 : 1 - .6 * s.hl, r = Math.min(h * RADIUS * .5, slot * .12);
-        if (!line && bar > 0) body(ink, rectLoop(slot * .6, bar, Math.min(r, bar / 2)), x, base - bar / 2, h, fg, bg, { hl: on, face: .23, alpha: dim, sw }); // face = TONE.high
+        const bar = (base - y) * ease(p, "outExpo"), on = hc === i ? s.hl : 0, dim = hc === undefined ? 1 : 1 - .6 * s.hl, r = Math.min(h * RADIUS * .5, slot * .12);
+        if (!line && bar > 0) {
+          ink.roundRect(x - slot * .3, base - bar, slot * .6, bar, Math.min(r, bar / 2)).fill({ color: PAPER.muted, alpha: dim });
+          if (on > 0) ink.roundRect(x - slot * .3, base - bar, slot * .6, bar, r).fill({ color: PAPER.accent, alpha: on });
+        }
         const top = line ? y : base - bar, side = on * slot * .32; // the highlighted value steps aside onto a leader tick
         vals[i].position.set(x + side, top - h * .04 - on * h * .035); vals[i].alpha = p * dim;
         if (on > 0) leaderTick(ink, [x + side - h * .01, top - h * .05], [x + slot * .15, top - h * .005], h, fg, on);
@@ -158,12 +163,12 @@ export function buildVisual(o: Visual, fg: string, refresh: () => void, bg = "#0
     const totalChars = o.type === "code" ? o.lines.join("").length : 1;
     for (let i = 0; i < cells.length; i++) {
       const cell = cells[i], x = -bw/2 + (cell.col+.5)*cw, y = -bh/2 + (cell.r+.5)*rh;
-      const p = childProgress(s, i, cells.length);
+      const p = ease(childProgress(s, i, cells.length), "outExpo");
       const active = o.type === "table" ? cell.r === 0 || (hr !== undefined && cell.r === hr+1) || hc === cell.col
         : o.type === "code" && range ? cell.r >= range[0] && cell.r <= range[1] : false;
       if (o.type === "code") { // one editor-like panel: left-aligned lines, indentation kept, highlight bars only
         if (i === 0) ink.roundRect(-bw/2, -bh/2, bw, bh, h * RADIUS).fill({ color: fg, alpha: .04 }).stroke({ color: fg, width: strokeW(h), alpha: .55, join: "round" });
-        if (active) ink.roundRect(-bw/2 + 4, y-rh/2, bw - 8, rh, 4).fill({ color: fg, alpha: .14 });
+        if (active) ink.roundRect(-bw/2 + 4, y-rh/2, bw - 8, rh, 4).fill({ color: PAPER.accent, alpha: .24 });
         cell.t.anchor.set(0, .5);
         cell.t.position.set(-bw/2 + Math.min(28, bw * .045), y);
         if (resize) {
@@ -173,8 +178,13 @@ export function buildVisual(o: Visual, fg: string, refresh: () => void, bg = "#0
           cell.t.style.fontSize = size; cell.t.style.whiteSpace = "pre"; cell.fitted = cell.text;
         }
       } else {
-        ink.rect(x-cw/2, y-rh/2, cw, rh).fill({ color: fg, alpha: p * (active ? .2 : .03) }).stroke({ color: fg, width: Math.max(1, h * STROKE.hair), alpha: .4 * p });
-        cell.t.position.set(x, y + (1-ease(p))*10); cell.t.alpha = p;
+        const header = o.type === "table" && cell.r === 0;
+        const fill = header ? PAPER.white : active ? PAPER.accent : PAPER.muted;
+        ink.rect(x-cw/2, y-rh/2, cw, rh).fill({ color: fill, alpha: p * (active ? 1 : .07) })
+          .stroke({ color: active ? PAPER.ink : fg, width: Math.max(1, h * STROKE.hair), alpha: .45 * p });
+        cell.t.position.set(x, y + (1-p)*10); cell.t.alpha = p;
+        cell.t.style.fill = active ? PAPER.ink : fg;
+        if (header) cell.t.style.fontWeight = "bold";
         if (resize) {
           fitText(cell.t, cell.text, cw * .88, rh * .8, h * (o.type === "bits" ? .04 : .038));
           cell.fitted = cell.t.text;

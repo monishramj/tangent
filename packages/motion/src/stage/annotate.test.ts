@@ -25,3 +25,17 @@ it("maps each kind to a shape at the target's laid-out position", () => {
 it("skips targets with no laid-out position", () => {
   expect(annotationShapes([{ kind: "circle", target: "gone" }], pts, W, H)).toEqual([]);
 });
+
+it("curves links away from cells, drops missing slots and separates nearby notes", () => {
+  const shapes = annotationShapes([
+    { kind: "link", target: "h.slot[0]", to: "h.slot[1]" },
+    { kind: "label", target: "h.slot[1]", text: "Larger child" },
+    { kind: "label", target: "h.slot[0]", text: "Parent" },
+    { kind: "circle", target: "h.slot[2]" },
+  ], new Map([["h.slot[0]", { x: 40, y: 200, r: 30 }], ["h.slot[1]", { x: 110, y: 200, r: 30 }]]), W, H);
+  expect(shapes).toHaveLength(3);
+  expect(shapes[0]).toHaveProperty("bend");
+  const notes = shapes.filter(s => s.k === "text");
+  expect(notes.every(s => s.x >= s.w / 2 && s.y >= s.h / 2)).toBe(true);
+  expect(Math.abs(notes[0].y - notes[1].y)).toBeGreaterThan(notes[0].h);
+});

@@ -49,7 +49,7 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 - `say` = display/spoken source text; math-to-speech converts it to the TTS string, and anchors match against `say`.
 - Addressing: `obj.slot[i]` = a **position** (array index / heap slot); `obj.val(9)` = an **element identity** that follows the value through ops. Both needed: "highlight the root" vs "follow the 9".
 - `op` actions on computed components run the real algorithm; the compiler expands one `op` into its step animations spread across the anchor gap.
-- `reaction` beats: optional gif interstitial, no narration.
+- Legacy `reaction` beats hold the board. Current `gif` templates use a timed overlay and preserve the current drawing.
 - Open on the schema: multi-anchor ranges (`"from": … "to": …`), camera DSL, how branch scenes reference the parent scene graph.
 
 ### Visual style: first style pack = "black × Code Report" (decided; replaces dark academia)
@@ -76,6 +76,17 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 - Layout: shapes and Math pack 3 per row, and big components get their own row, with cell sizes (`cw`/`ch`) that shapes fit into. Arrows are trimmed to box edges and sit under the boxes, and boxes are opaque.
 
 ## Log
+- 2026-12-12 The stage uses Helvetica Neue, white and gray cutouts, one blue accent and a darker grain texture.
+  New entrances cover about three quarters of their distance in the first quarter of their duration. Explicit motions still work.
+  The averages template computes the effect of changing the largest observation. Use `?showcase=averages` to inspect it.
+  Verified the five silent demo scenes in Chromium and opened them in Orca. Native frame rates remain unmeasured.
+- 2026-12-12 A single illustration can reveal across spoken lines. Continuations seed the next scene with a settled, seekable board.
+  Computed arrays, sequences, graphs and tree state survive scene changes. Connected diagrams keep their nodes.
+  The stage packages 455 named icons. The vocabulary audit covers 635 nouns. A rare unlisted icon may use the generic fallback.
+  Browser checks used an offline GIF and a failing URL. Live CDN behavior remains unverified.
+- 2026-12-12 The worked template pairs equations with short reasons. Its marker follows phrase anchors.
+  Process diagrams can pulse along new connections. New layouts clear at the cut, including leading silence.
+  Labels and equations fit bounded areas. Tutor links, circles and labels use the displayed bounds.
 
 - 2026-11-15 Scene swap regression: clip each moving Pixi/DOM viewport before compositing; hide the outgoing layer at opacity zero.
   Root cause: PR #15 slid unbounded scene graphs, so camera zoom, edge objects and oversized backdrops crossed into the incoming scene.

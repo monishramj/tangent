@@ -1,6 +1,6 @@
 // Pixi v8 drawing of SceneState. Display objects are built once per scene object and mutated per frame; no clocks here.
 import { CanvasTextMetrics, Container, Graphics, Sprite, Text, TextStyle, type Application } from "pixi.js";
-import { backdropTexture, body, BODY, circleLoop, leaderTick, litRuns, overlayTexture, rectLoop, SHADOW } from "./look";
+import { backdropTexture, cutPaper, BODY, circleLoop, leaderTick, litRuns, overlayTexture, rectLoop, SHADOW } from "./look";
 import katex from "katex";
 import type { Scene, SceneObject, TreeNode } from "../dsl/schema";
 import { fromLevel } from "../dsl/trees/shared";
@@ -9,14 +9,14 @@ import { annotationShapes, type Pt } from "./annotate";
 import type { SceneFrame } from "./transition";
 import { DEFAULT_POS, type ObjState, type SceneState } from "./scene";
 import { layoutScene, type Placed } from "./layout";
-import { buildVisual, fitText } from "./visuals";
+import { buildAverages } from "./averages";
+import { buildVisual, fitText, MONO } from "./visuals";
 import { buildCounter, buildEmoji, buildGif, buildIcon, buildPerson } from "./extras";
 import { buildDistribution, buildGraph, buildMatrix, buildNumberline, buildSeq, buildTexture } from "./vocab";
 import { clipBelow, handPath, LABEL_BOX, dashPolylines, partialPath, pathDir, pathLength, routePoints, smoothOutline, symmetricTrace, trimPath, wordPlacements } from "./geometry";
-import { ease, pathPoint, RADIUS, seedOf, STROKE, staggerProgress, strokeW, window01, type Point } from "./motion";
+import { ACCENT, ease, pathPoint, RADIUS, seedOf, STROKE, staggerProgress, strokeW, window01, type Point } from "./motion";
 
-const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+import { FONT, PAPER, sheets } from "./paper";
 type Drawer = (s: ObjState, w: number, h: number, all: Map<string, ObjState>) => void | [number, number]; // optional return: drawn half-extents (px, unscaled)
 
 export class SceneRenderer {
@@ -27,8 +27,7 @@ export class SceneRenderer {
   private bgLayer = new Container(); // textures: under everything, connectors included
   private backdrop?: Sprite; // soft tonal background (drifts a little against camera moves)
   private overlay?: Sprite; // film grain + vignette over everything
-  private draws = new Map<string, { node: Container | HTMLElement; draw: Drawer }>();
-  private reaction: Text;
+  private draws = new Map<string, { node: Container | HTMLElement; draw: Drawer; dispose?: () => void }>();
   private fg: string;
   private bg: string;
   private pts = new Map<string, Pt>(); // laid-out target positions (px), refreshed every draw: annotations read these
@@ -43,7 +42,7 @@ export class SceneRenderer {
   private ext = new Map<string, [number, number]>(); // drawn half-extents (px) so arrows can stop at box edges
   private measure = (s: string, size: number, bold: boolean) => CanvasTextMetrics.measureText(s, new TextStyle({ fontSize: size, fontWeight: bold ? "bold" : "normal", fontFamily: FONT, letterSpacing: bold ? -size * 0.03 : 0 })).width;
 
-  constructor(private app: Application, private scene: Scene, private mathLayer: HTMLElement, css: (n: string) => string) {
+  constructor(private app: Application, private scene: Scene, private mathLayer: HTMLElement, css: (n: string) => string, private onGifReady?: (id: string) => void) {
     app.stage.addChild(this.frame);
     this.fg = css("--fg");
     this.bg = css("--bg");
@@ -56,9 +55,6 @@ export class SceneRenderer {
       if (d) this.draws.set(o.id, d);
     }
     this.root.addChild(this.rings);
-    this.reaction = this.text("", 64, "bold");
-    this.reaction.anchor.set(0.5);
-    this.root.addChild(this.reaction);
     if (over) { this.overlay = new Sprite(over); this.frame.addChild(this.overlay); }
     this.frame.addChild(this.annG); // above root so transitions don't move marks
     this.frame.addChild(this.frameClip);
@@ -122,14 +118,19 @@ export class SceneRenderer {
           const [gap, rise, grow] = variant === "stack" ? [0.2, 0.6, 0] : variant === "words" ? [0.12, 0.25, 0.15] : [0.08, 0.3, 0];
           words.forEach((x, i) => {
             const k = staggerProgress(s.reveal ?? 1, i, words.length, gap), e = ease(k, "outExpo");
-            x.t.alpha = Math.min(1, k * 2) * base;
+            x.t.alpha = Math.min(1, e * 1.5) * base;
             x.t.position.set(x.x, x.y + (1 - e) * fs * rise);
             x.t.scale.set(1 - grow * (1 - e));
           });
         } };
       }
+      case "averages": {
+        const v = buildAverages(o), point = this.setPoint.bind(this);
+        this.root.addChild(v.node);
+        return { node: v.node, draw: (s, w, h) => { place(s, w, h, v.node); return v.draw(s, w, h, point); } };
+      }
       case "flow": case "table": case "code": case "figure": case "bits": case "stack": case "chart": {
-        const visual = buildVisual(o, this.fg, () => { if (this.lastState) this.draw(this.lastState); }, this.bg, () => this.lay.get(o.id));
+        const visual = buildVisual(o, this.fg, () => { if (this.lastState) this.draw(this.lastState); }, () => this.lay.get(o.id));
         this.root.addChild(visual.node);
         return { node: visual.node, draw: (s, w, h) => {
           place(s, w, h, visual.node);
@@ -143,18 +144,19 @@ export class SceneRenderer {
         this.root.addChild(v.node);
         return { node: v.node, draw: (s, w, h) => { place(s, w, h, v.node); return v.draw(s, w, h); } };
       }
-      case "gif": return buildGif(o, this.mathLayer, () => this.lay.get(o.id));
+      case "gif": return buildGif(o, this.mathLayer, () => this.lay.get(o.id), () => this.onGifReady?.(o.id));
       case "Stack": case "Queue": case "LinkedList": case "Graph": case "numberline": case "matrix": case "distribution": case "texture": {
         const cell = () => this.lay.get(o.id), pt = this.setPoint.bind(this);
         const v = o.type === "Graph" ? buildGraph(o, this.fg, this.bg, cell, pt) : o.type === "numberline" ? buildNumberline(o, this.fg)
           : o.type === "matrix" ? buildMatrix(o, this.fg, cell) : o.type === "distribution" ? buildDistribution(o, this.fg, cell)
-          : o.type === "texture" ? buildTexture(o, this.fg) : buildSeq(o, this.fg, this.bg, cell, pt);
+          : o.type === "texture" ? buildTexture(o, this.fg) : buildSeq(o, this.fg, cell, pt);
         (o.type === "texture" ? this.bgLayer : this.root).addChild(v.node);
         return { node: v.node, draw: (s, w, h) => { place(s, w, h, v.node); return v.draw(s, w, h); } };
       }
       case "mark": return this.buildMark(o, c);
       case "shape": {
-        const g = new Graphics(), label = this.text(o.label ?? "", 30), sub = this.text(o.sublabel ?? "", 30);
+        const sheet = typeof o.sheet === "number" ? sheets[o.sheet % sheets.length] : undefined;
+        const g = new Graphics(), label = this.text(o.label ?? "", 30, sheet ? "bold" : "normal"), sub = this.text(o.sublabel ?? "", 30);
         label.anchor.set(.5); sub.anchor.set(.5); c.addChild(g, label, sub); this.root.addChild(c);
         let bw = 0, bh = 0, out = smoothOutline(o.shape, 1, 1, o.tail);
         const lines = (t: Text) => t.text.split("\n").length * Number(t.style.lineHeight);
@@ -174,13 +176,28 @@ export class SceneRenderer {
             // the hand: a fixed slight wobble on outlines big enough to show it (small marks, pivots and computed polygons stay exact)
             if (out.sym && !o.pivot && !o.points && Math.min(bw, bh) > h * .07) { const pts = handPath(out.pts, strokeW(h) * .4, h * .3, seedOf(o.id)); out = { ...out, pts, fill: pts.slice(0, -1) }; }
             const [fw, fh, dx, dy] = LABEL_BOX[o.shape] ?? LABEL_BOX.rect, cy = bh * dy;
-            fitText(label, o.label ?? "", bw * fw, bh * fh * (o.sublabel ? .62 : 1), h * .045);
+            fitText(label, o.label ?? "", bw * fw, bh * fh * (o.sublabel ? .62 : 1), h * (sheet ? .057 : .045));
             sub.visible = !!o.sublabel;
             if (o.sublabel) {
               fitText(sub, o.sublabel, bw * fw, bh * fh * .36, Number(label.style.fontSize) * .6);
               label.y = cy - lines(sub) / 2; sub.y = cy + lines(label) / 2;
             } else label.y = cy;
             label.x = sub.x = bw * dx;
+          }
+          if (sheet && !out.open) {
+            // Retain the contours. Only redraw for resize or an emphasis change.
+            const key = `${bw}:${bh}:${s.hl}`;
+            if (g.label !== key) {
+              g.clear();
+              cutPaper(g, out.fill, h, sheet, s.hl);
+              for (const detail of out.extra ?? []) if (o.shape !== "gear")
+                g.poly(detail.flat(), false).stroke({ width: strokeW(h, .75), color: PAPER.ink, cap: "round" });
+              g.label = key;
+            }
+            label.style.fill = sub.style.fill = PAPER.ink;
+            sub.alpha = .86;
+            this.ext.set(o.id, [bw / 2 * s.scale, bh / 2 * s.scale]);
+            return;
           }
           if (o.points) {
             const pts = o.points.map(([x, y]) => [x * width, y * height] as Point);
@@ -193,7 +210,7 @@ export class SceneRenderer {
           }
           // Outline traces first (both ways from the top, meeting at the bottom), then the fill, detail strokes and label fade in.
           const r = s.style === "draw" ? s.reveal ?? 1 : 1, fillA = s.style === "draw" ? window01(r, .7, 1) : 1, sw = strokeW(h);
-          const stroke = { width: sw, color: this.fg, alpha: .9 + .1 * s.hl, cap: "round", join: "round" } as const;
+          const stroke = { width: sw, color: s.hl > .4 ? ACCENT : this.fg, alpha: .9 + .1 * s.hl, cap: "round", join: "round" } as const;
           const tick = o.shape === "check" || o.shape === "cross" ? { ...stroke, width: sw * 2.2 } : stroke;
           g.clear();
           // A body: flat hard shadow down-right, a grey surface, a dim rim with the lit (top-left) side picked out in white.
@@ -225,6 +242,7 @@ export class SceneRenderer {
       case "line": {
         const g = new Graphics(), lbl = this.text(o.label ?? "", 24);
         lbl.anchor.set(.5); c.addChild(g, lbl);
+        let labelHeight = 0, tw = 0;
         // connectors sit under the boxes they join (above textures); free lines (guides, strata, leader ticks) keep their order
         if (Array.isArray(o.from) && Array.isArray(o.to)) this.root.addChild(c); else this.root.addChildAt(c, 1);
         return { node: c, draw: (s, w, h, all) => {
@@ -266,33 +284,55 @@ export class SceneRenderer {
             const fs = .032 * h, [mx, my] = pathPoint(path, .5), [x0, y0] = pathPoint(path, .49), [x1, y1] = pathPoint(path, .51);
             let nx = -(y1 - y0), ny = x1 - x0; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
             if (ny > 0) { nx = -nx; ny = -ny; }
-            const off = fs * .75 + h * .045, lx = mx + nx * off, ly = my + ny * off, tw = this.measure(o.label, fs, false) + fs, a = Math.min(1, (p - .5) * 4);
-            leaderTick(g, [mx + nx * h * .045, my + ny * h * .045], [mx + nx * sw * 2, my + ny * sw * 2], h, this.fg, a);
+            if (labelHeight !== h) { labelHeight = h; tw = this.measure(o.label, fs, false) + fs; }
+            // Move a label above its endpoints when it cannot fit between
+            // them. A label partly hidden underneath a node is unreadable.
+            const halfHeight = (p: typeof o.from) => typeof p === "string" ? this.ext.get(p)?.[1] ?? 0 : 0;
+            const horizontal = Math.abs(ny) > .99 && typeof o.from === "string" && typeof o.to === "string";
+            const lift = Math.abs(ny) > .85 && (horizontal || tw + sw * 4 > pathLength(path)) && my > h * .21
+              ? Math.max(halfHeight(o.from), halfHeight(o.to)) : 0;
+            const off = fs * .75 + h * .045 + lift, lx = mx + nx * off, ly = my + ny * off, a = Math.min(1, (p - .5) * 4);
+            if (lift) {
+              g.moveTo(mx + nx * (off - fs * .75), my + ny * (off - fs * .75))
+                .lineTo(mx + nx * sw * 2, my + ny * sw * 2).stroke({ width: Math.max(1, h * STROKE.hair), color: this.fg, alpha: .55 * a });
+            } else leaderTick(g, [mx + nx * h * .045, my + ny * h * .045], [mx + nx * sw * 2, my + ny * sw * 2], h, this.fg, a);
             g.roundRect(lx - tw / 2, ly - fs * .75, tw, fs * 1.5, fs * .4).fill({ color: 0x141414, alpha: .92 * a });
             lbl.visible = true; lbl.text = o.label; lbl.style.fontSize = fs; lbl.position.set(lx, ly); lbl.alpha = a;
           }
           if (s.pulse !== undefined) { // signal dot travelling from -> to
             const [x, y] = pathPoint(path, s.pulse);
-            g.circle(x, y, sw * 4).fill({ color: this.fg, alpha: .15 }).circle(x, y, sw * 1.8).fill({ color: this.fg });
+            const strength = Math.min(1, s.pulse * 8, (1 - s.pulse) * 7);
+            g.circle(x, y, sw * 4).fill({ color: ACCENT, alpha: .24 * strength })
+              .circle(x, y, sw * 2).fill({ color: ACCENT, alpha: strength });
           }
         } };
       }
       case "Math": {
+        let lastW = 0, lastH = 0, fit = 1;
         const el = document.createElement("div");
         el.style.cssText = "position:absolute;transform-origin:center;white-space:nowrap;color:var(--fg);display:none;pointer-events:none";
         el.innerHTML = katex.renderToString(o.tex, { throwOnError: false, displayMode: true });
+        const display = el.querySelector<HTMLElement>(".katex-display");
+        if (display) display.style.margin = "0";
         this.mathLayer.appendChild(el);
         return { node: el, draw: (s, w, h) => {
           el.style.display = s.visible ? "block" : "none";
           el.style.opacity = String(s.opacity);
-          el.style.fontSize = `${(o.size ?? 0.06) * h}px`;
+          if (w !== lastW || h !== lastH) {
+            lastW = w; lastH = h;
+            el.style.fontSize = `${(o.size ?? .06) * h}px`;
+            const cell = this.lay.get(o.id);
+            const width = el.offsetWidth || 1, height = el.offsetHeight || 1;
+            fit = Math.min(1, (cell?.cw ?? w * (o.maxW ?? .86)) / width, (cell?.ch ?? h * (o.maxH ?? .15)) / height);
+            this.ext.set(o.id, [width * fit / 2, height * fit / 2]);
+          }
           el.style.left = `${s.x * w}px`; el.style.top = `${s.y * h}px`;
-          el.style.transform = `translate(-50%,-50%) scale(${s.scale}) rotate(${s.rotation ?? 0}rad)`;
-          el.style.color = `#${(s.color ?? 0xffffff).toString(16).padStart(6, "0")}`;
+          el.style.transform = `translate(-50%,-50%) scale(${s.scale * fit}) rotate(${s.rotation ?? 0}rad)`;
+          el.style.color = s.color === 0xffffff ? this.fg : `#${(s.color ?? 0xffffff).toString(16).padStart(6, "0")}`;
         } };
       }
       case "Array": {
-        const cells = o.init.map(() => ({ g: new Graphics(), t: this.text("", 40, "bold", true) }));
+        const cells = o.init.map(() => ({ g: new Graphics(), t: this.text("", 40, "bold") }));
         cells.forEach(({ g, t }) => { t.anchor.set(0.5); c.addChild(g, t); });
         this.root.addChild(c);
         return { node: c, draw: (s, w, h) => {
@@ -300,45 +340,57 @@ export class SceneRenderer {
           const n = cells.length, size = Math.min(0.17 * h, (w * 0.9) / (n * 1.15)), step = size * 1.15, x0 = -((n - 1) * step) / 2;
           cells.forEach(({ g, t }, i) => {
             const enter = s.style === "stagger" ? staggerProgress(s.reveal ?? 1, i, n, s.gap) : s.reveal ?? 1;
-            t.alpha = window01(enter, .35, .9);
+            const land = ease(enter, "outExpo");
+            t.alpha = g.alpha = Math.min(1, land * 1.6);
             const slot = s.slots![i];
             // a swap lifts clear (right-mover up, left-mover down), slides past the cells between, then lands
             const x = x0 + (slot.to === undefined ? i : i + (slot.to - i) * ease(window01(slot.p, .2, .8), "inOutCubic")) * step;
             const lift = slot.to === undefined ? 0 : (slot.to > i ? -1 : 1) * ease(Math.min(1, slot.p / .2, (1 - slot.p) / .2), "outCubic") * size * 1.1;
-            g.clear(); body(g, rectLoop(size, size, size * .16), 0, 0, h, this.fg, this.bg, { p: enter, hl: slot.hl }); // drawn, then solid
-            if (slot.ring) g.circle(0, 0, size*(.6+.25*slot.ring)).stroke({ color: this.fg, width: strokeW(h), alpha: 1-slot.ring });
-            g.position.set(x, lift);
+            const key = `${size}:${slot.hl}:${slot.ring}`;
+            if (g.label !== key) {
+              g.clear();
+              cutPaper(g, rectLoop(size, size, size * .09), h, PAPER.white, slot.hl);
+              g.label = key;
+              if (slot.ring) g.circle(0, 0, size*(.6+.25*slot.ring)).stroke({ color: this.fg, width: strokeW(h), alpha: 1-slot.ring });
+            }
+            g.position.set(x, lift + (1 - land) * size * .7);
             const value = String(slot.value);
             if (t.label !== `${size}:${value}`) { fitText(t, value, size*.84, size*.8, size*.45); t.label = `${size}:${value}`; }
-            t.style.fill = slot.hl > 0.5 ? this.bg : this.fg;
-            t.position.set(x, lift);
-            this.setPoint(`${o.id}.slot[${i}]`, s.x*w+x*s.scale, s.y*h+lift*s.scale, size/2*s.scale);
+            t.style.fill = PAPER.ink;
+            t.position.copyFrom(g.position);
+            this.setPoint(`${o.id}.slot[${i}]`, s.x*w+x*s.scale, s.y*h+g.y*s.scale, size/2*s.scale);
           });
         } };
       }
       case "Tree": {
-        const root = Array.isArray(o.init) ? fromLevel(o.init) : o.init;
         const nodes: { n: TreeNode; x: number; y: number }[] = [];
-        let col = 0;
-        const lay = (n: TreeNode | null, depth: number) => { // inorder column (first child, node, rest), depth row
-          if (!n) return;
-          lay(n.children[0] ?? null, depth + 1);
-          nodes.push({ n, x: col++, y: depth });
-          n.children.slice(1).forEach((k) => lay(k, depth + 1));
-        };
-        lay(root, 0);
-        const byNode = new Map(nodes.map((p, i) => [p.n, i]));
-        const parentOf = new Map<TreeNode, TreeNode>();
-        const walk = (n: TreeNode | null) => n?.children.forEach((k) => { if (k) { parentOf.set(k, n); walk(k); } });
-        walk(root);
-        const g = new Graphics();
-        const labels = nodes.map(({ n }) => this.text(n.keys.join(","), 30, "bold", true));
-        c.addChild(g, ...labels);
-        labels.forEach((l) => l.anchor.set(0.5));
+        const parentOf = new Map<TreeNode, TreeNode>(), byNode = new Map<TreeNode, number>();
+        const g = new Graphics(), labels: Text[] = [];
+        c.addChild(g);
         this.root.addChild(c);
-        const depth = Math.max(1, ...nodes.map((p) => p.y + 1));
+        let depth = 1, current: typeof o.init | undefined;
+        const lay = (n: TreeNode | null, level: number, parent?: TreeNode) => {
+          if (!n) return;
+          if (parent) parentOf.set(n, parent);
+          depth = Math.max(depth, level + 1);
+          lay(n.children[0] ?? null, level + 1, n);
+          byNode.set(n, nodes.length);
+          nodes.push({ n, x: nodes.length, y: level });
+          n.children.slice(1).forEach(child => lay(child, level + 1, n));
+        };
         return { node: c, draw: (s, w, h) => {
           place(s, w, h);
+          const init = s.treeInit === undefined ? o.init : s.treeInit;
+          if (init !== current) {
+            current = init;
+            nodes.length = 0; depth = 1; parentOf.clear(); byNode.clear();
+            lay(Array.isArray(init) ? fromLevel(init) : init, 0);
+            while (labels.length < nodes.length) {
+              const label = this.text("", 30, "bold");
+              label.anchor.set(.5); labels.push(label); c.addChild(label);
+            }
+            labels.forEach((l, i) => { l.visible = i < nodes.length; l.label = ""; });
+          }
           const r = Math.min(0.075 * h, (w * 0.8) / (2.6 * Math.max(1, nodes.length))), dx = r * 2.6, dy = Math.min(0.22 * h, (0.58 * h) / depth);
           const at = (i: number): [number, number] => [(nodes[i].x - (nodes.length - 1) / 2) * dx, nodes[i].y * dy - ((depth - 1) * dy) / 2];
           g.clear();
@@ -346,17 +398,17 @@ export class SceneRenderer {
             const p = parentOf.get(n);
             if (!p) return;
             const [x1, y1] = at(byNode.get(p)!), [x2, y2] = at(i);
-            const reveal = s.style === "stagger" ? staggerProgress(s.reveal ?? 1, i, nodes.length, s.gap) : s.reveal ?? 1;
-            if (reveal > 0) g.moveTo(x1, y1).lineTo(x1+(x2-x1)*ease(reveal), y1+(y2-y1)*ease(reveal)).stroke({ width: strokeW(h), color: this.fg, alpha: 0.5, cap: "round" });
+            const reveal = s.style === "stagger" ? ease(staggerProgress(s.reveal ?? 1, i, nodes.length, s.gap), "outExpo") : s.reveal ?? 1;
+            if (reveal > 0) g.moveTo(x1, y1).lineTo(x1+(x2-x1)*reveal, y1+(y2-y1)*reveal).stroke({ width: strokeW(h), color: this.fg, alpha: 0.5, cap: "round" });
           });
           nodes.forEach(({ n }, i) => {
             const hl = s.valHl?.[n.keys[0]] ?? 0, [x, y] = at(i);
-            const reveal = s.style === "stagger" ? staggerProgress(s.reveal ?? 1, i, nodes.length, s.gap) : s.reveal ?? 1;
-            body(g, circleLoop(r), x, y, h, this.fg, this.bg, { p: reveal, hl });
+            const reveal = s.style === "stagger" ? ease(staggerProgress(s.reveal ?? 1, i, nodes.length, s.gap), "outExpo") : s.reveal ?? 1;
+            if (reveal > 0) cutPaper(g, circleLoop(r * (.5 + .5 * reveal)), h, !parentOf.has(n) ? PAPER.muted : PAPER.white, hl, x, y);
             labels[i].position.set(x, y);
             labels[i].alpha = window01(reveal, .35, .9);
             if (labels[i].label !== String(r)) { fitText(labels[i], n.keys.join(","), r*1.4, r*1.4, r*.9); labels[i].label = String(r); }
-            labels[i].style.fill = hl > 0.5 ? this.bg : this.fg;
+            labels[i].style.fill = PAPER.ink;
             for (const k of n.keys) this.setPoint(`${o.id}.val(${k})`, s.x*w+x*s.scale, s.y*h+y*s.scale, r*s.scale);
           });
         } };
@@ -391,17 +443,25 @@ export class SceneRenderer {
   private buildMark(o: Extract<SceneObject, { type: "mark" }>, c: Container): { node: Container; draw: Drawer } {
     const g = new Graphics();
     c.addChild(g); this.root.addChild(c);
+    const target = this.scene.objects.find(t => t.id === o.target);
     return { node: c, draw: (s, _w, h, all) => {
       c.visible = s.visible; c.alpha = s.opacity; c.tint = s.color ?? 0xffffff;
       g.clear();
       const b = this.boundsOf(o.target, all, o.text);
       if (!b) return;
       const [x0, y0, x1, y1] = b, p = s.reveal ?? 1, sw = strokeW(h) * 1.6, pad = h * .012;
-      const line = (pts: Point[], k = p) => { const part = partialPath(pts, k); if (part.length > 1) g.poly(part.flat(), false).stroke({ width: sw, color: this.fg, alpha: .9, cap: "round", join: "round" }); };
+      const line = (pts: Point[], k = p) => { const part = partialPath(pts, k); if (part.length > 1) g.poly(part.flat(), false).stroke({ width: sw, color: PAPER.accent, alpha: .97, cap: "round", join: "round" }); };
       const wave = (y: number, amp: number): Point[] => Array.from({ length: 13 }, (_, i) => [x0 - pad + (x1 - x0 + 2 * pad) * i / 12, y + Math.sin(i * .9) * amp]);
       if (o.mark === "underline") line(wave(y1 + pad * .6, h * .003));
       else if (o.mark === "strike") line(wave((y0 + y1) / 2, h * .002));
-      else if (o.mark === "marker") { const k = ease(p, "outCubic"); if (k > 0) g.roundRect(x0 - pad, y0 + (y1 - y0) * .1, (x1 - x0 + 2 * pad) * k, (y1 - y0) * .8, pad).fill({ color: this.fg, alpha: .22 }); }
+      else if (o.mark === "marker") { const k = p; if (k > 0) g.roundRect(x0 - pad, y0 + (y1 - y0) * .1, (x1 - x0 + 2 * pad) * k, (y1 - y0) * .8, pad).fill({ color: PAPER.accent, alpha: .28 }); }
+      else if (target?.type === "shape" && !o.text) {
+        // Follow the outline of a labelled node. A round loop through its
+        // corners obscures the incoming arrow and its label.
+        const loop = smoothOutline(target.shape, x1 - x0 + pad, y1 - y0 + pad, target.tail).pts;
+        const path = partialPath(loop.map(([x, y]) => [x + (x0+x1)/2, y + (y0+y1)/2] as Point), p);
+        if (path.length > 1) g.poly(path.flat(), false).stroke({ width: sw * .75, color: ACCENT, cap: "round", join: "round" });
+      }
       else { // circle: an ellipse that overshoots its start a little, like a pen loop
         const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2 + pad * 2.2, ry = (y1 - y0) / 2 + pad * 1.6;
         line(Array.from({ length: 49 }, (_, i) => { const a = -Math.PI / 2 - .3 + i / 48 * (Math.PI * 2 + .5); return [cx + Math.cos(a) * rx * (1 + .03 * Math.sin(a * 3)), cy + Math.sin(a) * ry] as Point; }));
@@ -446,6 +506,8 @@ export class SceneRenderer {
     this.frameClip.clear().rect(0, 0, w, h).fill(0xffffff);
     this.relayout(w, h);
     const st = { ...state, objects: this.placed(state) };
+    // Rebuild positions for this frame. Slots removed by a pop or seek are gone.
+    this.pts.clear();
     for (const [id, d] of this.draws) {
       const s = st.objects.get(id)!;
       if (!s.visible) {
@@ -455,14 +517,16 @@ export class SceneRenderer {
       }
       const ex = d.draw(s, w, h, st.objects);
       if (ex) this.ext.set(id, [ex[0] * s.scale, ex[1] * s.scale]);
-      this.setPoint(id, s.x*w, s.y*h, ex ? Math.max(ex[0], ex[1]) * s.scale : .12*h*s.scale);
+      if (s.opacity <= .05 || !this.anns.length) continue;
+      const def = this.scene.objects.find(o => o.id === id)!;
+      if (["mark", "texture", "line", "arrow"].includes(def.type)) continue;
+      const b = this.boundsOf(id, st.objects);
+      if (!b) continue;
+      const [x0, y0, x1, y1] = b;
+      this.pts.set(id, { x: (x0+x1)/2, y: (y0+y1)/2, r: Math.max(x1-x0, y1-y0)/2, rx: (x1-x0)/2, ry: (y1-y0)/2 });
     }
     this.rings.clear();
     for (const s of st.objects.values()) if (s.visible && s.ring) this.rings.circle(s.x*w, s.y*h, (.12+.06*s.ring)*h*s.scale).stroke({ color: this.fg, width: 3, alpha: 1-s.ring });
-    this.reaction.visible = !!st.reaction;
-    this.reaction.text = st.reaction ?? "";
-    this.reaction.style.fontSize = 0.1 * h;
-    this.reaction.position.set(w / 2, h / 2);
     // whip/push move objects in the state (outgoing frame leaves, new one arrives); a cut is an instant swap.
     // Here only the camera applies, plus the whip's horizontal smear (scale about the screen centre).
     const camera = { x: .5, y: .5, zoom: 1, shake: 0, ...st.camera };
@@ -484,7 +548,7 @@ export class SceneRenderer {
     const left = -tx / sx, right = (w - tx) / sx, top = -ty / camera.zoom, bottom = (h - ty) / camera.zoom;
     this.mathLayer.style.clipPath = `polygon(${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px)`;
     for (const [key] of this.pts) if (!st.objects.get(key.split(".")[0])?.visible) this.pts.delete(key);
-    for (const pt of this.pts.values()) { pt.x = pt.x*sx+tx; pt.y = pt.y*camera.zoom+ty; pt.r *= camera.zoom; }
+    for (const pt of this.pts.values()) { pt.x = pt.x*sx+tx; pt.y = pt.y*camera.zoom+ty; pt.r *= camera.zoom; if (pt.rx) pt.rx *= sx; if (pt.ry) pt.ry *= camera.zoom; }
     this.paintAnnotations(w, h);
     if (render) this.app.render();
   }
@@ -492,22 +556,34 @@ export class SceneRenderer {
   private paintAnnotations(w: number, h: number) {
     const g = this.annG.clear();
     if (!this.anns.length && !this.annTexts.length) return;
+    const color = PAPER.accent, ink = PAPER.ink;
+    const width = Math.max(1.8, h * .005);
     let labels = 0;
     for (const s of annotationShapes(this.anns, this.pts, w, h)) {
-      if (s.k === "circle") g.circle(s.x, s.y, s.r).stroke({ width: 4, color: this.fg });
-      else if (s.k === "rect") g.roundRect(s.x, s.y, s.w, s.h, 8).fill({ color: this.fg, alpha: 0.18 }).stroke({ width: 2, color: this.fg, alpha: 0.8 });
+      if (s.k === "circle") g.ellipse(s.x, s.y, s.rx, s.ry).stroke({ width, color });
+      else if (s.k === "rect") g.roundRect(s.x, s.y, s.w, s.h, 8).fill({ color, alpha: .18 }).stroke({ width, color });
       else if (s.k === "arrow") {
-        const a = Math.atan2(s.y2 - s.y1, s.x2 - s.x1), k = 0.025 * h;
-        g.moveTo(s.x1, s.y1).lineTo(s.x2, s.y2)
-          .moveTo(s.x2 - k * Math.cos(a - 0.45), s.y2 - k * Math.sin(a - 0.45)).lineTo(s.x2, s.y2).lineTo(s.x2 - k * Math.cos(a + 0.45), s.y2 - k * Math.sin(a + 0.45))
-          .stroke({ width: 4, color: this.fg });
+        const [cx, cy] = s.bend ?? [s.x1, s.y1];
+        const a = Math.atan2(s.y2 - cy, s.x2 - cx), k = .025 * h;
+        g.moveTo(s.x1, s.y1).quadraticCurveTo(cx, cy, s.x2, s.y2)
+          .moveTo(s.x2 - k * Math.cos(a - .48), s.y2 - k * Math.sin(a - .48)).lineTo(s.x2, s.y2)
+          .lineTo(s.x2 - k * Math.cos(a + .48), s.y2 - k * Math.sin(a + .48))
+          .stroke({ width, color, cap: "round", join: "round" });
       } else {
         let t = this.annTexts[labels++];
         if (!t) {
-          t = this.text(s.text, .035*h, "bold"); t.anchor.set(.5);
+          t = this.text("", 16, "bold"); t.anchor.set(.5); t.style.fill = ink;
           this.frame.addChild(t); this.annTexts.push(t);
         }
-        t.visible = true; t.text = s.text; t.style.fontSize = .035*h;
+        const p = s.target;
+        const dx = s.x - p.x, dy = s.y - p.y;
+        const k = Math.min(1, (p.rx ?? p.r) / (Math.abs(dx) || .001), (p.ry ?? p.r) / (Math.abs(dy) || .001));
+        const x = p.x + k * dx, y = p.y + k * dy;
+        g.moveTo(x, y).lineTo(s.x, s.y).stroke({ width: width * .65, color });
+        g.circle(x, y, width * 1.45).fill(color);
+        g.roundRect(s.x - s.w / 2, s.y - s.h / 2, s.w, s.h, s.h * .25).fill(color);
+        t.visible = true;
+        fitText(t, s.text, s.w - s.h * .5, s.h * .85, s.h * .5);
         t.position.set(s.x, s.y);
       }
     }
@@ -516,7 +592,7 @@ export class SceneRenderer {
 
   destroy() {
     this.annTexts.forEach((x) => x.destroy());
-    this.draws.forEach((d) => d.node instanceof HTMLElement && d.node.remove());
+    this.draws.forEach(d => { d.dispose?.(); if (d.node instanceof HTMLElement) d.node.remove(); });
     this.lastState = undefined;
     this.annG.destroy(); this.backdrop?.destroy(); this.overlay?.destroy();
     this.mathLayer.style.transform = ""; this.mathLayer.style.opacity = "";

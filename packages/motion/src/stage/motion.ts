@@ -1,15 +1,16 @@
+import { PAPER } from "./paper";
 import type { SceneObject } from "../dsl/schema";
 export type Ease = "outCubic" | "outBack" | "inOutQuad" | "outQuart" | "outExpo" | "inOutCubic" | "inOutExpo" | "inExpo" | "inOutSine" | "inCubic" | "linear";
 export type Style = "draw" | "pop" | "bounce" | "type" | "slide" | "stagger" | "stamp" | "flip" | "grow";
 export const clamp01 = (p: number) => Math.max(0, Math.min(1, p));
 export const progress = (t: number, start: number, end: number) => end <= start ? Number(t >= start) : clamp01((t - start) / (end - start));
-// Penner curves (pure; no ticker: every value is a function of the audio clock). outBack is the house "settle": a soft
-// ~5% overshoot (Penner's default is 10%), for objects only, never text.
+// Normalize the exponential so the tail ends exactly at the destination.
+const decay = (p: number) => (1 - 2 ** (-8 * p)) / (1 - 2 ** -8);
 const BACK = 1.2;
 const EASES: Record<Ease, (p: number) => number> = {
   outCubic: p => 1 - (1 - p) ** 3,
   outQuart: p => 1 - (1 - p) ** 4,
-  outExpo: p => 1 - 2 ** (-10 * p),
+  outExpo: decay,
   inExpo: p => 2 ** (10 * p - 10),
   linear: p => p,
   inCubic: p => p ** 3, // gravity: slow start, fast at the end (a topple that stops on contact)
@@ -31,11 +32,11 @@ export const STROKE = { hair: .0025, line: .0055, bold: .008 };
 export const TYPE = { display: .16, headline: .075, title: .058, body: .042, caption: .032 };
 /** One corner radius (fraction of stage height) for cards and panels. */
 export const RADIUS = .022;
-/** The only curves templates use. settle = soft overshoot (objects only); impact = slam/stamp/flip; linear only for counters. */
-export const EASE = { enter: "outQuart", draw: "inOutSine", settle: "outBack", move: "inOutCubic", exit: "inCubic", impact: "outExpo" } as const;
+/** Entrance and travel start fast. Only an explicit bounce overshoots. */
+export const EASE = { enter: "outExpo", draw: "outExpo", settle: "outExpo", move: "outExpo", exit: "inCubic", impact: "outExpo" } as const;
 /** Motion tokens (seconds / stage fractions) shared by the state and the renderer, so every entrance feels the same. */
 export const MOTION = {
-  in: .32, // entrance transform (scale/slide/fade) length, however long the reveal itself runs
+  in: .56, // entrance transform (scale/slide/fade) length, however long the reveal itself runs
   draw: .45, // pen pace for one outline
   out: .18, // exits
   stagger: .06, // gap between elements that enter on the same narration word (reading order)
@@ -47,8 +48,7 @@ export const MOTION = {
   // per-beat energy: entrance durations scale by `dur`; punchy beats also get a quick camera punch (zoom, then back)
   energy: { calm: { dur: 1.4, zoom: 1.03 }, punchy: { dur: .65, zoom: 1.06 } },
 };
-/** The one restrained accent colour (beat.accent: true tints only that beat's key element). Everything else stays monochrome. */
-export const ACCENT = "#ffb224";
+export const ACCENT = PAPER.accent;
 /** Stroke width (px) for a stage of height h: one scale for shapes, connectors, components and charts. */
 export const strokeW = (h: number, k = 1) => Math.max(1.5, h * STROKE.line * k);
 /** 0..1 sub-window of a progress value: window(p, .6, 1) is 0 until p = .6, then ramps to 1 at p = 1. */

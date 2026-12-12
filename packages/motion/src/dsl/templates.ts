@@ -2,16 +2,18 @@
 // objects and word-anchored actions. Layout, sizing and timing live here, so a weak model can't make a clunky frame.
 // Positions are stage fractions on a 16:9 stage. Anchors: a phrase from `say` if it occurs exactly once, else "@f".
 import { z } from "zod";
+import { canRaise, sample } from "./averages";
 import { Tangenter, addTangenter, type Presenter } from "./tangenter";
-import { MARKS, Pose, SceneObject, Transition, type Scene } from "./schema";
-import { C, Op, TRANSITIONS, at, ctx, frac, heading, leader, occurrences, s, spread, visual, visualAt } from "./tplkit";
+import { MARKS, Pose, SceneObject, Transition, parseTarget, type Scene, type Action } from "./schema";
+import { C, Op, orderedAnchors, at, ctx, frac, heading, leader, occurrences, s, spread, visual, visualAt } from "./tplkit";
 import { VOCAB_EXPAND, VOCAB_GUIDE, VOCAB_TEMPLATES, VOCAB_VARIANTS } from "./vocabTemplates";
 import * as tCodex from "./tpl/codex";
 import * as tAgy from "./tpl/antigravity";
 import * as tClaude from "./tpl/claude";
 const HUMAN = [tCodex, tAgy, tClaude] as const;
+import { PAPER } from "../stage/paper";
 import { ACCENT, MOTION } from "../stage/motion";
-import { ICON_GUIDE, EMOJI_GUIDE } from "../stage/icons";
+
 const Item = z.object({ text: s, ...visual, ...at });
 const Side = z.object({ title: s, ...visual, points: z.array(s).max(3).optional() });
 const Node = z.object({ id: z.string().regex(/^[A-Za-z_][\w-]*$/), label: s, shape: z.string().optional(), sub: z.string().optional(), ...at });
@@ -25,6 +27,9 @@ export const TEMPLATES = {
     other: z.object({ pose: Pose.default("stand"), says: s.optional() }).optional() }),
   diagram: z.object({ title: s.optional(), nodes: z.array(Node).min(2).max(8), edges: z.array(z.object({ from: s, to: s, label: z.string().optional() })).default([]),
     pulse: z.array(z.tuple([s, s])).max(4).optional() }),
+  averages: z.object({ ...sample, title: s, label: s.optional(), middleAt: s.optional(), meanAt: s.optional(), ...at, whyAt: s.optional() })
+    .refine(canRaise, "raiseTo must exceed the largest observation"),
+  worked: z.object({ title: s, steps: z.array(z.object({ tex: s, why: s, ...at })).min(2).max(3) }),
   math: z.object({ steps: z.array(s).min(1).max(4), notes: z.array(z.object({ text: s, ...at })).max(3).optional() }),
   code: z.object({ title: s.optional(), lines: z.array(z.string()).min(1).max(14), highlight: z.array(z.tuple([z.number().int().min(0), z.number().int().min(0)])).max(4).optional() }),
   array: z.object({ id: z.string().regex(/^[A-Za-z_][\w-]*$/).default("arr"), label: s.optional(), values: z.array(z.union([z.number(), z.string()])).min(1).max(10), heap: z.enum(["min", "max"]).optional(), ops: z.array(Op).max(3).default([]) }),
@@ -39,7 +44,7 @@ export const TEMPLATES = {
 export type TemplateName = keyof typeof TEMPLATES;
 export const VARIANTS: Record<TemplateName, string[]> = {
   title: ["slam", "punch", "words", "stack"], stat: ["center", "side"], versus: ["split", "cards"], list: ["column", "grid", "steps"],
-  character: ["left", "right", "duo"], diagram: ["flow-h", "flow-v", "cycle", "hub", "datapath", "layers"], math: ["derive", "focus"],
+  character: ["left", "right", "duo"], diagram: ["flow-h", "flow-v", "cycle", "hub", "datapath", "layers"], averages: ["default"], worked: ["steps"], math: ["derive", "focus"],
   code: ["walk"], array: ["default"], tree: ["default"], chart: ["bars", "line"], figure: ["kenburns"], gif: ["full", "center"],
   callout: ["underline", "box", "punch"], table: ["default"], ...VOCAB_VARIANTS, ...tCodex.VARIANTS, ...tAgy.VARIANTS, ...tClaude.VARIANTS,
 };
@@ -104,8 +109,8 @@ export function layers(nodes: { id: string }[], edges: { from: string; to: strin
 const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v: string) => void } = {
   title(c, d, v) {
     const size = d.text.length > 18 ? .12 : d.text.length > 10 ? .16 : .2, y = d.icon || d.emoji ? .45 : .5;
-    if (d.kicker) c.add({ id: c.id("kicker"), type: "text", text: d.kicker.toUpperCase(), x: .5, y: y - size * .5 - .075, size: .04, opacity: .6 }, frac(0), { style: "type" });
-    const id = c.add({ id: c.id("title"), type: "KineticText", text: d.text, variant: v, x: .5, y, size, maxW: .84 }, frac(.05));
+    if (d.kicker) c.add({ id: c.id("kicker"), type: "text", text: d.kicker.toUpperCase(), x: .5, y: y - size * .5 - .075, size: .04, opacity: .6, maxH: .06, maxW: .84 }, frac(0), { style: "type" });
+    const id = c.add({ id: c.id("title"), type: "KineticText", text: d.text, variant: v, x: .5, y, size, maxW: .84, maxH: d.kicker || d.icon || d.emoji ? size + .06 : .42 }, frac(.05));
     if (v === "punch") c.act({ at: frac(.05), do: "camera", shake: .02, duration: .4 });
     visualAt(c, "title_v", d, .5, y + size * .5 + .13, .13, frac(.45));
     void id;
@@ -121,7 +126,7 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
     for (const [side, x, edge, f] of sides) {
       const when = frac(f), slide = v === "cards" ? { style: "slide", edge } : { style: "pop" };
       if (v === "split") c.add({ id: c.id(`${edge}_card`), type: "shape", shape: "rect", x, y: .5, width: .36, height: .7 }, when, { style: "draw", duration: MOTION.draw });
-      c.add({ id: c.id(`${edge}_title`), type: "text", text: side.title, weight: "bold", x, y: .27, size: .075, maxW: .32, opacity: 1 }, when, slide);
+      c.add({ id: c.id(`${edge}_title`), type: "text", text: side.title, weight: "bold", x, y: .27, size: .075, maxW: .32, maxH: .145, opacity: 1 }, when, slide);
       visualAt(c, `${edge}_v`, side, x, .45, .17, when);
       (side.points ?? []).forEach((p, i) => c.add({ id: c.id(`${edge}_p${i}`), type: "text", text: p, x, y: .62 + i * .08, size: .05, maxW: .31, maxH: .075, opacity: .85 }, frac(f + .12 + i * .08), { style: "type" }));
     }
@@ -176,7 +181,7 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
     const nodes = d.nodes, ids = new Set(nodes.map(n => n.id));
     const edges = d.edges.filter(e => ids.has(e.from) && ids.has(e.to));
     const top = d.title ? .2 : .1, bottom = .9, n = nodes.length;
-    if (d.title) heading(c, "diagram_title", d.title);
+    if (d.title) heading(c, "diagram_title", d.title, .11, { size: .086 });
     const place = new Map<string, [number, number]>();
     let w = .16, h = .13, layered: ReturnType<typeof layers> | undefined;
     if (v === "cycle" || v === "hub") {
@@ -198,11 +203,11 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
       w = vertical ? Math.min(.24, .7 / across) : Math.min(.19, .88 / L.layerCount * .68);
       h = vertical ? Math.min(.14, (bottom - top) / L.layerCount * .6) : Math.min(.17, (bottom - top) / across * .55);
     }
-    const when = spread(n, d.title ? .1 : 0, .7).map((f, i) => c.anchor(f, nodes[i].at));
+    const when = orderedAnchors(c.say, spread(n, d.title ? .1 : 0, .7), nodes.map(nd => nd.at));
     const made = new Map<string, { id: string; i: number }>();
     nodes.forEach((nd, i) => {
       const [x, y] = place.get(nd.id)!;
-      made.set(nd.id, { id: c.add({ id: c.id(nd.id), type: "shape", shape: shapeFor(nd.shape, nd.label), label: nd.label, sublabel: nd.sub, x, y, width: w, height: h }, when[i], { style: "draw", duration: .6 }), i });
+      made.set(nd.id, { id: c.add({ id: c.id(nd.id), type: "shape", shape: shapeFor(nd.shape, nd.label), label: nd.label, sublabel: nd.sub, sheet: i, x, y, width: w, height: h }, when[i], { style: "pop", duration: .56 }), i });
     });
     const edgeIds = new Map<string, string>();
     for (const e of edges) {
@@ -210,20 +215,48 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
       // Edges that point backwards (or sideways) in a layered layout would overlap forward ones: bend them.
       const back = (v.startsWith("flow") || v === "datapath") && layered!.pos.get(e.to)![0] <= layered!.pos.get(e.from)![0];
       const id = c.add({ id: c.id(`e_${e.from}_${e.to}`), type: "arrow", from: a.id, to: b.id, label: e.label, route: back || v === "cycle" ? "curve" : v === "datapath" ? "elbow" : "straight", dashed: back || undefined }, when[Math.max(a.i, b.i)], { style: "draw" });
+      // Follow the direction of a short process as each connection is drawn.
+      if (!d.pulse && edges.length <= 4 && !back && v.startsWith("flow"))
+        c.act({ at: when[Math.max(a.i, b.i)], do: "pulse", delay: .42, duration: .7, target: id });
       edgeIds.set(`${e.from}>${e.to}`, id);
     }
     (d.pulse ?? []).map(([f, t]) => edgeIds.get(`${f}>${t}`)).filter(Boolean)
       .forEach((id, i, all) => c.act({ at: frac(.78 + .18 * i / Math.max(1, all.length)), do: "pulse", target: id }));
   },
+  averages(c, d) {
+    const { title, label, values, raiseTo, motif } = d;
+    c.add({ id: c.id("title"), type: "text", text: title, align: "left", x: .05, y: .122, size: .13, maxH: .17, maxW: .66, opacity: 1, weight: "bold" }, "@0", { style: "type", duration: .63 });
+    if (label) c.add({ id: c.id("units"), type: "text", text: label, align: "left", x: .056, y: .257, size: .041, maxW: .34, maxH: .072, opacity: .94 }, "@0");
+    const id = c.key(c.add({ id: c.id("sample"), type: "averages", values, raiseTo, motif, x: .5, y: .5 }, "@0", { style: "stagger", duration: 1.05 }));
+    const cues = orderedAnchors(c.say, raiseTo === undefined ? [0, .34, .68] : [0, .22, .38, .58, .8], [undefined, d.middleAt, d.meanAt, d.at, d.whyAt]);
+    cues.slice(1).forEach((at, i) => c.act({ at, do: "transform", target: id, snap: i + 1, duration: .72 }));
+  },
+  worked(c, d) {
+    const n = d.steps.length;
+    const when = orderedAnchors(c.say, spread(n, .08, .72), d.steps.map(step => step.at));
+    const row = (i: number) => .55 + (i - (n - 1) / 2) * .235;
+    c.add({ id: c.id("question"), type: "text", text: d.title, x: .5, y: .115, size: .086, maxW: .88, maxH: .12, weight: "bold", opacity: 1 }, frac(0));
+    const marker = c.key(c.add({ id: c.id("cursor"), type: "shape", shape: "pill", color: PAPER.accent, x: .49, y: row(0), width: .009, height: .115, filled: true }, when[0], { style: "pop" }));
+    let last = "";
+    d.steps.forEach(({ tex, why }, i) => {
+      const at = when[i], y = row(i);
+      if (i) {
+        c.act({ at, do: "move", target: marker, to: [.49, y], duration: .38 });
+        c.act({ at, do: "fade", target: last, to: .76, duration: .35 });
+      }
+      last = c.add({ id: c.id("step" + i), type: "Math", tex, color: i === n - 1 ? PAPER.accent : PAPER.muted, x: .28, y, size: .076, maxW: .36, maxH: .16 }, at);
+      c.add({ id: c.id("reason" + i), type: "text", text: why, x: .53, y, align: "left", size: .049, maxW: .39, maxH: .14, opacity: 1 }, at, { style: "type" });
+    });
+  },
   math(c, d, v) {
     if (v === "focus") {
-      c.add({ id: c.id("eq"), type: "Math", tex: d.steps[0], x: .5, y: .4, size: .1 }, frac(0));
+      c.add({ id: c.id("eq"), type: "Math", tex: d.steps[0], x: .5, y: .4, size: .1, maxH: .34, maxW: .84 }, frac(0));
       (d.notes ?? []).forEach((nt, i, all) => c.add({ id: c.id(`note${i}`), type: "text", text: nt.text, x: .5 + (i - (all.length - 1) / 2) * .3, y: .7, size: .035, maxW: .26 }, c.anchor(.3 + .5 * i / Math.max(1, all.length), nt.at), { style: "type" }));
       return;
     }
     const n = d.steps.length, when = spread(n, 0, .75), ids: string[] = [];
     d.steps.forEach((tex, i) => {
-      ids.push(c.add({ id: c.id(`step${i}`), type: "Math", tex, x: .5, y: .5 + (i - (n - 1) / 2) * .17, size: .065 }, frac(when[i])));
+      ids.push(c.add({ id: c.id(`step${i}`), type: "Math", tex, x: .5, y: .5 + (i - (n - 1) / 2) * .17, size: .065, maxH: .145, maxW: .84 }, frac(when[i])));
       if (i > 0) c.act({ at: frac(when[i]), do: "fade", target: ids[i - 1], to: .35 });
     });
     (d.notes ?? []).slice(0, 1).forEach(nt => c.add({ id: c.id("note"), type: "text", text: nt.text, x: .5, y: .88, size: .035 }, c.anchor(.6, nt.at), { style: "type" }));
@@ -235,7 +268,7 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
     spread(hl.length, .3, .85).forEach((f, i) => c.act({ at: frac(f), do: "highlight", target: id, range: hl[i] }));
   },
   array(c, d) {
-    if (d.label) c.add({ id: c.id(`${d.id}_label`), type: "text", text: d.label, x: .5, y: .22, size: .046, opacity: .75 }, frac(0), { style: "type" });
+    if (d.label) c.add({ id: c.id(`${d.id}_label`), type: "text", text: d.label, x: .5, y: .19, size: .092, weight: "bold", maxW: .85, maxH: .13, opacity: 1 }, frac(0), { style: "type" });
     const id = c.add({ id: c.id(d.id), type: "Array", init: d.values, heap: d.heap ?? "max", x: .5, y: .55 }, frac(0), { style: "stagger" });
     spread(d.ops.length, .3, .7).forEach((f, i) => c.act({ at: c.anchor(f, d.ops[i].at), do: "op", target: id, op: d.ops[i].op, args: d.ops[i].args }));
   },
@@ -266,10 +299,10 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
     // The frame is pushed before the text so it sits behind it (draw order = object order).
     const y = d.sub ? .44 : .5;
     if (v === "box") c.add({ id: c.id("callout_box"), type: "shape", shape: "rect", x: .5, y: d.sub ? .5 : .5, width: .86, height: d.sub ? .48 : .38 }, frac(.25), { style: "draw", duration: .7 });
-    c.add({ id: c.id("callout"), type: v === "punch" ? "KineticText" : "text", text: d.text, variant: "punch", weight: "bold", x: .5, y, size: .085, maxW: .76, opacity: 1 }, frac(0), v === "punch" ? {} : { style: "type" });
+    c.add({ id: c.id("callout"), type: v === "punch" ? "KineticText" : "text", text: d.text, variant: "punch", weight: "bold", x: .5, y, size: .085, maxW: .76, maxH: .165, opacity: 1 }, frac(0), v === "punch" ? {} : { style: "type" });
     if (v === "underline") c.add({ id: c.id("callout_line"), type: "line", from: [.2, y + .1], to: [.8, y + .1] }, frac(.4), { style: "draw", duration: .5 });
     if (v === "punch") c.act({ at: frac(.3), do: "camera", zoom: 1.08, duration: 2 });
-    if (d.sub) c.add({ id: c.id("callout_sub"), type: "text", text: d.sub, x: .5, y: y + .19, size: .044, opacity: .65 }, frac(.5), { style: "type" });
+    if (d.sub) c.add({ id: c.id("callout_sub"), type: "text", text: d.sub, x: .5, y: y + .19, size: .044, maxW: .74, maxH: .11, opacity: .65 }, frac(.5), { style: "type" });
   },
   ...VOCAB_EXPAND, ...tCodex.EXPAND, ...tAgy.EXPAND, ...tClaude.EXPAND,
   table(c, d) {
@@ -285,7 +318,7 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
 export function staggerCreates(actions: unknown[]) {
   const groups = new Map<string, Record<string, unknown>[]>();
   for (const a of actions as Record<string, unknown>[]) {
-    if (a.do !== "create" || a.delay !== undefined) continue;
+    if (a.do !== "create" || a.settled || a.delay !== undefined) continue;
     if ((actions as Record<string, unknown>[]).some(b => b !== a && b.target === a.target && b.at === a.at)) continue; // another action on it on this word: leave its timing alone
     const g = groups.get(String(a.at)) ?? []; g.push(a); groups.set(String(a.at), g);
   }
@@ -299,7 +332,7 @@ export function staggerCreates(actions: unknown[]) {
 function decorate(c: C, beat: TemplateBeat, onScreen: string[], prior: unknown[], errors: ExpandError[]) {
   const all = [...prior, ...c.objects] as SceneObject[], live = new Set([...(beat.keep ? onScreen : []), ...c.objects.map(o => o.id)]);
   (beat.emphasis ?? []).forEach((e, i) => {
-    const hit = e.target ? all.find(o => o.id === e.target && live.has(o.id))
+    const hit = e.target ? all.find(o => live.has(o.id) && (o.id === e.target || o.roleId === e.target))
       : [...all].reverse().find(o => live.has(o.id) && (o.type === "text" || o.type === "KineticText") && o.text.toLowerCase().includes(e.text!.toLowerCase()));
     if (!hit) return errors.push({ path: `beats[${c.b}].emphasis[${i}]`, message: e.target ? `no on-screen object "${e.target}"` : `no on-screen text contains "${e.text}"`, beat: c.b });
     const phrase = e.at ?? e.text, when = phrase && occurrences(c.say, phrase) === 1 ? phrase : frac(.55 + .12 * i);
@@ -327,25 +360,64 @@ function decorate(c: C, beat: TemplateBeat, onScreen: string[], prior: unknown[]
 const issuePath = (p: PropertyKey[]) => p.map(x => typeof x === "number" ? `[${x}]` : `.${String(x)}`).join("");
 
 /** Template scene -> plain Scene JSON (validate it with validateScene). Errors are per beat so retries can target them. */
-export function expandTemplates(raw: unknown): { scene: Scene | null; errors: ExpandError[] } {
+
+function distributeCues(actions: Action[], lines: string[], first: number, deferred: Map<number, Action[]>) {
+  const lengths = lines.map(s => s.trim().split(/\s+/).length);
+  const count = lengths.reduce((a, b) => a + b, 0);
+  const local: Action[] = [];
+  for (const a of actions) {
+    let i = 0;
+    if (a.at.startsWith("@")) {
+      let word = Math.min(count - 1, Math.floor(Number(a.at.slice(1)) * count));
+      while (i < lengths.length - 1 && word >= lengths[i]) word -= lengths[i++];
+      a.at = word === 0 ? "@0" : frac((word + .5) / lengths[i]);
+    } else {
+      i = lines.findIndex(s => occurrences(s, a.at) === 1);
+    }
+    if (i <= 0) local.push(a);
+    else {
+      const group = deferred.get(first + i) ?? [];
+      group.push(a);
+      deferred.set(first + i, group);
+    }
+  }
+  actions.splice(0, actions.length, ...local);
+}
+
+export function expandTemplates(raw: unknown, initial: SceneObject[] = []): { scene: Scene | null; errors: ExpandError[] } {
   const parsed = TemplateScene.safeParse(raw);
   if (!parsed.success) return { scene: null, errors: parsed.error.issues.map(i => ({ path: issuePath(i.path).replace(/^\./, ""), message: i.message, beat: i.path[0] === "beats" && typeof i.path[1] === "number" ? i.path[1] : undefined })) };
   const errors: ExpandError[] = [];
-  const ids = new Set<string>();
-  const objects: unknown[] = [];
+  const ids = new Set(initial.map(o => o.id));
+  const objects: unknown[] = [...initial];
   for (const o of parsed.data.objects) { const id = (o as { id?: unknown })?.id; if (typeof id === "string") ids.add(id); objects.push(o); }
-  let onScreen: string[] = [];
-  let cleared = 0;
+  let onScreen = initial.map(o => o.id);
+  let cutaway: string | undefined;
+  const deferred = new Map<number, Action[]>();
   let presenter: Presenter | undefined;
   const beats = parsed.data.beats.map((beat, b) => {
-    const c = ctx(b, beat.say, ids);
+    // A drawing can span several consecutive sentences. Expand the template once
+    // over their shared word sequence, then move its cues back to local time.
+    const lines = [beat.say];
+    if (beat.template && beat.template !== "gif") {
+      for (const line of parsed.data.beats.slice(b + 1)) {
+        if (!line.keep || line.actions?.some(a => (a as Action)?.do !== "wait")) break;
+        lines.push(line.say);
+      }
+    }
+    const c = ctx(b, lines.join(" "), ids);
+    if (b === 0) for (const o of initial) c.act({ at: "@0", do: "create", target: o.id, settled: true });
+    if (cutaway) {
+      c.act({ at: "@0", do: "fade", target: cutaway, to: 0, duration: .01 });
+      cutaway = undefined;
+    }
     const raws = (beat.objects ?? []).map(o => { const id = (o as { id?: unknown })?.id; if (typeof id === "string") ids.add(id); return o; });
     let transition = beat.transition;
-    if (b > 0 && !beat.keep && (beat.template || raws.length)) {
+    if (b > 0 && !beat.keep && beat.template !== "gif" && (beat.template || raws.length)) {
       // A new frame: drop the old one instantly; the transition carries the change.
       for (const id of onScreen) c.act({ at: "@0", do: "fade", target: id, to: 0, duration: .01 });
       c.act({ at: "@0", do: "camera", x: .5, y: .5, zoom: 1, duration: .01 });
-      transition ??= TRANSITIONS[cleared++ % TRANSITIONS.length];
+      transition ??= "cut";
       onScreen = [];
     }
     if (beat.template) {
@@ -358,6 +430,8 @@ export function expandTemplates(raw: unknown): { scene: Scene | null; errors: Ex
         catch (e) { errors.push({ path: `beats[${b}].data`, message: `${beat.template}: ${e instanceof Error ? e.message : String(e)}`, beat: b }); }
       }
     }
+    if (lines.length > 1) distributeCues(c.actions as Action[], lines, b, deferred);
+    c.actions.push(...(deferred.get(b) ?? []));
     staggerCreates(c.actions);
     if (beat.sticker) visualAt(c, "sticker", beat.sticker, .87, .2, .12, c.anchor(.5, beat.sticker.at));
     decorate(c, beat, onScreen, objects, errors);
@@ -378,8 +452,18 @@ export function expandTemplates(raw: unknown): { scene: Scene | null; errors: Ex
     if (beat.camera === "shake") c.act({ at: "@0.3", do: "camera", shake: .02, duration: .4 });
     objects.push(...c.objects, ...raws);
     if (presenter && previous && !onScreen.includes(presenter.id)) onScreen.push(presenter.id);
-    onScreen.push(...c.objects.map(o => o.id), ...raws.map(o => String((o as { id?: unknown }).id)));
-    return { say: beat.say, actions: [...c.actions, ...(beat.actions ?? [])], cite: beat.cite, transition };
+    // A GIF is a temporary cutaway. The underlying board survives it unchanged.
+    if (beat.template === "gif") cutaway = c.objects.find(o => o.type === "gif")?.id;
+    onScreen.push(...c.objects.filter(o => o.type !== "gif").map(o => o.id), ...raws.map(o => String((o as { id?: unknown }).id)));
+    const authored = (beat.actions ?? []).map(a => {
+      const target = (a as Action)?.target;
+      if (!beat.keep || typeof target !== "string") return a;
+      const ref = parseTarget(target);
+      if (!ref || onScreen.includes(ref.id)) return a;
+      const current = (objects as SceneObject[]).find(o => o?.roleId === ref.id && onScreen.includes(o.id));
+      return current ? { ...(a as Action), target: current.id + target.slice(ref.id.length) } : a;
+    });
+    return { say: beat.say, actions: [...c.actions, ...authored], cite: beat.cite, transition };
   });
   if (errors.length) return { scene: null, errors };
   return { scene: { scene: parsed.data.scene ?? "scene", objects: objects as SceneObject[], beats: beats as Scene["beats"] }, errors };
@@ -393,17 +477,16 @@ export const TEMPLATE_GUIDE = `Templates (beat.template + beat.variant + beat.da
 - list {title?, items:[{text, icon?|emoji?, at?}] 2-5} column|grid|steps. Properties, causes, ordered steps.
 - character {pose, poseTo?, says?, thinks?, icon?|emoji?, other?:{pose, says?}} left|right|duo. Poses: ${Pose.options.join(", ")}. A stick figure reacting, asking, explaining; duo = a dialogue.
 - diagram {title?, nodes:[{id,label,shape?,sub?,at?}] 2-8, edges:[{from,to,label?}], pulse?:[[from,to]]} flow-h|flow-v|cycle|hub|datapath|layers. Flowcharts (shape: decision|terminal|io|database|rect), processes, cycles, architecture (datapath: ALU/MUX/register/memory blocks with signals pulsing along wires), layered stacks.
+- averages {title,values:3-7 integers,label?,raiseTo?,at?,motif?} mean & median. Optionally raise maximum at phrase at. Bags for deliveries, cards otherwise.
+- worked {title, steps:[{tex,why,at?}] 2-3}. Pair each equation with the reason for the change. Keep exact values here while the voice explains why.
 - math {steps:[latex] 1-4, notes?:[{text, at?}]} derive|focus. Equations; derive shows each step.
 - code {title?, lines:[...] <=14, highlight?:[[startLine,endLine]]} walk.
 - array {id?, label?, values:[...], heap?:"max"|"min", ops?:[{op,args,at?}]} ops: swap[i,j], compare[i,j], set[i,v], siftDown[i], siftUp[i] (computed for real).
 - tree {id?, label?, kind, init, ops?:[{op,args,at?}]} computed tree ops (kinds/ops below).
 - chart {title?, labels:[...], values:[...], highlight?:index} bars|line.
 - figure {src, caption?, focus?:[[l,t,r,b]]} kenburns. Only with a listed figure src.
-- gif {query} full|center. The gif alone, no text. A real GIPHY clip that SHOWS what this beat's narration is saying: an analogy made literal (a cache -> "post it notes", a deadlock -> "traffic jam", a pipeline -> "assembly line", a race condition -> "two people grab same door"), a pop-culture or meme moment ("this is fine", "confused math lady", "galaxy brain"), or a reaction ("mind blown", "wait what"). query = 2-4 concrete words naming the exact scene to show (the thing happening, not a mood: "traffic jam" not "frustrated"); someone watching it with the narration must see the link instantly, else pick another template. full fills the frame (default).
+- gif {query} full|center. Analogies, reactions or a short breather after a dense idea. Use 2-4 searchable words. The drawing resumes on keep.
 - callout {text, sub?} underline|box|punch. The key idea, the takeaway, "here's the catch".
 - table {headers, rows, highlightRows?}.
 ${VOCAB_GUIDE}${HUMAN.map(h => h.GUIDE ? `\n${h.GUIDE}` : "").join("")}
-Icons (any simple noun works; e.g.) ${ICON_GUIDE}.
-Emoji packs: ${EMOJI_GUIDE}.
-tangenter:{pose,poseTo?,says?,thinks?,at?}: the recurring explainer stick figure; ~1 in 3-4 beats; reactions, the viewer’s question, pointing at the key element; never on gif/figure beats.
-Beat extras: emphasis:[{text|target, mark:"underline"|"circle"|"strike"|"marker", at?}] (<=2; text = a phrase that is ON SCREEN, e.g. in a callout); energy:"calm"|"punchy"; texture:"dots"|"grid"|"scanlines" (rarely); accent:true (at most one beat per scene: tints its key element); keep:true keeps the previous beat's objects and lets you add "actions" on them (highlight/indicate/pulse/op/pose/transform by id; diagram node ids and array/tree ids are kept as given, edges are e_<from>_<to>, the stick figure is "person"); sticker:{emoji|icon, at?} pops a small sticker in the corner; camera:"drift"|"zoom"|"shake"; transition:"whip"|"push"|"cut".`;
+Optional emphasis:[{text|target, mark:"underline"|"circle"|"strike"|"marker", at?}] once on an existing label. For keep actions use diagram node ids, edges e_<from>_<to>, array/tree ids, worked step0/step1/step2.`;

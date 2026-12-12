@@ -2,10 +2,11 @@
 // film-grain + vignette overlay. Textures are pre-rendered once (canvas 2D) and reused: nothing here costs per frame.
 import { type ColorSource, type Graphics, Texture } from "pixi.js";
 import { roundPoly, startAtTop, symmetricTrace } from "./geometry";
+import { PAPER } from "./paper";
 import { STROKE, window01, type Point } from "./motion";
 
 /** Grey ramp (bg -> white). Text stays white; greys are for surfaces only. */
-export const TONE = { bg: "#060606", low: "#161616", mid: "#242424", high: "#3a3a3a", dim: "#8a8a8a", ink: "#ffffff" };
+export const TONE = { bg: PAPER.black, low: "#161616", mid: "#242424", high: "#3a3a3a", dim: "#8a8a8a", ink: PAPER.white };
 /** Light direction (unit, pointing from the light toward the scene): top-left. */
 export const LIGHT: Point = [.6, .8];
 /** Flat drop-shadow offset (fractions of stage height) along the light direction. */
@@ -30,6 +31,17 @@ export function litRuns(pts: Point[], a: number, b: number): Point[][] {
 export const rectLoop = (w: number, h: number, r: number) => startAtTop(roundPoly([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], r));
 /** Closed outline of a circle of radius r centred on 0,0, starting at the top. */
 export const circleLoop = (r: number): Point[] => Array.from({ length: 33 }, (_, i) => { const a = -Math.PI / 2 + i / 32 * 2 * Math.PI; return [Math.cos(a) * r, Math.sin(a) * r]; });
+
+/** A cut edge and a second, offset sheet. Shared by labelled nodes and data cells. */
+export function cutPaper(g: Graphics, loop: Point[], h: number, fill: string, hl = 0, x = 0, y = 0) {
+  const width = Math.max(1.25, h * .0045), d = width * 2.3;
+  const edge = { width, color: PAPER.ink, join: "round" } as const;
+  const face = loop.flatMap(([u, v]) => [u + x, v + y]);
+  g.poly(loop.flatMap(([u, v]) => [u + x + d * .68, v + y + d]))
+    .fill(PAPER.shade).stroke(edge);
+  g.poly(face).fill(fill).stroke(edge);
+  if (hl > 0) g.poly(face).fill({ color: fill === PAPER.accent ? PAPER.white : PAPER.accent, alpha: hl }).stroke({ ...edge, color: PAPER.accent, alpha: hl });
+}
 
 /** A body (cards, nodes, bubbles, cells, bars): flat hard shadow, a low surface, the outline dim with its lit (top-left)
  * side in ink. `loop` is a closed outline around 0,0, drawn at (x, y). p is the draw-on: the outline is traced (the lit side
@@ -81,15 +93,15 @@ export function backdropTexture() {
   return back ??= canvas(640, 360, x => {
     x.fillStyle = TONE.bg; x.fillRect(0, 0, 640, 360);
     const pool = x.createRadialGradient(250, 130, 10, 250, 130, 430);
-    pool.addColorStop(0, "#1d1d1d"); pool.addColorStop(.55, "#0e0e0e"); pool.addColorStop(1, "#050505");
+    pool.addColorStop(0, "#101013"); pool.addColorStop(.55, "#08080a"); pool.addColorStop(1, "#030304");
     x.fillStyle = pool; x.fillRect(0, 0, 640, 360);
-    for (const [cx, cy, r, a] of [[520, 70, 190, .035], [90, 300, 230, .03]]) { // big blurred forms
+    for (const [cx, cy, r, a] of [[520, 70, 190, .009], [90, 300, 230, .008]]) { // big blurred forms
       const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
       g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(1, "rgba(255,255,255,0)");
       x.fillStyle = g; x.fillRect(0, 0, 640, 360);
     }
     const ground = x.createLinearGradient(0, 215, 0, 360); // ground plane: light pooling low in the frame, no hard horizon
-    ground.addColorStop(0, "rgba(255,255,255,0)"); ground.addColorStop(.55, "rgba(255,255,255,.04)"); ground.addColorStop(1, "rgba(255,255,255,.015)");
+    ground.addColorStop(0, "rgba(255,255,255,0)"); ground.addColorStop(.55, "rgba(255,255,255,.011)"); ground.addColorStop(1, "rgba(255,255,255,.005)");
     x.fillStyle = ground; x.fillRect(0, 215, 640, 145);
   });
 }
@@ -97,10 +109,10 @@ export function backdropTexture() {
 export function overlayTexture() {
   return over ??= canvas(960, 540, x => {
     const img = x.createImageData(960, 540), r = rand(7);
-    for (let i = 0; i < img.data.length; i += 4) { const v = r(); img.data[i] = img.data[i + 1] = img.data[i + 2] = v < .5 ? 0 : 255; img.data[i + 3] = Math.abs(v - .5) * 26; }
+    for (let i = 0; i < img.data.length; i += 4) { const v = r(); img.data[i] = img.data[i + 1] = img.data[i + 2] = v < .5 ? 0 : 255; img.data[i + 3] = Math.abs(v - .5) * 22; }
     x.putImageData(img, 0, 0);
     const v = x.createRadialGradient(480, 270, 250, 480, 270, 620);
-    v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.5)");
+    v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.24)");
     x.fillStyle = v; x.fillRect(0, 0, 960, 540);
   });
 }

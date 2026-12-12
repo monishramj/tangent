@@ -5,9 +5,10 @@ import type { SceneObject } from "../dsl/schema";
 import type { GraphSnap, Item, SeqSnap } from "../dsl/components";
 import { NL_SPAN, density, domain, peak, type Dist } from "../dsl/stats";
 import type { ObjState } from "./scene";
-import { FONT, MONO, box, fitText, fmtNum, strokePath } from "./visuals";
+import { FONT, PAPER } from "./paper";
+import { MONO, box, fitText, fmtNum, strokePath } from "./visuals";
 import { clamp01, ease, staggerProgress, strokeW, window01, type Point } from "./motion";
-import { body, circleLoop, rectLoop } from "./look";
+import { cutPaper, circleLoop, rectLoop } from "./look";
 
 type Cell = { cw?: number; ch?: number } | undefined;
 type O<T extends string> = Extract<SceneObject, { type: T }>;
@@ -31,7 +32,7 @@ function arrowHead(g: Graphics, tip: Point, dir: Point, k: number, color: string
 }
 
 /** Stack (vertical, top up), Queue (front left), LinkedList (head -> nodes -> null). Items animate between snapshots by key. */
-export function buildSeq(o: O<"Stack" | "Queue" | "LinkedList">, fg: string, bg: string, cell: () => Cell, point: SetPoint) {
+export function buildSeq(o: O<"Stack" | "Queue" | "LinkedList">, fg: string, cell: () => Cell, point: SetPoint) {
   const node = new Container(), frame = new Graphics(), ink = new Graphics(), caption = txt(node, fg, true), ends = [txt(node, fg), txt(node, fg)];
   node.addChildAt(frame, 0); node.addChildAt(ink, 1);
   const pool = new Map<string, { g: Graphics; t: Text }>();
@@ -76,12 +77,12 @@ export function buildSeq(o: O<"Stack" | "Queue" | "LinkedList">, fg: string, bg:
       const alpha = a * e, hl = s.keyHl?.[key] ?? 0, { g, t } = get(key);
       if (alpha <= 0) continue;
       const lift = (1 - ease(e, "outExpo")) * S * .25, x = p[0], y = p[1] + lift, r = S * .16;
-      g.visible = t.visible = true; g.alpha = a; t.alpha = a * window01(e, .35, .9);
-      g.clear(); body(g, rectLoop(iw, ih, r), x, y, h, fg, bg, { p: e, hl, sw }); // drawn, then solid
-      if (list) g.moveTo(x + iw / 2 - S * .42, y - ih / 2).lineTo(x + iw / 2 - S * .42, y + ih / 2).stroke({ width: sw, color: hl > .5 ? bg : fg, alpha: .5 })
-        .circle(x + iw / 2 - S * .21, y, S * .07).fill({ color: hl > .5 ? bg : fg });
+      g.visible = t.visible = true; g.alpha = t.alpha = a * Math.min(1, ease(e, "outExpo") * 1.5);
+      g.clear(); cutPaper(g, rectLoop(iw, ih, r), h, PAPER.white, hl, x, y);
+      if (list) g.moveTo(x + iw / 2 - S * .42, y - ih / 2).lineTo(x + iw / 2 - S * .42, y + ih / 2).stroke({ width: sw, color: PAPER.ink, alpha: .5 })
+        .circle(x + iw / 2 - S * .21, y, S * .07).fill({ color: PAPER.ink });
       fitOnce(t, String(v), (list ? iw - S * .5 : iw) * .82, ih * .7, S * .42);
-      t.style.fill = hl > .5 ? bg : fg; t.position.set(list ? x - S * .2 : x, y);
+      t.style.fill = PAPER.ink; t.position.set(list ? x - S * .2 : x, y);
       const i = snap.items.findIndex(q => q.k === key);
       if (i >= 0) point(`${o.id}.slot[${i}]`, s.x * w + x * s.scale, s.y * h + y * s.scale, Math.max(iw, ih) / 2 * s.scale);
     }
@@ -163,17 +164,17 @@ export function buildGraph(o: O<"Graph">, fg: string, bg: string, cell: () => Ce
       }
     });
     o.nodes.forEach((nd, i) => {
-      const [x, y] = P[i], p = nodeP(i), e = ease(p, "outBack");
+      const [x, y] = P[i], p = nodeP(i), e = ease(p, "outExpo");
       const visited = mix(g => g.visited.includes(nd.id)), cur = mix(g => g.current === nd.id), fr = mix(g => g.frontier.includes(nd.id) && !g.visited.includes(nd.id));
       const hl = Math.max(visited, s.valHl?.[nd.id] ?? 0), rr = r * (.6 + .4 * e) * (1 + .14 * cur);
       if (p > 0) {
-        body(dots, circleLoop(rr), x, y, h, fg, bg, { p, hl, sw: sw * (1 + fr) });
+        cutPaper(dots, circleLoop(rr), h, PAPER.white, hl, x, y);
         if (fr > 0) dots.circle(x, y, rr + sw * 3).stroke({ width: sw * .8, color: fg, alpha: .5 * fr });
         if (cur > 0) dots.circle(x, y, rr + sw * 4.5).stroke({ width: sw * 1.4, color: fg, alpha: cur });
       }
       const t = labels[i];
       fitOnce(t, nd.label ?? nd.id, r * 1.5, r * 1.3, r * .8);
-      t.position.set(x, y); t.alpha = clamp01(p * 2); t.style.fill = hl > .5 ? bg : fg;
+      t.position.set(x, y); t.alpha = clamp01(e * 2); t.style.fill = PAPER.ink;
       const order = to.visited.indexOf(nd.id), b = badges[i];
       b.visible = active && order >= 0;
       if (b.visible) { set(b, String(order + 1), r * .5); b.position.set(x + r * 1.05, y - r * 1.05); b.alpha = .8 * (from && !from.visited.includes(nd.id) ? k : 1); }
