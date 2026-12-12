@@ -4,6 +4,7 @@ import type { SceneObject } from "../dsl/schema";
 import type { ObjState } from "./scene";
 import { fitLabel } from "./layout";
 import { ease, RADIUS, STROKE, staggerProgress, strokeW, type Point } from "./motion";
+import { chartLabelProgress, chartProgress, chartScale } from "./chart";
 import { cutPaper, leaderTick, rectLoop } from "./look";
 
 import { FONT, PAPER, sheets } from "./paper";
@@ -37,7 +38,7 @@ export function box(o: Record<string, unknown>, w: number, h: number, dw: number
 export const fmtNum = (v: number) => String(Math.round(v * 100) / 100);
 export type Visual = Extract<SceneObject, { type: "flow" | "table" | "code" | "figure" | "bits" | "stack" | "chart" }>;
 type Cell = { cw?: number; ch?: number } | undefined;
-export function buildVisual(o: Visual, fg: string, refresh: () => void, cellOf: () => Cell = () => undefined) {
+export function buildVisual(o: Visual, fg: string, refresh: () => void, cellOf: () => Cell = () => undefined, point?: (id: string, x: number, y: number, r: number, rx?: number, ry?: number) => void) {
   const node = new Container();
   const ink = new Graphics(); node.addChild(ink);
   let lastW = 0, lastH = 0;
@@ -109,40 +110,87 @@ export function buildVisual(o: Visual, fg: string, refresh: () => void, cellOf: 
   }
   if (o.type === "chart") {
     const n = o.values.length, line = o.kind === "line";
-    const top = Math.max(...o.values, 0), max = o.max ?? (top || 1);
-    const vals = o.values.map(() => label("", true)), cats = o.labels.map(l => label(l));
+    const vals = o.values.map(value => label(String(value))), cats = o.labels.map(l => label(l));
+    const zero = label("0");
+    vals.forEach(t => { t.style.fontWeight = "bold"; });
     return { node, draw(s: ObjState, w: number, h: number) {
       const cell = cellOf();
-      let bw = (o.width ?? .7) * w, bh = (o.height ?? .45) * h; // charts always honor their size
-      if (cell?.cw && cell.ch) { bw = Math.min(bw, cell.cw * .95); bh = Math.min(bh, cell.ch - h * .12); }
-      bh = Math.max(h * .1, bh);
-      const slot = bw / n, base = bh / 2, resize = w !== lastW || h !== lastH;
-      const hc = s.col, pts: Point[] = o.values.map((v, i) => [-bw / 2 + (i + .5) * slot, base - Math.max(0, v) / max * bh]);
+      const bw = Math.min((o.width ?? .7) * w, cell?.cw ? cell.cw * .95 : Infinity);
+      const bh = Math.max(h * .1, Math.min((o.height ?? .45) * h, cell?.ch ? cell.ch - h * .2 : Infinity));
+      const slot = bw / n, sw = strokeW(h), resize = w !== lastW || h !== lastH;
+      const scale = chartScale(o.values, bh, o.max);
+      const x = (i: number) => -bw / 2 + (i + .5) * slot;
+      const base = scale.zero, barW = Math.min(slot * .57, h * .23);
+      const values = o.values.map((_, i) => chartProgress(o, s, i));
+      const latest = values.reduce((last, p, i) => p > 0 ? i : last, -1);
+      const focus = s.col ?? (latest === n - 1 ? o.focusIndex : undefined) ?? (o.timed || line ? latest : -1);
+      const strength = s.col === undefined ? 1 : s.hl;
       ink.clear();
-      // axes are drawn on first (baseline left to right, then the y axis upward), in the hair weight
-      const rv = s.reveal ?? 1, ax = Math.min(1, rv * 3.5), sw = strokeW(h);
-      strokePath(ink, [[-bw / 2, base], [bw / 2, base]], ax, fg, sw * .7, .55, true);
-      if (line) strokePath(ink, [[-bw / 2, base], [-bw / 2, base - bh]], ax, fg, sw * .7, .55, true);
+      // Guides and category labels are fixed as the series grows.
+      const intro = Math.min(1, (s.reveal ?? 1) * 3);
+      for (const y of [-bh / 2, 0, bh / 2]) {
+        if (Math.abs(y - base) < h * .03) continue;
+        ink.moveTo(-bw / 2, y).lineTo(bw / 2, y).stroke({ color: fg, alpha: .12 * intro, width: sw * .55 });
+      }
+      if (resize) zero.style.fontSize = h * .033;
+      zero.position.set(-bw / 2 - .033 * h, base);
+      zero.alpha = intro * .72;
+      ink.moveTo(-bw / 2, base).lineTo(-bw / 2 + bw * intro, base).stroke({ color: fg, alpha: .59, width: sw * .74 });
       if (line) {
-        strokePath(ink, pts, rv, PAPER.muted, sw * 1.3, 1, true);
-        pts.forEach(([x, y], i) => { if (rv >= i / Math.max(1, n - 1)) ink.circle(x, y, sw * 1.6 + (hc === i ? sw * 1.6 * s.hl : 0)).fill({ color: PAPER.accent }); });
+        for (let i = 1; i < n; i++) {
+          const p = values[i];
+          if (!p) break;
+          const a = scale.y(o.values[i - 1]), b = scale.y(o.values[i]);
+          const endX = x(i - 1) + slot * p, endY = a + (b - a) * p;
+          ink.moveTo(x(i - 1), a).lineTo(endX, endY).stroke({ color: PAPER.accent, width: sw * 1.6, cap: "round" });
+          if (p < 1) ink.circle(endX, endY, sw * 2).fill(PAPER.white);
+        }
       }
       o.values.forEach((v, i) => {
-        const p = line ? rv >= i / Math.max(1, n - 1) ? 1 : 0 : staggerProgress(rv, i, n, s.gap), [x, y] = pts[i];
-        const bar = (base - y) * ease(p, "outExpo"), on = hc === i ? s.hl : 0, dim = hc === undefined ? 1 : 1 - .6 * s.hl, r = Math.min(h * RADIUS * .5, slot * .12);
-        if (!line && bar > 0) {
-          ink.roundRect(x - slot * .3, base - bar, slot * .6, bar, Math.min(r, bar / 2)).fill({ color: PAPER.muted, alpha: dim });
-          if (on > 0) ink.roundRect(x - slot * .3, base - bar, slot * .6, bar, r).fill({ color: PAPER.accent, alpha: on });
+        const p = values[i], a = chartLabelProgress(o, i, p);
+        const active = i === focus && strength > .1;
+        const center = x(i), y = scale.y(v), tip = line ? y : base + (y - base) * p;
+        const height = Math.abs(base - tip), r = Math.min(sw * 2, height / 2, barW / 2);
+        if (resize) {
+          fitText(vals[i], String(v), slot * .8, h * .061, h * .05);
+          fitText(cats[i], o.labels[i], slot * .9, h * .08, h * .041);
         }
-        const top = line ? y : base - bar, side = on * slot * .32; // the highlighted value steps aside onto a leader tick
-        vals[i].position.set(x + side, top - h * .04 - on * h * .035); vals[i].alpha = p * dim;
-        if (on > 0) leaderTick(ink, [x + side - h * .01, top - h * .05], [x + slot * .15, top - h * .005], h, fg, on);
-        if (vals[i].text !== fmtNum(v)) vals[i].text = fmtNum(v);
-        cats[i].position.set(x, base + h * .045); cats[i].alpha = (line ? ax : p) * dim * .75;
-        if (resize) { fitText(cats[i], o.labels[i], slot * .9, h * .07, h * .042); fitText(vals[i], fmtNum(v), slot * .9, h * .06, h * .05); }
+        if (line && a > 0 && (i === 0 || p >= 1)) {
+          if (active) ink.circle(center, y, sw * 5.8).fill({ color: PAPER.accent, alpha: .28 * a * strength });
+          ink.circle(center, y, sw * (active ? 3.2 : 2.6)).fill({ color: active ? PAPER.accent : fg, alpha: a })
+            .stroke({ width: sw, color: PAPER.black, alpha: a });
+        } else if (!line && p > 0) {
+          const left = center - barW / 2, top = Math.min(base, tip);
+          if (height > 0) {
+            ink.roundRect(left + sw * 1.6, top, barW, height, r).fill(PAPER.shade);
+            ink.roundRect(left, top, barW, height, r).fill(PAPER.white).stroke({ width: sw * .6, color: PAPER.ink });
+            if (active) ink.roundRect(left, top, barW, height, r).fill({ color: PAPER.accent, alpha: strength });
+          } else ink.moveTo(left, base).lineTo(left + barW, base).stroke({ width: sw * 1.3, color: PAPER.white });
+        }
+        // Keep each label on the same side of zero as its observation.
+        const below = v < 0;
+        const valueY = tip + (below ? 1 : -1) * h * (line ? .065 : .046);
+        const color = active ? PAPER.accent : fg;
+        vals[i].position.set(center, valueY); vals[i].alpha = a; vals[i].style.fill = color;
+        if (line && a > 0) {
+          const width = vals[i].width + sw * 4;
+          ink.roundRect(center - width / 2, valueY - .03 * h, width, .06 * h, sw).fill({ color: PAPER.black, alpha: a * .95 });
+        }
+        cats[i].position.set(center, bh / 2 + h * .153);
+        cats[i].alpha = intro * (active ? 1 : .8); cats[i].style.fill = color;
+        if (point && s.opacity > .05) {
+          // Reserve only the marks and type. The rest of the plot can hold a tutor note.
+          const px = s.x * w + center * s.scale, py = s.y * h;
+          point(`${o.id}.axis${i}`, px, py + cats[i].y * s.scale, 0, slot * .5 * s.scale, h * .04 * s.scale);
+          if (a <= .05) return;
+          point(`${o.id}.slot[${i}]`, px, py + (line ? y : valueY) * s.scale, h * (line ? .027 : .039) * s.scale);
+          const bottom = line ? valueY : base;
+          point(`${o.id}.value${i}`, px, py + (valueY + bottom) / 2 * s.scale, 0,
+            Math.max(vals[i].width / 2, line ? 0 : barW / 2) * s.scale, (Math.abs(valueY - bottom) / 2 + .034 * h) * s.scale);
+        }
       });
       lastW = w; lastH = h;
-      return [bw / 2, bh / 2 + h * .05] as [number, number];
+      return [bw / 2, bh / 2 + h * .15] as [number, number];
     } };
   }
   // Tables, code, bits and stack share bounded cells, with one retained label per cell.
