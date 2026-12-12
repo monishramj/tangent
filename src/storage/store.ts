@@ -1,14 +1,15 @@
 // Small JSON documents in the app data dir: cached IRs, Q&A threads, checkpoint results.
 // Rust side: store_read / store_write / store_delete over <appData>/store/<name>.json.
 import { invoke } from "@tauri-apps/api/core";
+import type { Annotation } from "@motion/annotations";
 import type { IR } from "../home/api";
 
 /** A PDF the user opened. `id` is derived from the path, so the same file reuses its cached IR and figures. */
 export type Source = { id: string; name: string; pdfPath: string };
 
-export type Message = { role: "user" | "tutor"; text: string; at: number };
+export type Message = { role: "user" | "tutor"; text: string; at: number; annotations?: Annotation[] };
 /** One question thread, pinned to a moment in a video. */
-export type Thread = { id: string; videoId: string; t: number; sceneId?: string; title: string; messages: Message[] };
+export type Thread = { id: string; videoId: string; t: number; gapSec?: number; sceneId?: string; title: string; messages: Message[] };
 
 export type JsonStore = {
   read<T>(name: string): Promise<T | null>;
