@@ -130,7 +130,9 @@ export class SceneRenderer {
         return { node: v.node, draw: (s, w, h) => { place(s, w, h, v.node); return v.draw(s, w, h, point); } };
       }
       case "flow": case "table": case "code": case "figure": case "bits": case "stack": case "chart": {
-        const visual = buildVisual(o, this.fg, () => { if (this.lastState) this.draw(this.lastState); }, () => this.lay.get(o.id));
+        const visual = buildVisual(o, this.fg, () => { if (this.lastState) this.draw(this.lastState); }, () => this.lay.get(o.id), (id, x, y, r, rx, ry) => {
+          if (this.anns.length) this.pts.set(id, { x, y, r, rx, ry });
+        });
         this.root.addChild(visual.node);
         return { node: visual.node, draw: (s, w, h) => {
           place(s, w, h, visual.node);
@@ -523,7 +525,7 @@ export class SceneRenderer {
       const b = this.boundsOf(id, st.objects);
       if (!b) continue;
       const [x0, y0, x1, y1] = b;
-      this.pts.set(id, { x: (x0+x1)/2, y: (y0+y1)/2, r: Math.max(x1-x0, y1-y0)/2, rx: (x1-x0)/2, ry: (y1-y0)/2 });
+      this.pts.set(id, { container: def.type === "chart", x: (x0+x1)/2, y: (y0+y1)/2, r: Math.max(x1-x0, y1-y0)/2, rx: (x1-x0)/2, ry: (y1-y0)/2 });
     }
     this.rings.clear();
     for (const s of st.objects.values()) if (s.visible && s.ring) this.rings.circle(s.x*w, s.y*h, (.12+.06*s.ring)*h*s.scale).stroke({ color: this.fg, width: 3, alpha: 1-s.ring });

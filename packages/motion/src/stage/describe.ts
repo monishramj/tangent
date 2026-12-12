@@ -4,6 +4,7 @@ import type { Scene, SceneObject, TreeNode } from "../dsl/schema";
 import { fromLevel } from "../dsl/trees/shared";
 import type { ObjState, SceneState } from "./scene";
 import type { GraphSnap, SeqSnap } from "../dsl/components";
+import { chartLabelProgress, chartProgress } from "./chart";
 import { averages, decimal } from "../dsl/averages";
 import { area, type Dist } from "../dsl/stats";
 
@@ -44,7 +45,10 @@ function detail(o: SceneObject, s: ObjState): { tag: string; info: string } {
       const step = Number(s.snap), { sorted, median, mean } = averages(o, step);
       return { tag: "ordered observations", info: parts(sorted.join(", "), step >= 1 && "median " + median, step >= 2 && "mean " + decimal(mean)) };
     }
-    case "chart": return { tag: `${o.kind} chart`, info: parts(o.labels.map((l, i) => `${l}=${o.values[i]}`).join(", "), hl) };
+    case "chart": {
+      const points = o.labels.flatMap((label, i) => chartLabelProgress(o, i, chartProgress(o, s, i)) > SEEN ? [`${label}=${o.values[i]}`] : []);
+      return { tag: `${o.kind} chart`, info: parts(points.join(", "), hl, points.length > 0 && "slot[0] onward, left to right") };
+    }
     case "counter": return { tag: "counter", info: parts(`${o.prefix ?? ""}${o.to}${o.suffix ?? ""}`, o.label && q(o.label)) };
     case "flow": return { tag: "flow", info: parts(`nodes ${o.nodes.map(n => q(n.label)).join(", ")}`,
       o.edges.length > 0 && `edges ${o.edges.map(e => `${e.from}→${e.to}${e.label ? ` ${q(e.label)}` : ""}`).join(", ")}`) };

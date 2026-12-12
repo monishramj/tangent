@@ -73,8 +73,9 @@ export const SceneObject = z.discriminatedUnion("type", [
   obj("emoji", { char: z.string().min(1).max(16), size, label: z.string().optional() }),
   obj("person", { tangenter: z.boolean().optional(), aim: num2.optional(), pose: Pose.default("stand"), size, facing: z.enum(["left", "right"]).default("right"), label: z.string().optional() }), // stick figure
   obj("gif", { alternates: z.array(z.string()).max(2).optional(), query: z.string().optional(), src: z.string().optional(), caption: z.string().optional(), width: z.number().positive().optional(), height: z.number().positive().optional() }),
-  obj("chart", { kind: z.enum(["bar", "line"]).default("bar"), labels: z.array(z.string()).min(1), values: z.array(z.number()).min(1), max: z.number().positive().optional(), width: z.number().positive().optional(), height: z.number().positive().optional() }).superRefine((o, ctx) => {
+  obj("chart", { timed: z.boolean().optional(), shown: index.positive().optional(), focusIndex: index.optional(), kind: z.enum(["bar", "line"]).default("bar"), labels: z.array(z.string()).min(1), values: z.array(z.number()).min(1), max: z.number().positive().optional(), width: z.number().positive().optional(), height: z.number().positive().optional() }).superRefine((o, ctx) => {
     if (o.labels.length !== o.values.length) ctx.addIssue({ code: "custom", message: "chart needs one label per value" });
+    if ((o.shown ?? 1) > o.values.length || (o.focusIndex ?? 0) >= o.values.length) ctx.addIssue({ code: "custom", message: "chart index out of range" });
   }),
   obj("counter", { to: z.number(), from: z.number().default(0), prefix: z.string().optional(), suffix: z.string().optional(), decimals: z.number().int().min(0).max(4).default(0), label: z.string().optional(), size }),
   obj("flow", {

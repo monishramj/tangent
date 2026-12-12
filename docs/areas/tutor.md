@@ -15,6 +15,8 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 - Tutor gets the real narration transcript (was empty) and thread history for follow-ups.
 
 ## Log
+- 2026-12-12 A chart exposes only revealed values to the tutor. Labels fit around bars, point values and category names.
+  Tested label placement and checked both example plots in a browser. Live tutor output remains untested.
 - 2026-12-12 Short replies keep the last concrete problem in context. Repeated confusion prompts a different example or explanation.
   Tests cover topic changes, acknowledgments and repeated follow-ups. No live model evaluation.
 - 2026-12-12 Follow-ups use the opening, relevant earlier exchange, latest turns, prior marks and current passages.
