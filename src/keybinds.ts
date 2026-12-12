@@ -13,6 +13,7 @@ export const actions = {
   textbook: { label: 'Open Textbook', group: 'Panels' },
   checks: { label: 'Open Checks', group: 'Panels' },
   closePanel: { label: 'Close panel / menu / quiz', group: 'Panels' },
+  findLibrary: { label: 'Search library', group: 'Library' },
   newFolder: { label: 'New folder', group: 'Library' },
   choosePdfs: { label: 'Choose PDFs', group: 'Library' },
   fullscreen: { label: 'Toggle fullscreen', group: 'App' },
@@ -24,7 +25,7 @@ export const defaultBindings: Record<ActionId, readonly string[]> = {
   playPause: ['Space', 'k'], seekBack: ['ArrowLeft'], seekForward: ['ArrowRight'],
   seekBack5: ['j'], seekForward5: ['l'], speedDown: ['<'], speedUp: ['>'], captions: ['c'],
   ask: ['a'], transcript: ['t'], textbook: ['b'], checks: ['q'], closePanel: ['Escape'],
-  newFolder: ['Mod+Shift+n'], choosePdfs: ['Mod+o'], fullscreen: ['f'], home: ['Mod+['], settings: ['Mod+,'],
+  findLibrary: ['Mod+f'], newFolder: ['Mod+Shift+n'], choosePdfs: ['Mod+o'], fullscreen: ['f'], home: ['Mod+['], settings: ['Mod+,'],
 };
 export const KEYBINDS_KEY = 'tangent.keybinds';
 export const KEYBINDS_CHANGED = 'tangent:keybinds-changed';
