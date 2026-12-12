@@ -13,6 +13,9 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 - The library uses thin scrollbars in the workspace and sidebar.
 
 ## Log
+- 2026-12-12 Load the player on opening a video and import the generator only when starting a lesson.
+  Entry script fell from 1,188 kB to 474 kB minified. Checked saved playback, Back, source selection and uploads.
+  Player and Stage still exceed Vite's size warning. Native launch time remains unmeasured.
 - 2026-12-12 The light library has a compact folder sidebar and a searchable list of sources and videos.
   Cmd/Ctrl+F focuses search. The source view places generation controls beside section selection.
 - 2026-11-18 Row menus no longer open under later rows: folder-row and .tl-content entry animations use fill `backwards` (a kept transform made each row a stacking context) and any row/heading with an open menu gets z-index 40. CSS only; checked in rebuilt app.

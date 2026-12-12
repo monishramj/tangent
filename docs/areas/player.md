@@ -43,6 +43,8 @@ Visuals are scheduled *to* the audio, never the reverse.
 - `Stage` keeps one Pixi app across scenes. `Player` smooths the coarse `currentTime` between updates (capped at 0.25 s) but ends scenes on the raw clock.
 
 ## Log
+- 2026-12-12 Register the audio gesture listener at startup, before the deferred player loads. Keep Back available during loading.
+  Browser tests cover opening and returning to the library. Native WebKit audio remains unverified.
 - 2026-12-12 Remap checkpoints when replay omits failed scenes. Avoid applying the live skip offset twice.
   Covered by queue, player and replay tests. No packaged desktop run.
 - 2026-12-12 Skip idle canvas updates while the audio and captions advance. Keep resize, seek, image load and tutor updates responsive.
