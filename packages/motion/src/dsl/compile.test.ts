@@ -214,3 +214,13 @@ it("records the full aligned phrase even when its animation finishes before the 
   const tl = compile(sc, [{ words: [{ word: "long", start: 0, end: .8 }, { word: "word", start: .8, end: 2 }], duration: 2 }]);
   expect(tl.events.find(e => e.target === "a")).toMatchObject({ start: 0, end: .4, anchorEnd: 2 });
 });
+
+it("clears at a cut before leading silence and contains staggered entrances in a short beat", () => {
+  const s = Scene.parse({ scene: "cut", objects: [{ id: "a", type: "text", text: "Old" }], beats: [
+    { say: "Old", actions: [{ at: "@0", do: "create", target: "a", delay: 2 }] },
+    { say: "New", transition: "cut", actions: [{ at: "@0", do: "fade", target: "a", to: 0, duration: .01 }] },
+  ] });
+  const tl = compile(s, ["Old", "New"].map(word => ({ duration: .5, words: [{ word, start: .2, end: .45 }] })), 0);
+  expect(tl.events.find(e => e.verb === "fade")).toMatchObject({ start: .5, end: .5 });
+  expect(tl.events.find(e => e.verb === "create")!.end).toBeLessThanOrEqual(.5);
+});

@@ -1,9 +1,9 @@
 // Pure: (scene, compiled timeline, t) -> per-object render state. No clocks, no Pixi; seeking is just a different t.
-import { parseTarget, type Scene } from "../dsl/schema";
+import { parseTarget, type Scene, type TreeObject } from "../dsl/schema";
 import type { Timeline, TimelineEvent } from "../dsl/compile";
 import { seqItems, type SeqSnap } from "../dsl/components";
 import { gesture } from "./person";
-import { ease, progress, defaultStyle, pathPoint, type Style, type Ease, type Point, focusAt, type Focus, MOTION, clamp01, window01 } from "./motion";
+import { ease, progress, defaultStyle, pathPoint, type Style, type Ease, type Point, focusAt, type Focus, EASE, MOTION, clamp01, window01 } from "./motion";
 
 export type Slot = { value: number | string; hl: number; to?: number; p: number; ring?: number }; // to/p: mid-move toward slot `to`
 export type ObjState = {
@@ -28,6 +28,7 @@ export type ObjState = {
   focus?: Focus;
   hl: number; // 0..1 highlight pulse
   slots?: Slot[]; // Array
+  treeInit?: TreeObject["init"];
   valHl?: Record<string, number>; // Tree/Graph: highlight by node key
   snap?: unknown; snapFrom?: unknown; snapP?: number; // computed components: current snapshot, previous one, blend 0..1
   keyHl?: Record<string, number>; // Stack/Queue/LinkedList: highlight by item key (follows the item as it moves)
@@ -64,7 +65,8 @@ function rawEventsAt(scene: Scene, tl: Timeline, t: number): SceneState {
     if (o.type === "Array") s.slots = o.init.map((value) => ({ value, hl: 0, p: 0 }));
     if (o.type === "Tree" || o.type === "Graph") s.valHl = {};
     if (o.type === "Stack" || o.type === "Queue" || o.type === "LinkedList") { s.snap = { items: seqItems(o) }; s.keyHl = {}; }
-    if (o.type === "Graph") s.snap = { visited: [], frontier: [], tree: [] };
+    if (o.type === "averages") s.snap = o.stage ?? 0;
+    if (o.type === "Graph") s.snap = o.traversal ?? { visited: [], frontier: [], tree: [] };
     if (o.type === "person") { s.pose = s.poseFrom = o.pose; s.poseP = 1; s.aim = o.aim; s.tangenter = o.tangenter; }
     objects.set(o.id, s);
   }
@@ -131,8 +133,25 @@ export function applyEventsAt(scene: Scene, tl: Timeline, t: number): SceneState
   let byScene = retirements.get(tl);
   if (!byScene) { byScene = new WeakMap(); retirements.set(tl, byScene); }
   let plan = byScene.get(scene);
+  if (!plan && scene.objects.length <= MAX_VISIBLE) return rawEventsAt(scene, tl, t);
   if (!plan) {
     plan = [];
+    // Most long scenes consist of small, disjoint boards. Only sample every
+    // action boundary when enough objects might actually be visible together.
+    // Connectors, emphasis and temporary cutaways are part of a drawing.
+    // Counting them as separate cards makes a diagram lose nodes mid-sentence.
+    const structural = new Set(scene.objects.filter(o =>
+      o.type === "arrow" || o.type === "line" || o.type === "mark" || o.type === "gif").map(o => o.id));
+    const active = new Set<string>();
+    for (const e of tl.events) {
+      if (e.target && e.verb === "create" && !structural.has(e.target)) active.add(e.target);
+      if (e.target && e.verb === "fade" && e.start === e.end && e.args.to === 0) active.delete(e.target);
+      if (active.size > MAX_VISIBLE) break;
+    }
+    if (active.size <= MAX_VISIBLE && !tl.events.some(e => e.verb === "transition" && e.args.type !== "cut" || e.verb === "fade" && Number(e.args.to) > 0)) {
+      byScene.set(scene, plan);
+      return rawEventsAt(scene, tl, t);
+    }
     const lastUse = new Map<string, number>();
     const beatEnd = new Map(tl.events.filter(e => e.verb === "say").map(e => [e.beat, e.end]));
     for (const e of tl.events) if (e.target) {
@@ -144,7 +163,7 @@ export function applyEventsAt(scene: Scene, tl: Timeline, t: number): SceneState
     const times = [...new Set([...tl.events.flatMap(e => [e.start, e.end]), ...lastUse.values()])].sort((a, b) => a - b);
     for (const time of times) {
       const state = rawEventsAt(scene, tl, time);
-      const visible = [...state.objects.values()].filter(o => o.visible && o.opacity > 0 &&
+      const visible = [...state.objects.values()].filter(o => o.visible && o.opacity > 0 && !structural.has(o.id) &&
         !plan!.some(r => r.id === o.id && r.born === o.born));
       const candidates = visible.filter(o => !o.tangenter && (lastUse.get(o.id) ?? 0) <= time)
         .sort((a, b) => (a.born ?? 0) - (b.born ?? 0));
@@ -168,13 +187,17 @@ export function applyEventsAt(scene: Scene, tl: Timeline, t: number): SceneState
 
 function applyObject(o: ObjState, e: TimelineEvent, p: number, pulse: number, def: Scene["objects"][number], all: Map<string, ObjState>, t: number) {
   const easing = (e.args.easing ?? (e.verb === "create" ? def.easing : undefined)) as Ease | undefined;
-  const k = ease(p, easing);
+  const k = ease(p, easing ?? (e.verb === "move" || e.verb === "transform" ? EASE.move : e.verb === "create" && def.type !== "counter" ? EASE.enter : "outCubic"));
   switch (e.verb) {
     case "create": {
       const style = (e.args.style ?? defaultStyle(def)) as Style;
       o.style = style; o.gap = num(e.args.gap, num(def.gap, .12)); o.age = t - e.start; o.born = e.start;
-      // type/stagger reveal linearly (the renderer staggers words/children with its own curve); draw traces at an even pace
-      o.reveal = (style === "type" || style === "stagger") && !easing ? p : style === "draw" && !easing ? ease(p, "inOutSine") : clamp01(k);
+      if (e.args.settled) {
+        o.visible = true; o.opacity = num(def.settledOpacity, 1); o.reveal = 1;
+        break;
+      }
+      // Linear group time keeps staggered children evenly spaced. Each child eases once.
+      o.reveal = (style === "type" || style === "stagger") && !easing ? p : clamp01(k);
       // Entrance transforms (fade, scale, slide) run for a fixed MOTION.in however long the reveal (count-up, trace) takes.
       const q = progress(t, e.start, Math.min(e.end, e.start + MOTION.in)), isText = def.type === "text" || def.type === "KineticText";
       o.visible = true; o.opacity = clamp01(q * 3);
@@ -188,10 +211,10 @@ function applyObject(o: ObjState, e: TimelineEvent, p: number, pulse: number, de
       }
       else if (style === "flip") { o.opacity = p < .5 ? 0 : 1; o.sx = ease(window01(p, .5, 1), "outCubic"); } // the old face shrinks first
       else if (style === "grow") { o.opacity = 1; if ((def as { pivot?: string }).pivot === "left") o.sx = k; else o.sy = k; }
-      // pop / bounce: the house landing. Objects settle with the soft overshoot; text only eases in. No tilt, no squash.
-      else if (style === "pop" || style === "bounce") { if (!o.tangenter) o.scale = (style === "pop" ? .82 : .6) + (style === "pop" ? .18 : .4) * ease(q, easing ?? (isText ? "outQuart" : "outBack")); }
+      // Only an explicit bounce can overshoot.
+      else if (style === "pop" || style === "bounce") { if (!o.tangenter) o.scale = (style === "pop" ? .82 : .6) + (style === "pop" ? .18 : .4) * ease(q, easing ?? (style === "bounce" && !isText ? "outBack" : EASE.enter)); }
       else if (style === "slide") {
-        const edge = e.args.edge ?? "left", d = MOTION.slide * (1 - ease(q, easing ?? "outQuart"));
+        const edge = e.args.edge ?? "left", d = MOTION.slide * (1 - ease(q, easing ?? EASE.enter));
         if (edge === "left" || edge === "right") o.x += edge === "left" ? -d : d;
         else o.y += edge === "top" ? -d : d;
       }
@@ -199,6 +222,7 @@ function applyObject(o: ObjState, e: TimelineEvent, p: number, pulse: number, de
     }
     case "fade":
       o.opacity = lerp(o.opacity, num(e.args.to, 0), k);
+      o.visible = o.opacity > 0;
       break;
     case "move": {
       const to = e.args.to;
@@ -211,8 +235,12 @@ function applyObject(o: ObjState, e: TimelineEvent, p: number, pulse: number, de
       break;
     }
     case "transform": {
+      // A computed tree operation finishes with a new topology. Sample the
+      // same snapshot on replay, on seek and when seeding the next chunk.
+      if (def.type === "Tree" && e.args.init !== undefined && p >= .5)
+        o.treeInit = e.args.init as TreeObject["init"];
       if (e.args.snap !== undefined) { // computed component: blend from the previous snapshot while the step runs
-        if (p < 1) { o.snapFrom = o.snap; o.snapP = ease(p, "inOutCubic"); } else { o.snapFrom = undefined; o.snapP = 1; }
+        if (p < 1) { o.snapFrom = o.snap; o.snapP = k; } else { o.snapFrom = undefined; o.snapP = 1; }
         o.snap = e.args.snap;
       }
       o.scale = lerp(o.scale, num(e.args.scale, o.scale), k);
@@ -268,12 +296,13 @@ function applySlot(o: ObjState, i: number, e: TimelineEvent, p: number, pulse: n
 
 /** whip/push: the cleared frame leaves while the new one arrives. Offsets are stage widths, added to x (and kept in dx). */
 function applyTransition(st: SceneState, type: string, p: number, start: number, exiting: Set<string>) {
-  const whip = type !== "push", e = ease(p, whip ? "inOutCubic" : "outQuart");
+  const whip = type !== "push", e = ease(p, whip ? "inOutCubic" : EASE.move);
   const out = -e, inc = 1 - e;
   if (whip) st.camera!.stretch = 1 + .5 * Math.sin(Math.PI * p) ** 2; // a horizontal smear that peaks with the speed
   for (const o of st.objects.values()) {
     if (o.tangenter) continue;
     if (exiting.has(o.id)) {
+      o.visible = true;
       if (o.exitFrom !== undefined) o.opacity = o.exitFrom;
       if (whip) o.opacity *= 1 - .7 * e;
       o.x += out; o.dx = out;

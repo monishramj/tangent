@@ -3,7 +3,8 @@
 import { CanvasTextMetrics, Container, Graphics, GraphicsPath, Text, TextStyle } from "pixi.js";
 import type { SceneObject } from "../dsl/schema";
 import type { ObjState } from "./scene";
-import { FONT, strokePath } from "./visuals";
+import { FONT } from "./paper";
+import { strokePath } from "./visuals";
 import { counterValue, formatCount } from "./geometry";
 import { iconSvg, resolveIcon, type IconDef } from "./icons";
 import { PERSON_PARTS, WALK_IN, jointsAt, personParts, tangenterJoints } from "./person";
@@ -151,39 +152,46 @@ export function buildPerson(o: O<"person">, fg: string, cell: () => Cell) {
   } };
 }
 
-/** Framed gif card in the HTML overlay. No src (no API key): a bold reaction-card placeholder showing the query/caption. */
-export function buildGif(o: O<"gif">, layer: HTMLElement, cell: () => Cell) {
+/** Invisible until a real image decodes. Never put a search query in the frame. */
+export function buildGif(o: O<"gif">, layer: HTMLElement, cell: () => Cell, onReady?: () => void) {
   const el = document.createElement("div");
-  el.style.cssText = "position:absolute;transform-origin:center;display:none;pointer-events:none";
-  const frame = document.createElement("div");
-  frame.style.cssText = "position:absolute;inset:0;border:1px solid rgba(255,255,255,.2);border-radius:12px;overflow:hidden;background:#0a0a0a;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 8%;box-sizing:border-box";
-  const big = o.query ?? o.caption ?? "GIF", shown = o.src ? "" : big;
-  const placeholder = () => { frame.textContent = big; frame.style.cssText += ";font-weight:800;letter-spacing:-.03em;line-height:1.05;color:var(--fg)"; };
-  if (o.src) {
-    const img = document.createElement("img");
-    img.src = o.src; img.alt = o.caption ?? o.query ?? "";
-    img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover";
-    img.onerror = () => { img.remove(); placeholder(); };
-    frame.appendChild(img);
-  } else placeholder();
-  const vignette = document.createElement("div");
-  vignette.style.cssText = "position:absolute;inset:0;border-radius:12px;box-shadow:inset 0 0 60px rgba(0,0,0,.6);pointer-events:none";
-  const cap = document.createElement("div");
-  const text = o.caption && o.caption !== shown ? o.caption : "";
-  cap.textContent = text;
-  cap.style.cssText = "position:absolute;left:0;right:0;top:100%;margin-top:10px;text-align:center;color:var(--fg);opacity:.7;font-weight:600";
-  el.append(frame, vignette, cap);
+  el.style.cssText = "position:absolute;transform-origin:center;display:none;pointer-events:none;overflow:hidden;border-radius:12px";
   layer.appendChild(el);
-  return { node: el as HTMLElement, draw(s: ObjState, w: number, h: number): Ext {
+  const urls = [...new Set([o.src, ...(o.alternates ?? [])].filter((u): u is string => !!u))];
+  let ready = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let img: HTMLImageElement | undefined;
+  const dispose = () => {
+    clearTimeout(timer);
+    if (img) { img.onload = img.onerror = null; img.removeAttribute("src"); img.remove(); }
+  };
+  const next = () => {
+    dispose();
+    const src = urls.shift();
+    if (!src) return;
+    const image = img = document.createElement("img");
+    image.alt = "";
+    image.style.cssText = "width:100%;height:100%;object-fit:contain;visibility:hidden";
+    image.onerror = next;
+    image.onload = () => {
+      clearTimeout(timer);
+      ready = true;
+      image.style.visibility = "visible";
+      onReady?.();
+    };
+    el.appendChild(image);
+    timer = setTimeout(next, 1800);
+    image.src = src;
+  };
+  next();
+  return { node: el as HTMLElement, dispose, draw(s: ObjState, w: number, h: number): Ext {
     const c = cell();
-    const bw = Math.min((o.width ?? .42) * w, c?.cw ? c.cw * .95 : Infinity), bh = Math.min((o.height ?? .42) * h, c?.ch ? c.ch * (text ? .8 : .95) : Infinity);
-    el.style.display = s.visible ? "block" : "none";
+    const bw = Math.min((o.width ?? .42) * w, c?.cw ? c.cw * .95 : Infinity), bh = Math.min((o.height ?? .42) * h, c?.ch ? c.ch * .95 : Infinity);
+    el.style.display = s.visible && ready ? "block" : "none";
     el.style.opacity = String(s.opacity);
     el.style.width = `${bw}px`; el.style.height = `${bh}px`;
     el.style.left = `${s.x * w}px`; el.style.top = `${s.y * h}px`;
     el.style.transform = `translate(-50%,-50%) scale(${s.scale}) rotate(${s.rotation ?? 0}rad)`;
-    frame.style.fontSize = `${Math.min(bh * .22, bw * .12)}px`;
-    cap.style.fontSize = `${h * .03}px`;
     return [bw / 2, bh / 2];
   } };
 }

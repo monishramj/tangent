@@ -6,6 +6,7 @@ export const Annotation = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("circle"), target: z.string() }),
   z.object({ kind: z.literal("highlight"), target: z.string() }),
   z.object({ kind: z.literal("arrow-to"), target: z.string() }),
+  z.object({ kind: z.literal("link"), target: z.string(), to: z.string() }),
   z.object({ kind: z.literal("label"), target: z.string(), text: z.string().min(1) }),
 ]);
 export type Annotation = z.infer<typeof Annotation>;
@@ -17,8 +18,9 @@ export function checkAnnotations(raw: unknown[], ids: string[]) {
   for (const r of raw) {
     const p = Annotation.safeParse(r);
     if (!p.success) { dropped.push({ raw: r, reason: "invalid annotation" }); continue; }
-    const t = parseTarget(p.data.target);
-    if (!t || !ids.includes(t.id)) dropped.push({ raw: r, reason: `unknown target ${p.data.target}` });
+    const targets = p.data.kind === "link" ? [p.data.target, p.data.to] : [p.data.target];
+    const bad = targets.find(target => !ids.includes(parseTarget(target)?.id ?? ""));
+    if (bad !== undefined || targets[0] === targets[1]) dropped.push({ raw: r, reason: `invalid target ${bad ?? targets[0]}` });
     else ok.push(p.data);
   }
   return { ok, dropped };
