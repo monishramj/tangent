@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import useKeybinds from "./hooks/useKeybinds";
 import { startMenuBridge, syncMenu } from "./menu";
 import Home, { type ExtraSource, type StartMeta, type LibraryRoute } from "./home/Home";
-import PlayerScreen from "./player/PlayerScreen";
+import type { PlayerProps } from "./player/PlayerScreen";
+import LoadingCircle from "./components/LoadingCircle";
+import "./player/audioGesture";
 import type { FollowSource } from "./player/SourceFollow";
 import { tagPassages } from "./gen/sources";
 import { sectionPages, sectionsPassages, sectionsExercises, sectionsFigures, sectionsText, type IR, type Passage } from "./home/api";
 import { stripWatermarks } from "./gen/sanitize";
-import { startSession } from "./pipeline/session";
 import { recordStream, replayStream, tauriVideoStore, type VideoBundle, type VideoStore } from "./storage/videos";
 import { isOfficeSource } from "./storage/library";
 import { irCache, sourceFor, newId, tauriJsonStore, type JsonStore } from "./storage/store";
@@ -19,6 +20,15 @@ import { devlog } from "./devlog";
 import { plainError } from "./plainError";
 import FirstLaunch from "./firstLaunch/FirstLaunch";
 import { checksPassed, markChecksPassed } from "./firstLaunch/checks";
+
+// Keep the library mounted and start preparing the document while playback loads.
+const Player = lazy(() => import("./player/PlayerScreen"));
+function PlayerScreen(props: PlayerProps) {
+  return <Suspense fallback={<>
+    <LoadingCircle label="Opening video" />
+    <button className="relative m-4 rounded-lg px-3 py-2 text-sm hover:bg-fg/10" onClick={props.onBack}>Back</button>
+  </>}><Player {...props} /></Suspense>;
+}
 
 type GenerateArgs = { sectionIds: string[]; ir: IR; meta: StartMeta; extras?: ExtraSource[] };
 const generationKey = ({ sectionIds, meta, extras }: GenerateArgs) =>
@@ -138,7 +148,7 @@ function Generate({ args, provider, store, videoStore, onRetry, onBack }: {
         const passages = tagPassages(prepared);
         const markdown = prepared.map(p => p.markdown).filter(Boolean).join("\n\n");
         const followSources = prepared.length > 1 ? prepared.map(p => ({ id: p.id, pdfPath: p.pdfPath, pages: p.pages, passages: passages.filter(x => x.id.startsWith(`${p.id}/`)) })) : undefined;
-        const key = await giphyKey();
+        const [key, { startSession }] = await Promise.all([giphyKey(), import("./pipeline/session")]);
         signal.throwIfAborted();
         const [first, ...rest] = prepared;
         const stream = startSession({

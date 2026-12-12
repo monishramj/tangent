@@ -19,7 +19,8 @@ import { narrationLines, nowSayingAt, transcriptUntil } from "@/tutor/narration"
 import { plainError } from "@/plainError";
 import { devlog } from "@/devlog";
 import { DEFAULT_GAP_SEC, SceneQueue } from "@motion/player/queue";
-import { bufferClock, retireAudio, unlockAudioOnGesture } from "@motion/player/bufferClock";
+import "./audioGesture";
+import { bufferClock, retireAudio } from "@motion/player/bufferClock";
 import SidePanel, { type Tab } from "./SidePanel";
 import Loading, { useGenerationPercent } from "./Loading";
 import Textbook from "./Textbook";
@@ -46,8 +47,6 @@ const iconBtn = "relative grid size-10 shrink-0 place-items-center rounded-full 
 // Absolute filesystem paths (sidecar WAVs, saved bundles) go through the asset protocol; URLs pass through.
 const audioSrc = (p: string) => p.startsWith("/") && "__TAURI_INTERNALS__" in window ? convertFileSrc(p) : p;
 const CC_KEY = "tangent.cc";
-// The Home "Make video" click (same document) is the gesture that lets the shared AudioContext run later.
-if (typeof window !== "undefined" && typeof AudioContext !== "undefined") unlockAudioOnGesture();
 const readCc = () => { try { return localStorage.getItem(CC_KEY) !== "off"; } catch { return true; } };
 export const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 const SPEED_KEY = "tangent.speed";
