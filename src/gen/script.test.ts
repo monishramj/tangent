@@ -398,3 +398,17 @@ it("cuts standalone filler while preserving actual explanations", () => {
   expect(cleanSay("Let's break it down. The fee stays fixed.")).toBe("The fee stays fixed.");
   expect(cleanSay("Here's the catch with that approach.")).toBe("Here's the catch with that approach.");
 });
+
+it("allows a clear reference across a continued drawing without spending a repair request", async () => {
+  const previous = [{ ...b("The cache keeps a copy."), visual: { template: "diagram" } }];
+  const line = { say: "It saves a trip to disk.", visualIntent: { keep: true } };
+  const provider = mockProvider(JSON.stringify([line]));
+  const result = await generateScript({ sectionMarkdown: "The cache keeps a copy and saves a trip to disk.",
+    part: { previous, outline: "Why the copy helps" }, provider });
+  expect(result.violations).toEqual([]);
+  expect(provider.complete).toHaveBeenCalledTimes(1);
+  const next = result.beats![0];
+  expect(checkScript([...previous, next])).toEqual([]);
+  expect(checkScript([next])[0]?.rule).toBe("starts-with-it");
+  expect(checkScript([{ ...previous[0], visual: { template: "gif" } }, next])[0]?.rule).toBe("starts-with-it");
+});

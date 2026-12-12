@@ -74,6 +74,8 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-12 Let a line beginning with “it” continue an established drawing. Require a named subject after a cutaway or at a fresh opening.
+  Tested a cross-part example that avoids a repair request. Judging real spoken quality still needs a listening pass.
 - 2026-12-12 Resolve ambiguous spoken anchors using the expanded prefix. Retain the prior camera crop only when continuing its drawing.
   Tested repeated numbers, alignment misses and a streamed zoom across chunks without a designer call. No live models.
 - 2026-12-12 Use chart labels or one spoken phrase per value for timing. A later focus can revisit a column.
