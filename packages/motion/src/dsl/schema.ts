@@ -1,6 +1,7 @@
 // Scene DSL v0. zod over hand-rolled: one definition gives both the runtime check (with issue paths) and the TS types.
 // Objects/actions are loose: extra style/layout props (x, y, color, ...) pass through; layout is not specified yet.
 import { z } from "zod";
+import { fraction, grouping, canGroup, canSplit } from "./partition";
 import { canRaise, sample } from "./averages";
 import { TREE_OPS } from "./treeOps";
 
@@ -67,6 +68,8 @@ export const SceneObject = z.discriminatedUnion("type", [
   obj("text", { text: z.string(), captionFor: z.string().optional(), size, weight: z.enum(["normal", "bold"]).optional(), mono: z.boolean().optional(), align: z.enum(["left", "center", "right"]).optional(), maxW: unit.optional(), maxH: unit.optional(), opacity: unit.optional() }), // maxH: explicitly placed text shrinks to fit this height
   obj("KineticText", { text: z.string(), variant: z.string().optional(), size, maxW: unit.optional(), maxH: unit.optional() }), // variant: slam | punch | words | stack
   obj("Math", { tex: z.string(), size, maxW: unit.optional(), maxH: unit.optional() }), // KaTeX
+  obj("groups", { ...grouping, motif:z.enum(["counters","coins","tickets","people","books"]), stage:z.number().int().min(0).max(1).optional() }).refine(canGroup),
+  obj("fraction", { ...fraction, kind:z.enum(["wheel","strip"]), stage:z.number().int().min(0).max(1).optional() }).refine(canSplit),
   obj("averages", { ...sample, stage: z.number().int().min(0).max(4).optional() }).refine(canRaise),
   obj("shape", { sheet: z.number().int().nonnegative().optional(), shape: z.enum(SHAPES), points: z.array(num2).min(3).max(128).optional(), label: z.string().optional(), sublabel: z.string().optional(), width: z.number().positive().optional(), height: z.number().positive().optional(), filled: z.boolean().optional(), ghost: z.boolean().optional(), pivot: z.enum(["bottom", "top", "left", "corner"]).optional(), tail: z.enum(["left", "right"]).optional(), radius: unit.optional(), typing: z.boolean().optional() }), // pivot: rotate/grow about the bottom/top edge, left edge, or bottom-right corner (a domino tipping right); radius: corner radius (fraction of stage height, capped at half the short side); typing: three bouncing dots inside (chat typing indicator); tail: speech-bubble pointer under the shape; ghost: translucent fill (overlaps show, e.g. venn)
   obj("share", { remainder: z.boolean().optional(), value: z.number().int().min(0).max(100) }),
