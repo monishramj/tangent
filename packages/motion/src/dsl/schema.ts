@@ -163,7 +163,10 @@ export const ReactionBeat = z.object({
 });
 export const Beat = z.union([SpeechBeat, ReactionBeat]);
 
-export const Scene = z.object({ scene: z.string(), objects: z.array(SceneObject), beats: z.array(Beat) });
+export const Scene = z.object({
+  scene: z.string(), objects: z.array(SceneObject), beats: z.array(Beat),
+  initialCamera: z.object({ x: z.number(), y: z.number(), zoom: z.number().positive() }).optional(),
+});
 
 export type SceneObject = z.infer<typeof SceneObject>;
 export type Action = z.infer<typeof Action>;

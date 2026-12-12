@@ -34,6 +34,10 @@ export function contentBoxes(objects: SceneObject[]): Box[] {
       const w = o.type === "counter" ? .9 : size * 9 / 16;
       return [{ x, y, w: w + .025, h: size + .08 }];
     }
+    if (o.type === "chart") {
+      // Include the zero tick at left, numeric values above and categories below.
+      return [{ x: x - .016, y: y + .05, w: (o.width ?? .7) + .06, h: (o.height ?? .45) + .31 }];
+    }
     if (typeof o.width === "number" && typeof o.height === "number") return [{ x, y, w: o.width + .025, h: o.height + .04 }];
     return [{ x: .5, y: .5, w: 1, h: 1 }];
   });

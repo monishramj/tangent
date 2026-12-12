@@ -6,14 +6,15 @@ import { generateCheckpoints, type Checkpoint, type Exercise } from "../gen/chec
 import { resolveGifs, type GifSearch } from "../media/giphy";
 import { splitBeatAudio, type Segment } from "./splitAudio";
 import { mathToSpeech } from "../speech/mathToSpeech";
-import { endBoard } from "@motion/stage/board";
+import { continuation } from "@motion/stage/board";
 import { compileOps } from "@motion/dsl/ops";
-import { resolveAnchor, type Timeline, type Word } from "@motion/dsl/compile";
+import type { Timeline, Word } from "@motion/dsl/compile";
 import { boxesFor } from "../follow/passages";
 import { citedSources, oneSourceText, sceneSourceIds } from "../gen/sources";
 import type { BeatBoxes, Passage } from "../follow/types";
 import type { LLMProvider } from "../llm/provider";
-import { FRACTION_ANCHOR, type Scene } from "@motion/dsl/schema";
+import { spokenAnchor } from "./anchors";
+import type { Scene } from "@motion/dsl/schema";
 import { devlog } from "../devlog";
 
 export type PipelineEvent =
@@ -194,10 +195,10 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
       // out of order, and the speech worker never waits for the previous drawing.
       const last = continues ? await previous : undefined;
       checkAbort();
-      const board = last?.type === "scene" ? endBoard(last.scene, last.timeline) : [];
+      const board = last?.type === "scene" ? continuation(last.scene, last.timeline) : {};
       const sourceIdsKnown = new Set((sources ?? []).map(s => s.id));
       const perBeatSource = sourceIdsKnown.size > 1 ? beats.map(b => oneSourceText(b, passages, sourceIdsKnown)) : undefined;
-      const result = await generateGroupScene({ beats, plan, initial: board, figures, provider: complete, sceneNo: index + 1,
+      const result = await generateGroupScene({ beats, plan, ...board, figures, provider: complete, sceneNo: index + 1,
         before: groups[index - 1]?.beats.slice(-1)[0]?.say, gifs: !!gifSearch,
         recent: recentFor(groups.slice(Math.max(0, index - 8), index).map(g => g.plan)), source: perBeatSource ? undefined : sectionMarkdown, perBeatSource });
       if (result.scene) await resolveGifs(result.scene, gifSearch, controller.signal);
@@ -263,20 +264,11 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
         scene.scene = sceneId;
         scene.beats.forEach((beat, i) => {
           if (!("say" in beat)) return;
+          const original = beat.say;
           beat.say = spoken[i];
-          beat.actions = beat.actions.map(action => FRACTION_ANCHOR.test(action.at) ? action : ({ ...action, at: mathToSpeech(action.at) }));
-        });
-        // Anchors the TTS spoke differently (e.g. "LEGv 8" vs "LEGv eight"): snap to a token that was spoken, else the word at the same relative position.
-        scene.beats.forEach((beat, i) => {
-          if (!("say" in beat)) return;
-          const words = clips[i]?.words ?? [];
-          beat.actions = beat.actions.map(action => {
-            if (resolveAnchor(words, action.at) >= 0 || !words.length) return action;
-            const token = action.at.split(/\s+/).find(t => resolveAnchor(words, t) >= 0);
-            if (token) return { ...action, at: token };
-            const idx = Math.min(words.length - 1, Math.floor(Math.max(0, beat.say.toLowerCase().indexOf(action.at.toLowerCase())) / beat.say.length * words.length));
-            return { ...action, at: words[idx].word };
-          });
+          beat.actions = beat.actions.map(action => ({
+            ...action, at: spokenAnchor(original, action.at, clips[i].words),
+          }));
         });
         // pause 0: beats are contiguous slices of the single wav (each clip already ends with its pause).
         const timeline = compileOps(scene, clips, 0);
