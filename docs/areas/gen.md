@@ -74,6 +74,9 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-12 Give earlier scenes priority for speech retries. Accept millisecond rounding at the end of a WAV.
+  Unsupported beats require an affirmative recheck after repair. Exclude rejected passages from checkpoints.
+  Fixture tests cover timeouts, corrections and rounded endpoints. The suite uses simulated speech and model calls.
 - 2026-12-12 Read prices, units and ratios aloud with their context. Give cutaways space after allowing for existing silence.
   All 157 speech tests and five model-free sidecar layout checks passed. Voice quality still needs a listening pass.
 - 2026-12-12 The writer pairs each spoken beat with a drawing, a continuation or a specialist direction. The checker also sees short factual labels.

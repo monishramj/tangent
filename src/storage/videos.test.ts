@@ -138,12 +138,12 @@ it("backfills replay GIFs with a fake search without replacing saved URLs or cha
   const bundle = gifBundle();
   const search = vi.fn(async () => "https://g/new.gif");
   const event = (await replayStream(bundle, search).next()).value;
-  expect(search).toHaveBeenCalledExactlyOnceWith("wow");
+  expect(search).toHaveBeenCalledExactlyOnceWith("wow", expect.any(AbortSignal));
   expect(event).toMatchObject({ scene: { objects: [{ src: "https://g/new.gif" }, { src: "https://g/saved.gif" }] } });
   expect(bundle.scenes[0].scene.objects[0]).not.toHaveProperty("src");
 });
 
-it("no key or a failed lookup keeps replay placeholder cards", async () => {
+it("no key or a failed lookup leaves replay GIFs without an image", async () => {
   for (const search of [null, vi.fn(async () => { throw new Error("offline"); })]) {
     const event = (await replayStream(gifBundle(), search).next()).value;
     expect(event).toMatchObject({ scene: { objects: [{ query: "wow" }, { src: "https://g/saved.gif" }] } });
@@ -192,4 +192,18 @@ it("persists and replays fact-check status, leaving legacy scenes unmarked", asy
   const out = [];
   for await (const e of replayStream(bundle)) if (e.type === "scene") out.push(e.factCheck);
   expect(out).toEqual(["unchecked", "checked", undefined]);
+});
+
+it("attaches questions to the right surviving scene when a partial bundle omits a skip card", async () => {
+  const store = fakeVideoStore();
+  const items = [0, 1, 2].map(afterScene => ({ id: "q" + afterScene, afterScene, kind: "short" as const,
+    prompt: "Why?", answer: "It grows.", explanation: "The size increases.", source: "generated" as const }));
+  await drain(recordStream(of([ev(1), { type: "error", scope: "scene", error: new Error("unsupported"), sceneId: "scene-2" },
+    ev(3), { type: "checkpoints", items }]), { id: "partial", title: "Sample", source }, store));
+  await new Promise(r => setTimeout(r, 0));
+  const bundle = await store.load("partial");
+  const events = [];
+  for await (const e of replayStream(bundle)) events.push(e);
+  expect(events[2]).toMatchObject({ type: "checkpoints", items: [{ id: "q0", afterScene: 0 }, { id: "q2", afterScene: 1 }] });
+  expect(bundle.checkpoints).toEqual(items);
 });

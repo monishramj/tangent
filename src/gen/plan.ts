@@ -34,6 +34,39 @@ export function chunkBeats(beats: Beat[], size = 4, first = size): ScenePlan[] {
   });
 }
 
+/** Keep each example together where possible. The original chunk count bounds the
+ * number of model calls. Shift boundaries only when the script has a reason. */
+export function groupLesson(beats: Beat[]): ScenePlan[] {
+  const groups = chunkBeats(beats);
+  if (groups.length < 2) return groups;
+  const words = beats.map(b => b.say.split(/\s+/).length);
+  const target = words.reduce((sum, n) => sum + n, 0) / groups.length;
+  const cost = (start: number, end: number) => {
+    const left = beats[end - 1], right = beats[end];
+    const load = words.slice(start, end).reduce((sum, n) => sum + n, 0);
+    const split = /^continue:/i.test(right.visualIntent) || left.say.endsWith("?") ? 8
+      : left.topic && right.topic && left.topic !== right.topic ? -4
+      : right.passages?.some(id => left.passages?.includes(id)) ? 2 : 0;
+    return split + Math.abs(load - target) / target + .15 * Math.abs(end - start - 4);
+  };
+  let start = 0;
+  return groups.map((_, i) => {
+    const remaining = groups.length - i - 1;
+    let end = beats.length;
+    if (remaining) {
+      const low = Math.max(start + MIN_GROUP, beats.length - remaining * MAX_GROUP);
+      const high = Math.min(start + MAX_GROUP, beats.length - remaining * MIN_GROUP);
+      end = Math.max(low, Math.min(high, start + 4));
+      for (let j = low; j <= high; j++) if (cost(start, j) < cost(start, end)) end = j;
+    }
+    const group = beats.slice(start, end);
+    const plan = { start, count: end - start, concept: group[0].topic ?? group[0].visualIntent,
+      visualPlan: group.map(b => b.visualIntent).join(" Then: ") };
+    start = end;
+    return plan;
+  });
+}
+
 function parse(response: string, total: number): ScenePlan[] | null {
   const text = response.trim().replace(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i, "$1").trim();
   try {

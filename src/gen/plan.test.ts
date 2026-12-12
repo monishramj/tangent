@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LLMProvider } from "../llm/provider";
-import { chunkBeats, planScenes } from "./plan";
+import { chunkBeats, planScenes, groupLesson } from "./plan";
 
 const beats = (n: number) => Array.from({ length: n }, (_, i) => ({ say: `Beat ${i} here.`, visualIntent: `intent ${i}` }));
 const mock = (response: string) => ({ complete: vi.fn<LLMProvider["complete"]>().mockResolvedValue(response) });
@@ -42,4 +42,17 @@ describe("planScenes", () => {
 it("short first scene for a fast first frame", () => {
   const b = Array.from({ length: 11 }, (_, i) => ({ say: `s${i}`, visualIntent: `v${i}` }));
   expect(chunkBeats(b, 4, 3).map(p => p.count)).toEqual([3, 4, 4]);
+});
+
+it("keeps question and answer together without increasing the scene budget", () => {
+  const lesson = beats(8);
+  lesson[3].say = "Which child wins?";
+  lesson[4].visualIntent = "Continue: highlight the winner";
+  expect(groupLesson(lesson)[0].count).not.toBe(4);
+  for (let n = 1; n <= 90; n++) {
+    const groups = groupLesson(beats(n));
+    expect(groups.length).toBe(chunkBeats(beats(n)).length);
+    expect(groups.flatMap(g => Array.from({ length: g.count }, (_, i) => g.start + i))).toEqual(Array.from({ length: n }, (_, i) => i));
+    expect(groups.every(g => g.count <= 6 && (n < 3 || g.count >= 3))).toBe(true);
+  }
 });

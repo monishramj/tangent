@@ -4,7 +4,8 @@ import { devlog } from "../devlog";
 vi.mock("../devlog", () => ({ devlog: vi.fn() }));
 
 import type { LLMProvider } from "../llm/provider";
-import { streamVideo, type PipelineEvent, type Progress } from "./streamVideo";
+import { applyEventsAt } from "@motion/stage/scene";
+import { streamVideo, writingWindows, type PipelineEvent, type Progress } from "./streamVideo";
 
 afterEach(() => vi.useRealTimers());
 
@@ -88,7 +89,8 @@ it("beats playback time with fake latencies and overlaps TTS with the preceding 
   for (const [n, event] of results.entries()) {
     expect(event.type).toBe("scene");
     if (event.type === "scene") {
-      expect(event.generationMs).toBeGreaterThanOrEqual(300);
+      expect(event.generationMs).toBeGreaterThanOrEqual(200);
+      if (n === 0) expect(event.generationMs).toBe(200); // 100ms speech entirely inside 200ms drawing
       expect(event.scene.beats).toHaveLength(sizeOf(n));
       expect(event.timeline.events.filter(e => e.verb === "say")).toHaveLength(sizeOf(n));
       // one wav: per beat 2 words + 0.5 s, plus the sidecar's gap between beats; no extra compiler pauses
@@ -96,11 +98,13 @@ it("beats playback time with fake latencies and overlaps TTS with the preceding 
       expect(event.scene.scene).toBe(event.sceneId);
       expect(event.scene.objects[0].id).toBe("arr");
       expect(event.generationMs).toBeLessThan(event.timeline.totalSec * 1000);
-      expect(event.timeline.events.find(e => e.verb === "create")?.start).toBe(0.25);
+      expect(event.timeline.events.find(e => e.verb === "create")?.start).toBe(0);
       expect(event.timeline.events.filter(e => e.verb === "move")).toHaveLength(2);
       expect(event.timeline.events.some(e => e.verb === "op")).toBe(false);
     }
   }
+  const speech = trace.filter(e => e.stage === "tts");
+  expect(speech.every((e, i) => !i || e.start >= speech[i - 1].end)).toBe(true);
   const firstDsl = trace.find(e => e.stage === "dsl" && e.i === 0)!;
   const nextTts = trace.find(e => e.stage === "tts" && e.i === 1)!;
   expect(Math.max(firstDsl.start, nextTts.start)).toBeLessThan(Math.min(firstDsl.end, nextTts.end));
@@ -176,8 +180,10 @@ it("supports a single worker while retaining lookahead", async () => {
   const events = collect(streamVideo({ ...options, concurrency: 1 }));
   await vi.runAllTimersAsync();
   expect(sceneEvents(await events)).toHaveLength(3);
-  const work = trace.sort((a, b) => a.start - b.start);
-  for (let i = 1; i < work.length; i++) expect(work[i].start).toBeGreaterThanOrEqual(work[i - 1].end);
+  for (let i = 1; i < 3; i++) {
+    const previous = trace.filter(e => e.i === i - 1), next = trace.filter(e => e.i === i);
+    expect(Math.min(...next.map(e => e.start))).toBeGreaterThanOrEqual(Math.max(...previous.map(e => e.end)));
+  }
 });
 
 it("retries TTS once, emits an ordered error, and continues", async () => {
@@ -192,14 +198,14 @@ it("retries TTS once, emits an ordered error, and continues", async () => {
   expect(ttsAlign).toHaveBeenCalledTimes(4);
 });
 
-it("caps invalid DSL at two scene attempts, each with one repair call", async () => {
+it("caps invalid DSL at one design and one repair call", async () => {
   const { options, provider } = setup(1);
   const base = vi.mocked(provider.complete).getMockImplementation()!;
   vi.mocked(provider.complete).mockImplementation(async (p, o) => p.includes("motion designer") ? "{}" : base(p, o));
   const events = collect(streamVideo(options));
   await vi.runAllTimersAsync();
   expect((await events)[0].type).toBe("error");
-  expect(provider.complete).toHaveBeenCalledTimes(7); // two script parts + checkpoints + 2 x (scene + repair)
+  expect(provider.complete).toHaveBeenCalledTimes(5); // two script parts + checkpoints + scene + repair
 });
 
 it("retries and recovers from a transient DSL transport error", async () => {
@@ -242,14 +248,14 @@ it("compiles math anchors against the expanded spoken words", async () => {
   }
 });
 
-it("rejects invalid alignment without calling the scene model", async () => {
+it("rejects invalid alignment without repeating concurrent design", async () => {
   const { options, provider, ttsAlign } = setup(1);
   ttsAlign.mockResolvedValue({ wavPath: "/tmp/a.wav", sec: 1, words: [{ word: "bad", start: -1, end: 3 }], segments: [{ start: 0, end: 1 }] });
   const events = collect(streamVideo(options));
   await vi.runAllTimersAsync();
   expect((await events)[0].type).toBe("error");
   expect(ttsAlign).toHaveBeenCalledTimes(2);
-  expect(provider.complete).toHaveBeenCalledTimes(3); // two script parts + checkpoints only
+  expect(provider.complete).toHaveBeenCalledTimes(3); // two script parts + one concurrent design. Nothing reached the quiz.
 });
 
 it("rejects alignment whose segments do not match the beats", async () => {
@@ -259,6 +265,27 @@ it("rejects alignment whose segments do not match the beats", async () => {
   await vi.runAllTimersAsync();
   expect((await events)[0]).toMatchObject({ type: "error", error: expect.objectContaining({ message: expect.stringMatching(/segments/) }) });
   expect(provider.complete).toHaveBeenCalledTimes(3);
+});
+
+it.each([0.0004, 0.0006])("handles a rounded sidecar endpoint %s seconds past the WAV", async excess => {
+  const { options, ttsAlign } = setup(1);
+  ttsAlign.mockImplementation(async segments => {
+    const audio = fakeTts(segments, "/tmp/a.wav");
+    audio.words[audio.words.length - 1].end = audio.sec;
+    return { ...audio, sec: audio.sec - excess };
+  });
+  const events = collect(streamVideo(options));
+  await vi.runAllTimersAsync();
+  const [event] = await events;
+  if (excess > .0005) {
+    expect(event.type).toBe("error");
+    return;
+  }
+  expect(ttsAlign).toHaveBeenCalledTimes(1);
+  if (event.type !== "scene") throw new Error("expected a scene");
+  const audio = await ttsAlign.mock.results[0].value as ReturnType<typeof fakeTts>;
+  expect(event.timeline.totalSec).toBeCloseTo(audio.sec, 9);
+  expect(Math.max(...event.timeline.events.map(e => e.anchorEnd ?? 0))).toBeCloseTo(audio.sec, 9);
 });
 
 it("cuts beats at the returned segment starts, so each beat clip ends with its pause on the single wav clock", async () => {
@@ -287,8 +314,22 @@ it("aborts promptly even if a dependency ignores cancellation", async () => {
   await vi.runAllTimersAsync();
   expect(stream.status()).toBe("aborted");
   expect(ttsAlign).toHaveBeenCalledTimes(1);
-  expect(provider.complete).toHaveBeenCalledTimes(2); // opening and in-flight continuation
+  expect(provider.complete).toHaveBeenCalledTimes(3); // opening, continuation and concurrent design
   expect(vi.mocked(provider.complete).mock.calls[0][1]?.signal?.aborted).toBe(true);
+});
+
+it("discards queued speech on abort even when the active sidecar call hangs", async () => {
+  const { options, ttsAlign, trace } = setup(3);
+  ttsAlign.mockImplementationOnce(() => new Promise(() => {}));
+  const controller = new AbortController();
+  const stream = streamVideo({ ...options, signal: controller.signal });
+  const rejected = expect(stream.next()).rejects.toMatchObject({ name: "AbortError" });
+  await vi.advanceTimersByTimeAsync(100);
+  expect(trace.filter(e => e.stage === "dsl")).toHaveLength(3);
+  controller.abort();
+  await rejected;
+  await vi.runAllTimersAsync();
+  expect(ttsAlign).toHaveBeenCalledTimes(1);
 });
 
 it("does no work for a pre-aborted signal", async () => {
@@ -463,7 +504,7 @@ it("starts and yields scene 1 before the second script call resolves, then appen
   expect(ttsAlign).toHaveBeenCalledTimes(1);
   expect(vi.mocked(devlog).mock.calls.map(([msg]) => msg)).toEqual([
     "generation: script-part-1-start +0ms", "generation: script-part-1-ready +20ms",
-    "generation: script-part-2-start +20ms", "generation: first-scene-ready +320ms",
+    "generation: script-part-2-start +20ms", "generation: first-scene-ready +220ms",
   ]);
   expect(vi.mocked(provider.complete).mock.calls.some(([p]) => p.includes("PART 2:"))).toBe(true);
   await pending;
@@ -604,6 +645,25 @@ it("applies a first-scene cut and keeps TTS aligned with the accepted beats", as
   await stream.return();
 });
 
+it("puts corrected opening speech ahead of queued lookahead without overlapping the sidecar", async () => {
+  const s = setup(3, () => 10);
+  const provider: LLMProvider = { complete: async (prompt, opts) => {
+    if (prompt.startsWith("These narration beats")) throw new Error("repair offline");
+    if (!prompt.startsWith("Fact-check")) return s.provider.complete(prompt, opts);
+    const opening = prompt.includes("SceneAA");
+    if (opening) await new Promise(resolve => setTimeout(resolve, 50));
+    return JSON.stringify([0, 1, 2, 3].map(beat => ({ beat, verdict: opening && beat === 0 ? "unsupported" : "supported" })));
+  } };
+  const events = collect(streamVideo({ ...s.options, provider, factCheck: true }));
+  await vi.runAllTimersAsync();
+  const [first] = sceneEvents(await events);
+  const speech = s.trace.filter(e => e.stage === "tts");
+  expect(speech.map(e => e.i)).toEqual([0, 0, 1, 2]);
+  expect(speech.every((e, i) => !i || e.start >= speech[i - 1].end)).toBe(true);
+  expect(first).toMatchObject({ type: "scene", generationMs: 200, factCheck: "checked",
+    scene: { beats: [{ say: "SceneAB grows." }, { say: "SceneAC grows." }] } });
+});
+
 it.each(["supported", "unusable"])("marks a %s first-scene check and overlaps it with TTS", async kind => {
   const s = withCheck(setup(2), async () => {
     await new Promise(resolve => setTimeout(resolve, 150));
@@ -644,4 +704,120 @@ it("bounds a later hanging check at twenty seconds before starting TTS", async (
   expect((await second).value).toMatchObject({ type: "scene", factCheck: "unchecked" });
   expect(s.ttsAlign.mock.calls.filter(c => c[1]?.sceneId === "scene-2")).toHaveLength(1);
   await stream.return();
+});
+
+it("co-authors a diagram over several lines, carries it through audio boundaries and responds to cues without a design call", async () => {
+  const lines = [
+    { say: "A request reaches the cache.", visualIntent: { template: "diagram", variant: "flow-h", data: {
+      nodes: [{ id: "request", label: "Request", at: "request" }, { id: "cache", label: "Cache", at: "cache" },
+        { id: "disk", label: "Disk", at: "disk" }], edges: [{ from: "request", to: "cache" }, { from: "cache", to: "disk" }],
+    } } },
+    { say: "What if the data is missing?", visualIntent: { keep: true } },
+    { say: "We read from disk instead.", visualIntent: { keep: true } },
+    { say: "The slow part is the read.", visualIntent: { keep: true, pulse: "e_cache_disk", at: "read" } },
+    { say: "Next time we can use the copy.", visualIntent: { keep: true, focus: "cache", at: "copy" } },
+  ];
+  const provider = { complete: vi.fn(async (prompt: string) => {
+    if (prompt.startsWith("Write checkpoint")) return "[]";
+    if (prompt.includes("PART 1:")) return JSON.stringify({ beats: lines.slice(0, 3), outline: "Discuss cost." });
+    if (prompt.includes("PART 2:")) return JSON.stringify(lines.slice(3));
+    return "{}";
+  }) };
+  const result = sceneEvents(await collect(streamVideo({ sectionMarkdown: "Caches hold data read from disk.", provider,
+    lookahead: 0, ttsAlign: async segments => fakeTts(segments, "local.wav") })));
+  expect(provider.complete.mock.calls.filter(([p]) => p.includes("motion designer"))).toHaveLength(0);
+  const [first, next] = result;
+  if (first.type !== "scene" || next.type !== "scene") throw new Error("missing scene");
+  expect(first.timeline.events.find(e => e.target === "disk" && e.verb === "create")).toMatchObject({ beat: 2 });
+  expect(first.timeline.events.some(e => e.verb === "transition")).toBe(false);
+  const earlier = applyEventsAt(first.scene, first.timeline, first.timeline.totalSec);
+  const replay = applyEventsAt(next.scene, next.timeline, 0);
+  for (const id of ["cache", "disk", "request", "e_cache_disk"]) {
+    const { x, y } = earlier.objects.get(id)!;
+    expect(replay.objects.get(id)).toMatchObject({ x, y, visible: true, reveal: 1, opacity: 1 });
+  }
+  expect(next.timeline.events.find(e => e.verb === "pulse")).toMatchObject({ target: "e_cache_disk", beat: 0, start: 2.75 });
+  expect(next.scene.beats).toHaveLength(2);
+});
+
+it("carries the result of a swap rather than replaying the original array", async () => {
+  const beats = [
+    { say: "Look at the pair.", visualIntent: { template: "array", data: { id: "pair", values: [4, 1], ops: [{ op: "swap", args: [0, 1], at: "swap" }] } } },
+    { say: "The larger value comes first.", visualIntent: { keep: true } },
+    { say: "Let's swap them.", visualIntent: { keep: true } },
+    { say: "Now the smaller value comes first.", visualIntent: { keep: true, focus: "pair.slot[0]", at: "smaller" } },
+  ];
+  const provider = { complete: async (p: string) => p.includes("PART 1:") ? JSON.stringify({ beats: beats.slice(0, 3), outline: "Check." })
+    : p.includes("PART 2:") ? JSON.stringify(beats.slice(3)) : "[]" };
+  const result = sceneEvents(await collect(streamVideo({ sectionMarkdown: "Swap the pair 4 1.", provider,
+    ttsAlign: async segments => fakeTts(segments, "local.wav") })));
+  expect(result[1]).toMatchObject({ type: "scene", scene: { objects: [{ id: "pair", init: [1, 4] }] } });
+});
+
+it("delivers intermediate chunks without waiting for the final writing request", async () => {
+  const passages = Array.from({ length: 24 }, (_, i) => ({ id: "p" + i, markdown: "trees ".repeat(120), boxes: [] }));
+  const sectionMarkdown = passages.map(p => p.markdown).join("\n\n");
+  const parts = writingWindows(sectionMarkdown, passages, "standard", false);
+  expect(parts).toHaveLength(2);
+  expect(parts.flatMap(p => p.passages)).toEqual(passages);
+  expect(writingWindows(sectionMarkdown, passages, "standard", true)).toHaveLength(1);
+  let finish!: (answer: string) => void;
+  const stalled = new Promise<string>(resolve => { finish = resolve; });
+  const line = (say: string) => ({ say, visualIntent: { template: "callout", data: { text: say } } });
+  const provider = { complete: vi.fn(async (p: string) => {
+    if (p.includes("PART 1:")) return JSON.stringify({ beats: ["Tree roots.", "Tree trunks.", "Tree branches."].map(line), outline: "Leaves." });
+    if (p.includes("source portion 2 of 2")) return stalled;
+    if (p.includes("PART 2:")) return JSON.stringify([line("Leaves grow.")]);
+    return "[]";
+  }) };
+  const stream = streamVideo({ sectionMarkdown, passages, provider, ttsAlign: async segments => fakeTts(segments, "local.wav") });
+  expect((await stream.next()).value).toMatchObject({ sceneId: "scene-1" });
+  expect((await stream.next()).value).toMatchObject({ sceneId: "scene-2" });
+  expect(provider.complete.mock.calls[0][0]).not.toContain("[p23]");
+  finish(JSON.stringify([line("Leaves change.")]));
+  expect(sceneEvents(await collect(stream)).map(e => e.sceneId)).toEqual(["scene-3"]);
+});
+
+it("treats an analogy as a breathing space and resumes the worked state when search fails", async () => {
+  const lines = [
+    { say: "Start with the pair.", visualIntent: { template: "array", data: { id: "pair", values: [4, 1] } } },
+    { say: "Think of trading seats.", visualIntent: { template: "gif", data: { query: "trading seats" } } },
+    { say: "Now swap them.", visualIntent: { keep: true, actions: [{ do: "op", op: "swap", target: "pair", args: [0, 1], at: "swap" }] } },
+  ];
+  const provider = { complete: vi.fn(async (p: string) => p.includes("PART 1:") ? JSON.stringify({ beats: lines, outline: "Done." }) : "[]") };
+  const gifSearch = vi.fn(async () => null);
+  const ttsAlign = vi.fn(async (segments: string[]) => fakeTts(segments, "local.wav"));
+  const [event] = sceneEvents(await collect(streamVideo({ sectionMarkdown: "Swap 4 and 1.", provider, gifSearch, ttsAlign })));
+  if (event.type !== "scene") throw new Error("missing scene");
+  expect(ttsAlign).toHaveBeenCalledWith(lines.map(b => b.say), expect.objectContaining({ breathers: [1] }));
+  expect(gifSearch).toHaveBeenCalledWith("trading seats", expect.any(AbortSignal));
+  expect(provider.complete.mock.calls[0][0]).toContain("visual analogy");
+  expect(event.scene.objects.some(o => o.type === "text")).toBe(false);
+  const end = applyEventsAt(event.scene, event.timeline, event.timeline.totalSec);
+  expect(end.objects.get("pair")?.slots?.map(s => s.value)).toEqual([1, 4]);
+});
+
+it.each(["failed", "stalled"])("skips a rejected scene after a %s repair without teaching or quizzing it", async kind => {
+  const s = setup(2);
+  const provider = { complete: vi.fn(async (prompt: string) => {
+    if (prompt.startsWith("Fact-check")) return JSON.stringify([0, 1, 2, 3].map(beat =>
+      ({ beat, verdict: prompt.includes("SceneAA") ? "unsupported" : "supported" })));
+    if (prompt.startsWith("These narration beats")) {
+      if (kind === "stalled") return new Promise<string>(() => {});
+      throw new Error("offline");
+    }
+    if (prompt.startsWith("Write checkpoint")) return JSON.stringify([{ afterScene: 0, kind: "short",
+      prompt: "What changes?", answer: "Size.", explanation: "The array grows.", source: "textbook" }]);
+    return s.provider.complete(prompt);
+  }) };
+  const work = collect(streamVideo({ ...s.options, factCheck: true, provider }));
+  await vi.runAllTimersAsync();
+  const result = await work;
+  expect(sceneEvents(result)).toMatchObject([
+    { type: "error", scope: "scene", sceneId: "scene-1" }, { type: "scene", sceneId: "scene-2" },
+  ]);
+  const quiz = provider.complete.mock.calls.find(([p]) => p.startsWith("Write checkpoint"))![0];
+  expect(quiz).not.toContain("SceneAA");
+  expect(quiz).toContain("SceneAD");
+  expect(result.find(e => e.type === "checkpoints")).toMatchObject({ items: [{ afterScene: 1 }] });
 });

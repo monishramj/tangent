@@ -393,3 +393,8 @@ it("keeps continuation context inside an escaped data block", async () => {
   expect(prompt.match(/<\/previous_answer>/g)).toHaveLength(1);
   expect(prompt).toContain("‹/previous_answer>");
 });
+
+it("cuts standalone filler while preserving actual explanations", () => {
+  expect(cleanSay("Let's break it down. The fee stays fixed.")).toBe("The fee stays fixed.");
+  expect(cleanSay("Here's the catch with that approach.")).toBe("Here's the catch with that approach.");
+});
