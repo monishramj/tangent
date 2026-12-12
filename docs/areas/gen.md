@@ -74,6 +74,7 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-12 Ranked 29 specialist animations using local passage cues. The first writer gets up to four relevant options in 480 characters, discounts recent choices and can keep the current scene. 129 tests passed including compiling every suggested sample without a designer call. No measurement of live writing frequency yet.
 - 2026-12-12 The script and scene prompts now choose comparisons, proportions, trends and processes by meaning. Added shortcuts for dimming a skipped stop and timing the remaining share. 290 focused tests passed across generation, motion and streaming. Live model output frequency remains unmeasured.
 - 2026-12-12 Let a line beginning with “it” continue an established drawing. Require a named subject after a cutaway or at a fresh opening.
   Tested a cross-part example that avoids a repair request. Judging real spoken quality still needs a listening pass.
