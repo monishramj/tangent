@@ -1,18 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ArrowLeft02Icon, BookOpen01Icon, BubbleChatIcon, CheckListIcon, ClosedCaptionIcon, FullScreenIcon, GoBackward10SecIcon, GoForward10SecIcon, PauseIcon, PlayIcon, TextAlignLeftIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import useKeybinds from "@/hooks/useKeybinds";
 import { syncMenu } from "@/menu";
 import Menu from "@/components/ui/Menu";
 import Icon from "@/components/Icon";
-import Stage from "@/Stage";
 import type { LLMProvider } from "@/llm/provider";
 import { selectedProvider } from "@/llm/registry";
 import type { PipelineEvent, Progress } from "@/pipeline/streamVideo";
 import type { Checkpoint } from "@/gen/checkpoints";
 import { tauriJsonStore, threads as threadStore, newId, type JsonStore, type Thread } from "@/storage/store";
-import type { Annotation } from "@motion/annotations";
-import { applyEventsAt } from "@motion/stage/scene";
+import { displayedFrame } from "@motion/stage/board";
 import { describeScene, visibleObjects } from "@motion/stage/describe";
 import { ask, buildTutorContext, resumeTime } from "@/tutor/tutor";
 import { currentPassageIds } from "@/tutor/glue";
@@ -20,7 +18,7 @@ import type { Passage } from "@/follow/types";
 import { narrationLines, nowSayingAt, transcriptUntil } from "@/tutor/narration";
 import { plainError } from "@/plainError";
 import { devlog } from "@/devlog";
-import { SceneQueue } from "@motion/player/queue";
+import { DEFAULT_GAP_SEC, SceneQueue } from "@motion/player/queue";
 import { bufferClock, retireAudio, unlockAudioOnGesture } from "@motion/player/bufferClock";
 import SidePanel, { type Tab } from "./SidePanel";
 import Loading, { useGenerationPercent } from "./Loading";
@@ -36,6 +34,10 @@ import CheckpointCard, { results, type CheckpointResult } from "./CheckpointCard
 import Quiz from "./Quiz";
 import SkipCard, { isSkip, skipScene } from "./skipCard";
 import "./seek.css";
+
+// Keep Pixi and the full lesson icon catalog off the library startup path.
+const loadStage = () => import("@/Stage");
+const Stage = lazy(loadStage);
 
 type StreamedScene = Extract<PipelineEvent, { type: "scene" }>;
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -87,7 +89,8 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
   const [activeCp, setActiveCp] = useState<Checkpoint | null>(null);
   const [cpResults, setCpResults] = useState<Record<string, CheckpointResult>>({});
-  const [threads, setThreads] = useState<Thread[]>([]);
+  useEffect(() => { void loadStage().catch(() => {}); }, []);
+  const [savedThreads, setThreads] = useState<Thread[]>([]);
   const [activeThread, setActiveThread] = useState<string | null>(null);
   const [thinking, setThinking] = useState(false);
   const [cc, setCc] = useState(readCc);
@@ -98,15 +101,27 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const [idle, setIdle] = useState(false);
   const [overChrome, setOverChrome] = useState(false);
   const localTime = useRef(0);
+  const gifReadyRef = useRef(new Set<string>());
   const drawRef = useRef<((t: number) => void) | null>(null);
-  const annotateRef = useRef<((a: Annotation[]) => void) | null>(null);
+  const [markedReply, setMarkedReply] = useState<number | null>(null);
+  const writes = useRef<Promise<Thread[]>>(Promise.resolve([]));
+  const threads = useMemo(() => savedThreads.map(th => {
+    // Old bundles stored a global time including the original 600 ms holds.
+    const gap = th.gapSec ?? .6;
+    if (gap === DEFAULT_GAP_SEC) return th;
+    const index = scenes.findIndex(s => s.sceneId === th.sceneId);
+    return index < 0 ? th : { ...th, t: th.t + index * (DEFAULT_GAP_SEC - gap), gapSec: DEFAULT_GAP_SEC };
+  }), [savedThreads, scenes]);
   const snapshotRef = useRef<((maxW?: number) => Promise<string | null>) | null>(null);
   const shownCps = useRef(new Set<string>());
   const cpsRef = useRef<Checkpoint[]>([]);
   const resultsRef = useRef<Record<string, CheckpointResult>>({});
   const autoScene = useRef<number | null>(null); // scene whose checkpoints popped up by themselves (vs opened from the list)
   const currentRef = useRef<StreamedScene | null>(null);
-  currentRef.current = current;
+  const requested = useRef<StreamedScene | null>(null);
+  // Only a committed Stage can consume its local clock. During a queue handoff the
+  // existing renderer still belongs to the outgoing scene, even at t = 0.
+  useLayoutEffect(() => { currentRef.current = current; }, [current]);
   const thumbsRef = useRef(thumbs);
   thumbsRef.current = thumbs;
   const scrubResume = useRef(false);
@@ -134,12 +149,12 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     }, () => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Checkpoints name pipeline scene numbers; skip cards shift queue positions, so remap (and drop checkpoints about skipped scenes).
+  // A skip card occupies the failed scene’s slot. Later scene numbers stay unchanged during live playback.
   const rawCps = useRef<Checkpoint[]>([]);
   const skippedAt = useRef<number[]>([]);
   const applyCps = () => {
     const skipped = skippedAt.current;
-    const items = rawCps.current.filter(c => !skipped.includes(c.afterScene)).map(c => ({ ...c, afterScene: c.afterScene + skipped.filter(i => i < c.afterScene).length }));
+    const items = rawCps.current.filter(c => !skipped.includes(c.afterScene));
     cpsRef.current = items; setCheckpoints(items);
   };
   const [queue] = useState(() => new SceneQueue<StreamedScene>({
@@ -147,11 +162,12 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     createAudio: path => typeof AudioContext === "undefined" ? new Audio(audioSrc(path)) : bufferClock(audioSrc(path)),
     render: (data, t) => {
       localTime.current = t;
-      setCurrent(prev => {
-        if (prev?.sceneId !== data.sceneId) devlog(`render scene ${data.sceneId}`);
-        return prev?.sceneId === data.sceneId ? prev : data;
-      });
-      drawRef.current?.(t);
+      if (requested.current !== data) {
+        requested.current = data;
+        devlog(`render scene ${data.sceneId}`);
+        setCurrent(data);
+      }
+      if (currentRef.current === data) drawRef.current?.(t);
       if (t < data.timeline.totalSec) return;
       // The scene's last frame: keep a thumbnail, and if playback ran into the end (not a seek), its checkpoint.
       const beats = queue.sceneBeats, i = beats.findIndex(b => b.sceneId === data.sceneId);
@@ -212,10 +228,27 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
 
   useEffect(() => {
     if (!videoId) return;
-    threadStore(store).list(videoId).then(setThreads, () => {});
+    let live = true;
+    writes.current = threadStore(store).list(videoId);
+    writes.current.then(saved => {
+      if (live) setThreads(current => [...current, ...saved.filter(th => !current.some(c => c.id === th.id))]);
+    }, () => {});
     results(store).get(videoId).then(saved => setCpResults(p => { const next = { ...saved, ...p }; resultsRef.current = next; return next; }), () => {});
+    return () => { live = false; };
   }, [videoId, store]);
-  const saveThreads = (next: Thread[]) => { setThreads(next); if (videoId) void threadStore(store).save(videoId, next).catch(() => {}); };
+  const saveThread = (thread: Thread) => {
+    // A fast first question can precede the disk read. Merge each turn into the
+    // last saved list so that delayed reads and answers never erase other threads.
+    const merge = (list: Thread[]) => [thread, ...list.filter(th => th.id !== thread.id)];
+    setThreads(merge);
+    if (!videoId) return;
+    writes.current = writes.current.catch(() => threadStore(store).list(videoId)).then(async saved => {
+      const next = merge(saved);
+      await threadStore(store).save(videoId, next).catch(e => devlog("Saving question failed " + String(e)));
+      return next;
+    });
+    void writes.current.catch(e => devlog("Loading questions failed " + String(e)));
+  };
   const saveResult = (id: string, r: CheckpointResult) => {
     const prev = resultsRef.current[id];
     if (r.skipped && prev && !prev.skipped) return; // skipping a retry never erases a real answer
@@ -241,7 +274,6 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const seek = (s: number) => { const t = Math.min(duration, Math.max(0, s)); queue.seek(t); setTime(t); };
   const pause = () => { queue.pause(); setPlaying(false); };
   const play = () => {
-    annotateRef.current?.([]);
     if (activeCp) { // Play over an open card = skipping it (unless it was answered)
       if (!resultsRef.current[activeCp.id]) saveResult(activeCp.id, { response: "", correct: false, at: Date.now(), skipped: true });
       autoScene.current = null;
@@ -250,7 +282,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     if (duration > 0 && queue.time >= duration - 0.05 && !buffering) queue.seek(0);
     queue.play(); setPlaying(true);
   };
-  const resume = (t: number) => { annotateRef.current?.([]); setActiveCp(null); queue.seek(resumeTime(queue.beatStarts, t)); setTime(queue.time); queue.play(); setPlaying(true); };
+  const resume = (t: number) => { setActiveCp(null); queue.seek(resumeTime(queue.beatStarts, t)); setTime(queue.time); queue.play(); setPlaying(true); };
 
   /** Open a checkpoint on demand (list / marker): park on the last frame of its scene, paused. */
   const openCp = (cp: Checkpoint) => {
@@ -276,36 +308,51 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const openQuiz = () => { pause(); setActiveCp(null); setSpeedOpen(false); setQuiz(checkpoints.filter(isReady)); };
   const jumpToScene = (i: number) => { setQuiz(null); const b = queue.sceneBeats[i]; if (!b) return; seek(b.offset); queue.play(); setPlaying(true); };
 
+  const active = threads.find(th => th.id === activeThread);
+  const marked = markedReply === null ? active?.messages.slice(-1)[0] : active?.messages.find(m => m.at === markedReply && m.role === "tutor");
+  const onFrame = active && !playing && tab === "ask" && Math.abs(time - active.t) < .12 &&
+    (!active.sceneId || active.sceneId === current?.sceneId);
+  const marks = onFrame ? marked?.annotations : undefined;
+  const selectThread = (id: string | null) => {
+    pause();
+    setActiveThread(id); setMarkedReply(null);
+    const th = threads.find(t => t.id === id);
+    if (th) seek(th.t);
+  };
   const send = async (question: string, threadId: string | null) => {
     pause();
-    const t = threadId ? threads.find(x => x.id === threadId)?.t ?? queue.time : queue.time;
+    if (thinking) return;
+    const t = threads.find(x => x.id === threadId)?.t ?? queue.time;
+    if (threadId && Math.abs(queue.time - t) > .001) seek(t);
+    setMarkedReply(null);
     const now = Date.now();
     let thread = threads.find(x => x.id === threadId);
-    const base = thread ?? { id: newId("t"), videoId: videoId ?? "", t, sceneId: queue.current?.sceneId, title: question, messages: [] };
+    const base = thread ?? { id: newId("t"), videoId: videoId ?? "", t, gapSec: DEFAULT_GAP_SEC, sceneId: queue.current?.sceneId, title: question, messages: [] };
     thread = { ...base, messages: [...base.messages, { role: "user", text: question, at: now }] };
-    let next = [thread, ...threads.filter(x => x.id !== thread!.id)];
-    saveThreads(next); setActiveThread(thread.id); setThinking(true);
+    saveThread(thread); setActiveThread(thread.id); setThinking(true);
     try {
       // What the student sees and hears right now: the live scene graph, its description, the line being said, and a frame.
       const live = isSkip(queue.current) ? undefined : queue.current;
-      const state = live ? applyEventsAt(live.scene, live.timeline, localTime.current) : null;
+      const state = live ? displayedFrame(live.scene, live.timeline, localTime.current, gifReadyRef.current) : null;
       const context = buildTutorContext({
         objects: live && state ? visibleObjects(live.scene, state) : [],
-        transcript: transcriptUntil(lines, t), section, priorQuestions: threads.map(x => x.title),
+        transcript: transcriptUntil(lines, t), section, priorQuestions: [],
         sceneDescription: live && state ? describeScene(live.scene, state) : undefined,
         nowSaying: nowSayingAt(lines, t),
         currentPassages: currentPassageIds(scenes, t).flatMap(id => passages.find(p => p.id === id)?.markdown ?? []),
       });
-      const image = (await snapshotRef.current?.().catch(() => null)) ?? undefined;
+      // A follow-up already has the paused scene description. Attach pixels for
+      // new questions and explicit visual requests, never from another scene.
+      const needsFrame = !threadId || /\b(?:screen|picture|here|draw|point|show|diagram|graph|image)\b/i.test(question);
+      const image = needsFrame && live && currentRef.current === live
+        ? await snapshotRef.current?.(896).catch(() => null) ?? undefined : undefined;
       const r = await ask({ question, context, provider, history: base.messages, image });
-      annotateRef.current?.(r.annotations);
-      thread = { ...thread, messages: [...thread.messages, { role: "tutor", text: r.answer, at: Date.now() }] };
+      thread = { ...thread, messages: [...thread.messages, { role: "tutor", text: r.answer, at: Date.now(), ...(r.annotations.length ? { annotations: r.annotations } : {}) }] };
     } catch (e) {
       devlog(`tutor failed ${String(e)}`);
       thread = { ...thread, messages: [...thread.messages, { role: "tutor", text: "I couldn't answer that just now. Try asking again.", at: Date.now() }] };
     }
-    next = [thread, ...next.filter(x => x.id !== thread!.id)];
-    saveThreads(next); setThinking(false);
+    saveThread(thread); setThinking(false);
   };
 
   const generating = !done && !error && !!progress && progress.scenesTotal > 0 && progress.scenesReady < progress.scenesTotal;
@@ -405,7 +452,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
           <div data-testid="video" onClick={canPlay && !activeCp ? toggle : undefined}
             className={`relative aspect-video w-full overflow-hidden bg-bg ${canPlay && !activeCp ? "cursor-pointer" : ""}`}>
             {isSkip(current) && <SkipCard />}
-            {current && !isSkip(current) && <Stage previous={scenes.slice(0, scenes.findIndex(s => s.sceneId === current.sceneId)).reverse().find(s => !isSkip(s))} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotateRef={annotateRef} timeRef={localTime} snapshotRef={snapshotRef} />}
+            {current && !isSkip(current) && <Suspense fallback={<Loading compact />}><Stage gifReadyRef={gifReadyRef} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotations={marks} timeRef={localTime} snapshotRef={snapshotRef} /></Suspense>}
             {waiting && <Loading percent={generationPercent} progress={progress} />}
             {buffering && current && !activeCp && <Loading percent={generationPercent} progress={progress} compact />}
             {error && <div className="absolute inset-0 grid place-items-center p-6 text-center">
@@ -413,7 +460,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
                 {current && <button type="button" onClick={() => { setError(null); play(); }} className="mt-3 mr-2 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">Resume</button>}
                 {onRetry && <button type="button" onClick={onRetry} className="mt-3 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">Try again</button>}</div>
             </div>}
-            {canPlay && !playing && !buffering && !activeCp && <div className="absolute top-1/2 left-1/2 z-[5] -translate-x-1/2 -translate-y-1/2">
+            {canPlay && !playing && !buffering && !activeCp && tab !== "ask" && <div className="absolute top-1/2 left-1/2 z-[5] -translate-x-1/2 -translate-y-1/2">
               <button type="button" aria-label="Play video" onClick={e => { e.stopPropagation(); play(); }}
                 className="play-glass grid size-[72px] place-items-center rounded-full text-fg">
                 <Icon icon={PlayIcon} size={30} className="translate-x-0.5 fill-current" /></button>
@@ -464,7 +511,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
             onPointerUp={() => { if (scrubResume.current) { scrubResume.current = false; queue.play(); } }}
             onChange={e => seek(Number(e.target.value))} className="scrubber relative block h-6" style={{ width: `${playable * 100}%` }} />
           {duration > 0 && threads.map(th => <button key={th.id} type="button" aria-label={`Question at ${clock(th.t)}: ${th.title}`} title={th.title}
-            onClick={() => { setActiveThread(th.id); setTab("ask"); seek(th.t); }}
+            onClick={() => { selectThread(th.id); setTab("ask"); }}
             className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black bg-fg" style={{ left: `${Math.min(100, th.t / barDuration * 100)}%` }} />)}
           {/* One diamond per scene end (its checkpoints share that moment): hollow = something left, filled = all right. */}
           {duration > 0 && [...new Set(checkpoints.map(c => c.afterScene))].map(sceneI => {
@@ -498,8 +545,9 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
       </div>
       </div>
 
-      {tab && <SidePanel tab={tab} onTab={setTab} onClose={() => setTab(null)} time={time} lines={lines} threads={threads} activeThread={activeThread}
-        onSelectThread={setActiveThread} onSend={send} thinking={thinking} onSeek={seek} onResume={resume}
+      {tab && <SidePanel tab={tab} onTab={next => { if (next === "ask") pause(); setTab(next); }} onClose={() => setTab(null)} time={time} lines={lines} threads={threads} activeThread={activeThread}
+        onSelectThread={selectThread} shownMarks={marks?.length ? marked?.at : undefined}
+        onShowMarks={at => { if (active) { pause(); seek(active.t); setMarkedReply(at); } }} onSend={send} thinking={thinking} onSeek={seek} onResume={resume}
         checksBadge={<span data-testid="checks-badge" className="absolute -top-0.5 -right-1 rounded-full bg-fg px-1.5 text-[10px] leading-4 font-bold text-bg tabular-nums">{answered}/{checkpoints.length}</span>}
         textbook={followSources?.length
           ? <SourceFollow sources={followSources} scenes={scenes} time={time} />

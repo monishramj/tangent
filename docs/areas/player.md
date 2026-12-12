@@ -43,6 +43,14 @@ Visuals are scheduled *to* the audio, never the reverse.
 - `Stage` keeps one Pixi app across scenes. `Player` smooths the coarse `currentTime` between updates (capped at 0.25 s) but ends scenes on the raw clock.
 
 ## Log
+- 2026-12-12 Remap checkpoints when replay omits failed scenes. Avoid applying the live skip offset twice.
+  Covered by queue, player and replay tests. No packaged desktop run.
+- 2026-12-12 Skip idle canvas updates while the audio and captions advance. Keep resize, seek, image load and tutor updates responsive.
+  On four or fewer reported cores, cap the drawing buffer near 720p and use two generation workers.
+  A silent Chromium fixture tested the chunk boundary, a GIF retry, missing media and backward seeking. No native laptop measurements.
+- 2026-12-12 The library defers loading the stage until playback. Scene swaps commit before paint with one renderer.
+  The audio queue buffers the previous scene, the current one and two ahead. It discards late decodes on seek.
+  Holds last 220 ms. Older question times are adjusted using the saved scene ID.
 - 2026-11-18 Audio: (1) prod CSP `connect-src` gains `data:`; skip cards' silent WAV is a data: URL fetched by bufferClock, so every skipped scene paused with "Unable to play … Load failed" (seen in dev.log). (2) Player retires the shared AudioContext on unmount; the next click swaps in a fresh one (installed app played silently with a ticking clock after ~4 h uptime, no error, cause unknown). Tests: bufferClock retire test. Not verified: installed build, whether (2) cures the silence.
 - 2026-11-17 A preparation error (formulas, section text) now remounts the player on an ended stream so "Couldn't start this section" shows; since 81eed65 it loaded forever. Test in App.generation.test.tsx.
 

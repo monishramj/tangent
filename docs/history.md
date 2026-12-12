@@ -1,4 +1,7 @@
 # Tangent history
+- 2026-12-12 Applied the selected blue and grayscale cut-paper style, exponential entrances and a computed averages illustration. Improved pronunciation, speech priority, grounding, checkpoint replay and tutor follow-ups.
+- 2026-12-12 Paired drawing cues with speech, streamed long sections in smaller requests and carried diagrams and computed examples across chunks. Added GIF fallbacks and reduced rendering work.
+- 2026-12-12 Added library search, lighter startup, progressive examples, adaptive narration pauses and saved tutor marks on the paused frame.
 - 2026-11-18 Antigravity selectable as experimental: sandboxed, tool calls killed on sight, warning in setup. Released as v0.2.1.
 - 2026-11-18 Checkpoints get a 300 s timeout so long multi-PDF videos still get them.
 - 2026-11-18 Skip cards play again (CSP allowed `data:` audio); each video gets a fresh AudioContext after a silent-playback report.

@@ -1,3 +1,4 @@
+import { DEFAULT_GAP_SEC } from "@motion/player/queue";
 // Data package: passage ids → boxes, and which boxes the beat at time t draws from (docs/textbook-follow.md).
 import { describe, expect, it } from "vitest";
 import type { Timeline } from "@motion/dsl/compile";
@@ -34,9 +35,9 @@ describe("boxesAt", () => {
     expect(boxesAt(scenes, 0)).toEqual({ beat: 0, boxes: [box(2)] });
     expect(boxesAt(scenes, 1.9)).toEqual({ beat: 0, boxes: [box(2)] });
     expect(boxesAt(scenes, 2)).toEqual({ beat: 1, boxes: [] });
-    expect(boxesAt(scenes, 4.5)).toEqual({ beat: 1, boxes: [] }); // in the 0.6 s gap: still the last beat
-    expect(boxesAt(scenes, 4.6)).toEqual({ beat: 2, boxes: [box(3)] });
-    expect(boxesAt(scenes, 4.6 + 3)).toEqual({ beat: 3, boxes: [box(4), box(5)] }); // scene beat index 2, global beat 3
+    expect(boxesAt(scenes, 4 + DEFAULT_GAP_SEC / 2)).toEqual({ beat: 1, boxes: [] }); // in the gap: still the last beat
+    expect(boxesAt(scenes, 4 + DEFAULT_GAP_SEC)).toEqual({ beat: 2, boxes: [box(3)] });
+    expect(boxesAt(scenes, 4 + DEFAULT_GAP_SEC + 3)).toEqual({ beat: 3, boxes: [box(4), box(5)] }); // scene beat index 2, global beat 3
     expect(boxesAt(scenes, 999)).toEqual({ beat: 3, boxes: [box(4), box(5)] });
   });
 
@@ -48,7 +49,7 @@ describe("boxesAt", () => {
   it("old scenes without a mapping give beats with no boxes", () => {
     const old = scenes.map(({ passages: _p, ...s }) => s);
     expect(boxesAt(old, 0)).toEqual({ beat: 0, boxes: [] });
-    expect(boxesAt(old, 4.6)).toEqual({ beat: 2, boxes: [] });
+    expect(boxesAt(old, 4 + DEFAULT_GAP_SEC)).toEqual({ beat: 2, boxes: [] });
   });
 });
 

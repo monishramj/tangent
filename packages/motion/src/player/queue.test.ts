@@ -294,3 +294,15 @@ describe("SceneQueue playback rate", () => {
     expect(() => queue.setRate(0)).toThrow(/rate/);
   });
 });
+
+it("buffers a bounded window when opening and scrubbing through a long lesson", () => {
+  const active = new Set<string>();
+  const queue = new SceneQueue({ gapSec: 0, render: vi.fn(), createAudio: path =>
+    Object.assign(new FakeAudio(), { setBuffered(on: boolean) { if (on) active.add(path); else active.delete(path); } }) });
+  for (let i = 0; i < 100; i++) queue.enqueue(scene(String(i)));
+  expect([...active]).toEqual(["0.wav", "1.wav", "2.wav"]);
+  queue.seek(250);
+  expect([...active].sort()).toEqual(["49.wav", "50.wav", "51.wav", "52.wav"]);
+  queue.dispose();
+  expect(active.size).toBe(0);
+});

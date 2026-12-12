@@ -19,6 +19,7 @@ const chip = "inline-flex min-h-8 items-center rounded-full border border-line p
 type Props = {
   tab: Tab; onTab: (t: Tab) => void; onClose: () => void; time: number;
   lines: Line[]; threads: Thread[]; activeThread: string | null; onSelectThread: (id: string | null) => void;
+  shownMarks?: number; onShowMarks?: (at: number) => void;
   onSend: (q: string, threadId: string | null) => void; thinking: boolean;
   onSeek: (t: number) => void; onResume: (t: number) => void;
   /** The Checks tab's content; the tab shows only when given. */
@@ -112,11 +113,12 @@ export default function SidePanel(p: Props) {
   );
 }
 
-function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, onSeek, onResume }: Props) {
+function Ask({ shownMarks, onShowMarks, threads, activeThread, onSelectThread, onSend, thinking, time, onSeek, onResume }: Props) {
   const thread = threads.find(t => t.id === activeThread);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView?.({ block: "end" }); }, [thread?.messages.length, thinking]);
   const [draft, setDraft] = useState("");
+  useEffect(() => setDraft(""), [activeThread]);
   const submit = () => { const q = draft.trim(); if (!q || thinking) return; setDraft(""); onSend(q, activeThread); };
   return (
     <>
@@ -129,8 +131,10 @@ function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, on
             </div>
             {thread.messages.map((m, i) => (
               <div key={i} className={`fade-up flex flex-col gap-0.5 ${m.role === "user" ? "items-end" : "items-start"}`}>
-                <p className={`max-w-[92%] rounded-2xl px-3 py-1.5 text-[14px] leading-[1.5] ${m.role === "user" ? "whitespace-pre-line bg-fg text-bg" : "border border-line bg-fg/5 text-fg"}`}>
+                <p className={`break-words text-sm leading-6 ${m.role === "user" ? "max-w-[90%] whitespace-pre-line rounded-2xl bg-fg/10 px-3 py-2" : "w-full py-2 text-fg"}`}>
                   {m.role === "tutor" ? <RichText text={m.text} /> : m.text}</p>
+                {!!m.annotations?.length && onShowMarks && <button type="button" className={chip} aria-pressed={shownMarks === m.at}
+                  onClick={() => onShowMarks(shownMarks === m.at ? -1 : m.at)}>{shownMarks === m.at ? "Hide marks" : "Show on video"}</button>}
                 {m.role === "tutor" && i === thread.messages.length - 1 && <button type="button" onClick={() => onResume(thread.t)} className="flex h-7 items-center gap-1 rounded-full px-2 text-xs text-subtle transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon={PlayIcon} size={12} className="fill-current" />Resume</button>}
               </div>
             ))}
@@ -148,11 +152,14 @@ function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, on
           </ul>
         ) : <p className="pt-6 text-center text-sm text-subtle">Paused at {clock(time)}. Ask about what's on screen or what was just said.<br />Your questions stay here as threads you can come back to.</p>}
       </div>
+      {thread && !thinking && thread.messages.slice(-1)[0]?.role === "tutor" && !draft && <div className="flex flex-wrap gap-1 px-3 pb-3">
+        {["Explain more simply", "Show me why"].map(q => <button key={q} type="button" className={chip} onClick={() => onSend(q, thread.id)}>{q}</button>)}
+      </div>}
       <form className="flex items-end gap-2 border-t border-line p-3" onSubmit={e => { e.preventDefault(); submit(); }}>
         {thread && <button type="button" aria-label="New question" onClick={() => onSelectThread(null)} className="grid size-11 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon={PlusSignIcon} size={18} /></button>}
         <TextArea aria-label={thread ? "Reply in thread" : "Ask about this moment"} rows={1} value={draft} autoFocus
-          onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
-          placeholder={thread ? "Follow up…" : "Why does the bigger child swap?"}
+          onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
+          placeholder={thread ? "Follow up…" : "Ask about this moment…"}
           className="max-h-32 flex-1 rounded-2xl bg-bg/60 px-4" />
         <button type="submit" aria-label="Send" disabled={thinking || !draft.trim()} className="grid size-11 shrink-0 place-items-center rounded-full bg-fg text-bg transition-transform hover:scale-105 active:scale-95 disabled:opacity-40 disabled:hover:scale-100"><Icon icon={ArrowUp02Icon} size={20} /></button>
       </form>

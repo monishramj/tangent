@@ -11,7 +11,7 @@ export const beatStarts = (tl: Timeline) => tl.events.filter(e => e.verb === "sa
 import { Player, type Clock } from "./player";
 
 export type QueuedScene = { sceneId: string; timeline: Timeline; wavPath: string };
-type AudioClock = Clock & EventTarget & { readyState: number; preload: string; playbackRate?: number; preservesPitch?: boolean };
+type AudioClock = Clock & EventTarget & { readyState: number; preload: string; setBuffered?(active: boolean): void; playbackRate?: number; preservesPitch?: boolean };
 type Options<T> = Pick<ConstructorParameters<typeof Player>[0], "raf" | "caf"> & {
   render: (scene: T, localTime: number) => void;
   createAudio?: (wavPath: string) => AudioClock;
@@ -22,7 +22,7 @@ type Options<T> = Pick<ConstructorParameters<typeof Player>[0], "raf" | "caf"> &
   /** Wall clock in ms for the gap only (no audio plays then). Default performance.now. */
   now?: () => number;
 };
-export const DEFAULT_GAP_SEC = 0.6;
+export const DEFAULT_GAP_SEC = 0.22;
 type Entry<T> = { scene: T; offset: number; audio: AudioClock; player: Player; cleanup: () => void };
 
 /**
@@ -79,7 +79,7 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
   enqueue(scene: T) {
     if (this.complete) throw new Error("Scene queue is complete");
     if (!Number.isFinite(scene.timeline.totalSec) || scene.timeline.totalSec <= 0) throw new Error("Invalid scene duration");
-    const audio = this.options.createAudio?.(scene.wavPath) ?? new Audio(scene.wavPath);
+    const audio: AudioClock = this.options.createAudio?.(scene.wavPath) ?? new Audio(scene.wavPath);
     audio.preload = "auto";
     this.applyRate(audio);
     const offset = this.entries.length ? this.total + this.gap : 0;
@@ -123,6 +123,7 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
       audio.removeEventListener("error", error);
     };
     this.entries.push(entry);
+    if (this.entries.length <= this.index + 3) audio.setBuffered?.(true);
     this.total = offset + scene.timeline.totalSec;
     if (this.entries.length === 1) this.options.render(scene, 0);
     this.sync();
@@ -169,6 +170,16 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
     this.gapFrame = this.raf(this.gapTick);
   };
 
+  // Keep one scene for replay and two for smooth playback ahead, independent of lesson length.
+  private switchTo(index: number) {
+    if (this.index === index) return;
+    const previous = this.index;
+    this.index = index;
+    for (let i = previous - 1; i <= previous + 2; i++)
+      if (i < index - 1 || i > index + 2) this.entries[i]?.audio.setBuffered?.(false);
+    for (const i of [index, index + 1, index + 2, index - 1]) this.entries[i]?.audio.setBuffered?.(true);
+  }
+
   private sync() {
     let entry = this.entry;
     if (this.wanted && entry && atEnd(entry)) {
@@ -178,7 +189,7 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
       else {
         if (this.gapAt === null) { this.gapAt = 0; this.options.render(entry.scene, entry.scene.timeline.totalSec); } // hold the last frame
         if (this.gapElapsed() >= this.gap) {
-          if (hasNext) { this.leaveGap(); entry = this.entries[++this.index]; entry.player.seek(0); }
+          if (hasNext) { this.leaveGap(); this.switchTo(this.index + 1); entry = this.entry; entry.player.seek(0); }
         } else if (this.gapSince === null) {
           this.gapSince = this.now();
           this.gapFrame = this.raf(this.gapTick);
@@ -206,7 +217,7 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
     this.entry?.player.pause();
     this.leaveGap();
     const last = this.entries.length - 1;
-    this.index = this.entries.findIndex((_, i) => i === last || t < this.entries[i + 1].offset);
+    this.switchTo(this.entries.findIndex((_, i) => i === last || t < this.entries[i + 1].offset));
     const local = t - this.entry.offset, total = this.entry.scene.timeline.totalSec;
     this.entry.player.seek(Math.min(local, total));
     if (local > total) this.gapAt = local - total; // inside the gap after this scene
@@ -218,7 +229,7 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
   dispose() {
     this.pause();
     this.leaveGap();
-    this.entries.forEach(e => { e.cleanup(); e.player.pause(); });
+    this.entries.forEach(e => { e.cleanup(); e.player.pause(); e.audio.setBuffered?.(false); });
     this.entries = []; this.index = 0; this.total = 0; this.complete = false; this.waiting = false;
     this.options.onChange?.();
   }

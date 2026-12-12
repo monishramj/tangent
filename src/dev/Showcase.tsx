@@ -1,5 +1,5 @@
 // Dev-only: ?showcase=<template>[&variant=..][&t=..][&beat=<json>][&data=<json>][&prev=<template>&tr=whip|push|cut] renders one templated beat with
-// &swap=1 makes prev a separate scene (prevBeat=<json> adds outgoing extras), exercising the player scene boundary.
+// &marks=<json> previews paused tutor annotations. &swap=1 isolates the incoming frame.
 // fake word timings (no LLM/TTS). `prev` puts another template's beat first so the clear + transition are visible.
 // ?reel=1[&only=a,b] plays every template x variant (+ the Tangenter) back to back in real time for review:
 // label shows which beat; space pauses, ←/→ step beats, r restarts; stops at the end.
@@ -23,14 +23,10 @@ export default function Showcase() {
   if (extra.template === null) delete beat.template; // raw objects only
   const previousBeat = prevSample ? { say: prevSample.say, template: prev, variant: q.get("pv") ?? undefined, data: prevSample.data, ...JSON.parse(q.get("prevBeat") ?? "{}") } : null;
   const swap = q.has("swap") && !!previousBeat;
-  const previousScene = swap ? expandTemplates({ beats: [previousBeat] }).scene : null;
   const beats: { say: string }[] = previousBeat && !swap ? [previousBeat, beat] : [beat];
   const { scene, errors } = expandTemplates({ beats });
   const drawRef = useRef<((t: number) => void) | null>(null);
   const audio = beats.map(timing);
-  const previous = previousScene ? {
-    scene: Scene.parse(previousScene), timeline: compileOps(Scene.parse(previousScene), [timing(previousBeat!)], 0),
-  } : undefined;
   const tl = scene ? compileOps(Scene.parse(scene), audio, 0) : null;
   const t = Number(q.get("t") ?? (tl ? tl.totalSec + 2 : 0));
   const timeRef = useRef(t);
@@ -43,7 +39,7 @@ export default function Showcase() {
   }, [t, tl, beats.length]);
   if (!scene || !tl) return <pre className="p-4 text-fg">{JSON.stringify(errors, null, 2)}</pre>;
   return <div className="grid h-screen place-items-center bg-bg [container-type:size]">
-    <div className="relative aspect-video w-[min(100cqw,calc(100cqh*16/9))]"><Stage previous={previous} scene={Scene.parse(scene)} timeline={tl} drawRef={drawRef} timeRef={timeRef} /></div>
+    <div className="relative aspect-video w-[min(100cqw,calc(100cqh*16/9))]"><Stage scene={Scene.parse(scene)} timeline={tl} drawRef={drawRef} timeRef={timeRef} annotations={JSON.parse(q.get("marks") ?? "[]")} /></div>
   </div>;
 }
 
