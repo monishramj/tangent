@@ -711,7 +711,7 @@ it("co-authors a diagram over several lines, carries it through audio boundaries
     { say: "A request reaches the cache.", visualIntent: { template: "diagram", variant: "flow-h", data: {
       nodes: [{ id: "request", label: "Request", at: "request" }, { id: "cache", label: "Cache", at: "cache" },
         { id: "disk", label: "Disk", at: "disk" }], edges: [{ from: "request", to: "cache" }, { from: "cache", to: "disk" }],
-    } } },
+    }, actions: [{ do: "camera", at: "cache", x: .6, zoom: 1.3 }] } },
     { say: "What if the data is missing?", visualIntent: { keep: true } },
     { say: "We read from disk instead.", visualIntent: { keep: true } },
     { say: "The slow part is the read.", visualIntent: { keep: true, pulse: "e_cache_disk", at: "read" } },
@@ -732,6 +732,8 @@ it("co-authors a diagram over several lines, carries it through audio boundaries
   expect(first.timeline.events.some(e => e.verb === "transition")).toBe(false);
   const earlier = applyEventsAt(first.scene, first.timeline, first.timeline.totalSec);
   const replay = applyEventsAt(next.scene, next.timeline, 0);
+  expect(earlier.camera).toMatchObject({ x: .6, zoom: 1.3 });
+  expect(replay.camera).toEqual(earlier.camera);
   for (const id of ["cache", "disk", "request", "e_cache_disk"]) {
     const { x, y } = earlier.objects.get(id)!;
     expect(replay.objects.get(id)).toMatchObject({ x, y, visible: true, reveal: 1, opacity: 1 });

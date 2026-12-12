@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-12 Preserved transforms and camera crop across chunks, corrected ambiguous narration cues and reduced redraws during holds.
 - 2026-12-12 Timed signed line and bar charts to speech, retained them across chunks and added point-level tutor marks.
 - 2026-12-12 Applied the selected blue and grayscale cut-paper style, exponential entrances and a computed averages illustration. Improved pronunciation, speech priority, grounding, checkpoint replay and tutor follow-ups.
 - 2026-12-12 Paired drawing cues with speech, streamed long sections in smaller requests and carried diagrams and computed examples across chunks. Added GIF fallbacks and reduced rendering work.

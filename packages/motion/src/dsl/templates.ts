@@ -445,6 +445,14 @@ export function expandTemplates(raw: unknown, initial: SceneObject[] = []): { sc
         catch (e) { errors.push({ path: `beats[${b}].data`, message: `${beat.template}: ${e instanceof Error ? e.message : String(e)}`, beat: b }); }
       }
     }
+    if (beat.template === "chart" && beat.tangenter) {
+      // Leave a gutter on the presenter's side without shrinking ordinary charts.
+      const chart = c.objects.find(o => o.type === "chart");
+      if (chart) {
+        chart.width = .74;
+        chart.x = (presenter?.x ?? 1) < .5 ? .55 : .475;
+      }
+    }
     if (lines.length > 1) distributeCues(c.actions as Action[], lines, b, deferred);
     c.actions.push(...(deferred.get(b) ?? []));
     staggerCreates(c.actions);

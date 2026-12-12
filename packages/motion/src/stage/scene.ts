@@ -13,6 +13,7 @@ export type ObjState = {
   x: number; // stage fractions 0..1
   y: number;
   scale: number;
+  punch?: number; // transient emphasis, never part of a carried drawing
   sx?: number; // extra horizontal scale (card flips); 1 when absent
   sy?: number; // extra vertical scale (grow); 1 when absent
   reveal?: number;
@@ -72,7 +73,7 @@ function rawEventsAt(scene: Scene, tl: Timeline, t: number): SceneState {
     objects.set(o.id, s);
   }
   const kind = new Map(scene.objects.map((o) => [o.id, o]));
-  const st: SceneState = { objects, transition: null, reaction: null, camera: { x: .5, y: .5, zoom: 1, shake: 0, shakeY: 0 } };
+  const st: SceneState = { objects, transition: null, reaction: null, camera: { x: .5, y: .5, zoom: 1, ...scene.initialCamera, shake: 0, shakeY: 0 } };
   // The transition running at t (if any) and the objects its clear fades out: those stay on screen and leave with it.
   const tr = tl.events.find((e) => e.verb === "transition" && e.start <= t && t < e.end && e.args.type !== "cut");
   const exiting = new Set(tr ? tl.events.filter((e) => e.verb === "fade" && e.target && num(e.args.to, 1) === 0 && e.start >= tr.start - 1e-6 && e.start < tr.end).map((e) => e.target!) : []);
@@ -115,6 +116,7 @@ function rawEventsAt(scene: Scene, tl: Timeline, t: number): SceneState {
   if (tr) applyTransition(st, String(tr.args.type), progress(t, tr.start, tr.end), tr.start, exiting);
   for (const o of objects.values()) {
     const def = kind.get(o.id)!;
+    if (o.punch) o.scale *= o.punch;
     if (o.visible && def.type === "figure") o.focus = focusAt(def.focus, progress(o.age ?? 0, 0, def.duration ?? 8));
     if (o.visible && def.type === "code" && !o.range && def.highlight?.length) {
       const i = Math.min(def.highlight.length - 1, Math.floor(progress(o.age ?? 0, 0, def.duration ?? 8) * def.highlight.length));
@@ -195,6 +197,12 @@ function applyObject(o: ObjState, e: TimelineEvent, p: number, pulse: number, de
       o.style = style; o.gap = num(e.args.gap, num(def.gap, .12)); o.age = t - e.start; o.born = e.start;
       if (e.args.settled) {
         o.visible = true; o.opacity = num(def.settledOpacity, 1); o.reveal = 1;
+        o.x = num(def.settledX, o.x);
+        o.y = num(def.settledY, o.y);
+        o.age += num(def.settledAge, 0);
+        o.scale = num(def.settledScale, 1);
+        o.rotation = num(def.settledRotation, 0);
+        if (typeof def.settledScaleX === "number") o.sx = def.settledScaleX;
         break;
       }
       // Linear group time keeps staggered children evenly spaced. Each child eases once.
@@ -264,7 +272,7 @@ function applyObject(o: ObjState, e: TimelineEvent, p: number, pulse: number, de
         if (Array.isArray(e.args.range)) o.range = e.args.range as [number, number];
       }
       // one scale punch when the highlight lands (whole-object highlights only), then hold: no looping wobble
-      if (!part) o.scale *= 1 + MOTION.punch * Math.sin(Math.PI * ease((t - e.start) / MOTION.punchSec));
+      if (!part && t < e.start + MOTION.punchSec) o.punch = 1 + MOTION.punch * Math.sin(Math.PI * ease((t - e.start) / MOTION.punchSec));
       break;
     }
     case "pulse": if (p < 1) o.pulse = p; break;

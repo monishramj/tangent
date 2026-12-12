@@ -88,8 +88,8 @@ ${dataReminder(TAGS)} Return only the scene JSON.`;
 const parseJson = (text: string) => JSON.parse(text.trim().replace(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i, "$1").trim());
 
 /** Compile authored drawings directly. Ask the designer only for missing or invalid work. */
-export async function generateGroupScene({ beats, plan, figures = [], provider, sceneNo = 1, recent = [], source, perBeatSource, before = "", gifs = false, initial = [] }: {
-  before?: string; gifs?: boolean; initial?: SceneObject[];
+export async function generateGroupScene({ beats, plan, figures = [], provider, sceneNo = 1, recent = [], source, perBeatSource, before = "", gifs = false, initial = [], initialCamera }: {
+  before?: string; gifs?: boolean; initial?: SceneObject[]; initialCamera?: Scene["initialCamera"];
   beats: ScriptBeat[]; plan: ScenePlan; figures?: Figure[]; provider: LLMProvider; sceneNo?: number; recent?: Used[];
   /** Section text that on-screen numbers are checked against (not sent to the model). */
   source?: string;
@@ -148,6 +148,7 @@ export async function generateGroupScene({ beats, plan, figures = [], provider, 
       if (!issues.length) {
         const expanded = expandTemplates(raw, seed);
         issues = expanded.errors.map(e => err(e.path, e.message, e.beat));
+        if (expanded.scene && seed.length && initialCamera) expanded.scene.initialCamera = initialCamera;
         if (expanded.scene) { issues = validateScene(expanded.scene); scene = issues.length ? null : Scene.parse(expanded.scene); }
         if (scene) { const used = usedTemplates(raw); history.set(plan, used); return { scene, attempts, errors, used }; }
       }
