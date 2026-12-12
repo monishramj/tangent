@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-12 Allowed clear references across lines on the same drawing to reduce repetitive narration and unnecessary script repairs.
 - 2026-12-12 Deferred the player and generation modules to reduce library startup work while preserving early audio activation.
 - 2026-12-12 Preserved transforms and camera crop across chunks, corrected ambiguous narration cues and reduced redraws during holds.
 - 2026-12-12 Timed signed line and bar charts to speech, retained them across chunks and added point-level tutor marks.

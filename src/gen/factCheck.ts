@@ -94,7 +94,7 @@ export async function factCheckBeats({ beats, sources, provider }: { beats: Beat
       bad.forEach((i, k) => {
         const correctedDrawing = !!out[i].visual && !!repaired[k].visual
           && JSON.stringify(repaired[k].visual) !== JSON.stringify(out[i].visual);
-        if ((repaired[k].say !== out[i].say || correctedDrawing) && again[k].verdict === "supported" && !checkScript([repaired[k]]).length && !checkGrounding([repaired[k]], all).length) {
+        if ((repaired[k].say !== out[i].say || correctedDrawing) && again[k].verdict === "supported" && !checkScript([repaired[k]], out[i - 1]).length && !checkGrounding([repaired[k]], all).length) {
           out[i] = repaired[k]; checks[i] = again[k]; cut.delete(i); log.push(`beat ${i}: repaired`);
         }
       });

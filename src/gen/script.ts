@@ -56,7 +56,7 @@ function detailRules(detail: DetailLevel, beats: number): string {
 }
 
 /** Deterministic speech linter for CLAUDE.md principle 1. Empty result = clean. */
-export function checkScript(beats: Beat[]): Violation[] {
+export function checkScript(beats: Beat[], previous?: Beat): Violation[] {
   const out: Violation[] = [];
   beats.forEach((b, beat) => {
     const add = (rule: string, message: string) => out.push({ beat, rule, message });
@@ -70,7 +70,9 @@ export function checkScript(beats: Beat[]): Violation[] {
     }
     if (/\b(the )?(former|latter)\b/i.test(say)) add("former-latter", 'Replace "former/latter" by naming the things again.');
     if (/\brespectively\b/i.test(say)) add("respectively", 'Replace "respectively" by saying each pairing out loud.');
-    if (/^\W*it\b/i.test(say)) add("starts-with-it", 'Do not start a beat with "it"; name the thing.');
+    const prior = beat ? beats[beat - 1] : previous;
+    const continues = prior && b.visual?.keep === true && prior.visual?.template !== "gif";
+    if (!continues && /^\W*it\b/i.test(say)) add("starts-with-it", 'Name the subject when opening a new drawing.');
     if (/[[\]]/.test(say)) add("brackets", "No square brackets in say; speak a list as words, like \"3, 9 and 7\".");
     if (/\p{Extended_Pictographic}/u.test(say)) add("emoji", "No emoji in say; it is spoken aloud.");
     const stiff = say.match(STIFF_WORD);
@@ -121,11 +123,11 @@ export function cleanSay(say: string): string {
 function scriptPrompt(sectionMarkdown: string, detail: DetailLevel, tagged: boolean, beatsFrom: string, several = false, gifs = false): string {
   return `Rewrite the textbook section below as a spoken script for a narrated explainer video. This is a rewrite for the ear, not a summary and not prose read aloud. Return JSON only, without commentary or fences: an array of beats, each {"say": string, "visualIntent": object, "cite"?: string${several ? ', "topic": string' : ""}${tagged ? ', "passages": string[]' : ""}}.
 
-Compose the picture and the words together. Decide what changes on screen, then write the line someone would say while making that change. If a line would work over a completely different picture, make it more specific. Teach one person sitting beside you. Use a calm, neutral voice, contractions and varied sentence lengths. Start with a hook taken from the section: a concrete problem the learner can picture. Give them a reason to care before naming the idea. Follow the logic of the material. Stay with a source example while it helps. A proof may need a missing step, a comparison needs a meaningful difference, a process needs visible cause and effect. Vary the pace. Give a hard change a moment to land. Skip greetings, hype, forced jokes, rhetorical filler and announced recaps.
+Compose the picture and the words together. Decide what changes on screen, then write the line someone would say while making that change. If a line would work over a completely different picture, make it more specific. Teach one person sitting beside you. Use a calm, neutral voice, contractions and varied sentence lengths. Start with a hook taken from the section: a concrete problem the learner can picture. Give them a reason to care before naming the idea. Follow the logic of the material. Stay with a source example while it helps. Show the change that matters. Explain the step a learner might miss. For a comparison, point out what stayed the same and why the difference matters. Pause after a hard step. Skip greetings, hype, forced jokes, rhetorical filler and announced recaps.
 
 Speech rules, all mandatory:
 1. One step per beat, one or two sentences, at most ${MAX_WORDS} words per sentence. Read adjacent beats together. Connect cause to effect with ordinary words like "because" and "so".
-2. Define a term in plain English before relying on it. Avoid parentheticals, "the former", "the latter" and "respectively". Never start a beat with "it".
+2. Define a term in plain English before relying on it. Avoid parentheticals, "the former", "the latter" and "respectively". Name the subject when a drawing changes. On keep, use “it” if the previous line makes the reference clear.
 3. Let the picture carry long lists, exact calculations and intermediate values. Say only the numbers needed to understand the reasoning, with units. Explain the operation and what its result means. For example, "That unusually high score pulls the average up." Use examples only if supported.
 4. Simple math like "n log n" is fine. No markdown, square brackets or stage directions. No emoji.
 5. Talk like a smart friend explaining it to a first-year student. Use common words: use not utilize, so not therefore, show not demonstrate. Only use a technical term if the section uses it, and explain it in plain words the first time.
@@ -244,7 +246,7 @@ export async function generateScript({ sectionMarkdown, provider, detail = "stan
     return { ...rest, ...(cite ? { cite } : {}), ...(multi && topic?.trim() ? { topic: topic.trim() } : {}), ...(kept ? { passages: kept } : {}) };
   };
   const support = stripWatermarks(sectionMarkdown);
-  const check = (b: Beat[]) => [...checkScript(b), ...checkGrounding(b, support, multi ? sources : undefined), ...(part && part !== "opening" ? checkJoin(part.previous, b) : [])];
+  const check = (b: Beat[]) => [...checkScript(b, part && part !== "opening" ? part.previous[part.previous.length - 1] : undefined), ...checkGrounding(b, support, multi ? sources : undefined), ...(part && part !== "opening" ? checkJoin(part.previous, b) : [])];
   const first = parsePart(await provider.complete(base, SCRIPT_OPTS));
   let beats = first.beats ? merged(first.beats.map(normalise)) : null;
   let violations = beats ? check(beats) : [{ beat: -1, rule: "format", message: first.error ?? "Invalid output" }];
