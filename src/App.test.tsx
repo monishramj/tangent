@@ -40,11 +40,15 @@ it("home opens the sources-first library with saved videos and no demo", async (
   expect(screen.queryByRole("button", { name: /demo/i })).toBeNull();
 });
 
+// The first open in the unbundled runner also imports KaTeX and the player.
+// Wait for a functioning player control, including when the video lookup is async.
+const waitForPlayer = () => screen.findByRole("slider", {}, { timeout: 5000 });
+
 it("opening a saved video plays it under its title; Back returns home", async () => {
   render(<App provider={provider} store={memoryJsonStore()} videoStore={fakeVideoStore([vid])} />);
   fireEvent.click(await screen.findByText("Heaps"));
+  await waitForPlayer();
   expect(await screen.findByRole("heading", { name: "Heaps" })).toBeTruthy();
-  expect(await screen.findByRole("slider")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   expect(await screen.findByRole("heading", { name: "library" })).toBeTruthy();
 });
@@ -55,7 +59,7 @@ it("Back from a saved video restores the source and its folder", async () => {
   vi.mocked(invoke).mockImplementation(async cmd => cmd === 'sidecar_call' ? [] : null);
   render(<App provider={provider} store={store} videoStore={fakeVideoStore([vid])} initial={{ s: 'source', sourceId: source.id, folderId: 'f1' }} />);
   fireEvent.click(await screen.findByText('Heaps'));
-  await screen.findByRole('slider');
+  await waitForPlayer();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(await screen.findByRole('heading', { name: 'b.pdf' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Course' }));
@@ -80,7 +84,7 @@ it('continues the upload queue during saved-video playback and keeps its status 
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [{ name: 'a.pdf', path: '/a.pdf' }, { name: 'c.pdf', path: '/c.pdf' }] } });
   await screen.findByText('c.pdf');
   fireEvent.click(screen.getByText('Heaps'));
-  await screen.findByRole('slider');
+  await waitForPlayer();
   await act(async () => { finish({ sections: [] }); });
   await waitFor(() => expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/c.pdf']));
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
@@ -107,7 +111,7 @@ it("holds the library until Claude checks pass", async () => {
 
 it('opens Settings by shortcut while watching, with hidden library shortcuts disabled', async () => {
   render(<App provider={provider} store={memoryJsonStore()} videoStore={fakeVideoStore([vid])} initial={{ s: 'watch', video: vid }} />);
-  await screen.findByRole('slider');
+  await waitForPlayer();
   fireEvent.keyDown(window, { key: ',', ctrlKey: true });
   expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
   expect(screen.queryByRole('slider')).toBeNull();
@@ -122,7 +126,7 @@ it("loads cached source passages for the tutor when replaying saved passage ids"
   const complete = vi.fn().mockResolvedValue(JSON.stringify({ answer: "The liquid turns into vapor.", annotations: [] }));
   const video = { ...vid, scenes: vid.scenes.map(s => ({ ...s, passageIds: s.scene.beats.map(() => ["p2"]) })) };
   render(<App provider={{ complete }} store={store} videoStore={fakeVideoStore([video])} initial={{ s: "watch", video }} />);
-  await screen.findByRole("slider");
+  await waitForPlayer();
   fireEvent.click(screen.getByRole("button", { name: "Ask" }));
   const box = screen.getByLabelText("Ask about this moment");
   fireEvent.change(box, { target: { value: "Why does a puddle disappear?" } });
