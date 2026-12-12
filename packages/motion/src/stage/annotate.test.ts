@@ -39,3 +39,14 @@ it("curves links away from cells, drops missing slots and separates nearby notes
   expect(notes.every(s => s.x >= s.w / 2 && s.y >= s.h / 2)).toBe(true);
   expect(Math.abs(notes[0].y - notes[1].y)).toBeGreaterThan(notes[0].h);
 });
+
+it("uses space inside a plot without covering the value or the plot title", () => {
+  const shapes = annotationShapes([{ kind: "label", target: "c.slot[0]", text: "Warmer" }], new Map([
+    ["c", { x: 400, y: 300, r: 450, container: true }],
+    ["c.slot[0]", { x: 400, y: 300, r: 16 }],
+    ["c.value0", { x: 400, y: 255, r: 22 }],
+    ["title", { x: 400, y: 65, r: 36 }],
+  ]), W, H);
+  expect(shapes).toHaveLength(1);
+  expect(shapes[0]).toMatchObject({ k: "text", text: "Warmer", y: 300 });
+});

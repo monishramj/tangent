@@ -121,7 +121,7 @@ export async function generateGroupScene({ beats, plan, figures = [], provider, 
         if (b.say === undefined && beats[i]) b.say = beats[i].say;
         if (b.keep && !b.actions) {
           const target = b.pulse ?? b.focus;
-          b.actions = target ? [{ do: b.pulse ? "pulse" : "highlight", target, at: b.at ?? "@0" }]
+          b.actions = target ? [{ do: b.pulse ? "pulse" : "highlight", target, at: b.at ?? "@0", ...(typeof b.col === "number" ? { col: b.col } : {}) }]
             : [{ do: "wait", at: "@0" }];
         }
       });

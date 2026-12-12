@@ -5,7 +5,7 @@ import { z } from "zod";
 import { canRaise, sample } from "./averages";
 import { Tangenter, addTangenter, type Presenter } from "./tangenter";
 import { MARKS, Pose, SceneObject, Transition, parseTarget, type Scene, type Action } from "./schema";
-import { C, Op, orderedAnchors, at, ctx, frac, heading, leader, occurrences, s, spread, visual, visualAt } from "./tplkit";
+import { C, Op, esc, orderedAnchors, at, ctx, frac, heading, leader, occurrences, s, spread, visual, visualAt } from "./tplkit";
 import { VOCAB_EXPAND, VOCAB_GUIDE, VOCAB_TEMPLATES, VOCAB_VARIANTS } from "./vocabTemplates";
 import * as tCodex from "./tpl/codex";
 import * as tAgy from "./tpl/antigravity";
@@ -34,7 +34,8 @@ export const TEMPLATES = {
   code: z.object({ title: s.optional(), lines: z.array(z.string()).min(1).max(14), highlight: z.array(z.tuple([z.number().int().min(0), z.number().int().min(0)])).max(4).optional() }),
   array: z.object({ id: z.string().regex(/^[A-Za-z_][\w-]*$/).default("arr"), label: s.optional(), values: z.array(z.union([z.number(), z.string()])).min(1).max(10), heap: z.enum(["min", "max"]).optional(), ops: z.array(Op).max(3).default([]) }),
   tree: z.object({ id: z.string().regex(/^[A-Za-z_][\w-]*$/).default("tree"), label: s.optional(), kind: z.string().default("bst"), init: z.unknown(), ops: z.array(Op).max(3).default([]) }),
-  chart: z.object({ title: s.optional(), labels: z.array(s).min(1).max(8), values: z.array(z.number()).min(1).max(8), highlight: z.number().int().min(0).optional() }),
+  chart: z.object({ title: s.optional(), labels: z.array(s).min(1).max(8), values: z.array(z.number()).min(1).max(8), highlight: z.number().int().min(0).optional(), at: z.array(s).max(8).optional() })
+    .refine(d => d.labels.length === d.values.length, "Each chart value needs a label"),
   figure: z.object({ src: s, caption: s.optional(), focus: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).optional() }),
   gif: z.object({ query: s, caption: s.optional() }),
   callout: z.object({ text: s, sub: s.optional() }),
@@ -278,10 +279,24 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
     spread(d.ops.length, .3, .7).forEach((f, i) => c.act({ at: c.anchor(f, d.ops[i].at), do: "op", target: id, op: d.ops[i].op, args: d.ops[i].args }));
   },
   chart(c, d, v) {
-    if (d.title) heading(c, "chart_title", d.title, .11);
-    const n = Math.min(d.labels.length, d.values.length);
-    const id = c.add({ id: c.id("chart"), type: "chart", kind: v === "line" ? "line" : "bar", labels: d.labels.slice(0, n), values: d.values.slice(0, n), x: .5, y: .56, width: .72, height: .6 }, frac(.05), { style: v === "line" ? "draw" : "stagger", duration: 1.2 });
-    if (d.highlight !== undefined && d.highlight < n) c.act({ at: frac(.75), do: "highlight", target: id, col: d.highlight });
+    if (d.title) c.add({ id: c.id("chart_title"), type: "text", text: d.title, weight: "bold", opacity: 1,
+      align: "left", x: .069, y: .114, size: .086, maxW: .86, maxH: .12 }, "@0", { style: "type", duration: .56 });
+    const n = d.values.length, phrases = d.at ?? d.labels;
+    // Only follow an unambiguous run. Showing all observations is preferable
+    // to guessing the order when the speaker is comparing them out of order.
+    let end = -1;
+    const timed = n > 1 && phrases.length === n && phrases.every(phrase => {
+      if (occurrences(c.say, phrase) !== 1) return false;
+      const pos = c.say.search(new RegExp("(?<![\\w'])" + esc(phrase) + "(?![\\w'])", "i"));
+      if (pos < end) return false;
+      end = pos + phrase.length;
+      return true;
+    });
+    const id = c.add({ id: c.id("chart"), type: "chart", kind: v === "line" ? "line" : "bar",
+      labels: d.labels, values: d.values, timed, focusIndex: d.highlight !== undefined && d.highlight < n ? d.highlight : undefined,
+      x: .515, y: d.title ? .516 : .47, width: .825, height: d.title ? .45 : .56 },
+      timed ? phrases[0] : "@0", { style: "stagger", duration: timed ? .62 : 1.25 });
+    if (timed) phrases.slice(1).forEach((at, i) => c.act({ at, do: "transform", target: id, snap: i + 2, duration: .72 }));
   },
   figure(c, d) {
     c.add({ id: c.id("figure"), type: "figure", src: d.src, focus: d.focus, x: .5, y: .46, width: .78, height: .7 }, frac(0));
@@ -483,7 +498,7 @@ export const TEMPLATE_GUIDE = `Templates (beat.template + beat.variant + beat.da
 - code {title?, lines:[...] <=14, highlight?:[[startLine,endLine]]} walk.
 - array {id?, label?, values:[...], heap?:"max"|"min", ops?:[{op,args,at?}]} ops: swap[i,j], compare[i,j], set[i,v], siftDown[i], siftUp[i] (computed for real).
 - tree {id?, label?, kind, init, ops?:[{op,args,at?}]} computed tree ops (kinds/ops below).
-- chart {title?, labels:[...], values:[...], highlight?:index} bars|line.
+- chart {title?,labels,values,highlight?:index,at?:phrases[]} bars|line. One phrase per observation.
 - figure {src, caption?, focus?:[[l,t,r,b]]} kenburns. Only with a listed figure src.
 - gif {query} full|center. Analogies, reactions or a short breather after a dense idea. Use 2-4 searchable words. The drawing resumes on keep.
 - callout {text, sub?} underline|box|punch. The key idea, the takeaway, "here's the catch".

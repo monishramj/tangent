@@ -2,7 +2,7 @@
 import { parseTarget } from "../dsl/schema";
 import type { Annotation } from "../annotations";
 
-export type Pt = { x: number; y: number; r: number; rx?: number; ry?: number };
+export type Pt = { x: number; y: number; r: number; rx?: number; ry?: number; container?: boolean };
 export type Shape =
   | { k: "circle"; x: number; y: number; r: number; rx: number; ry: number }
   | { k: "rect"; x: number; y: number; w: number; h: number }
@@ -22,7 +22,7 @@ const clamp = (n: number, max: number, pad: number) => Math.max(pad, Math.min(ma
 
 export function annotationShapes(anns: Annotation[], pts: Map<string, Pt>, w: number, h: number): Shape[] {
   const out: Shape[] = [];
-  const occupied = [...pts.values()].map(bounds);
+  const occupied = [...pts.values()].filter(p => !p.container).map(bounds);
   const labels: Box[] = [];
   const pad = Math.max(4, .012 * h);
   for (const a of anns) {
@@ -42,7 +42,7 @@ export function annotationShapes(anns: Annotation[], pts: Map<string, Pt>, w: nu
       }
       const box = candidates.find(b => b.x - width / 2 >= pad && b.x + width / 2 <= w - pad &&
         b.y - height / 2 >= pad && b.y + height / 2 <= h - pad &&
-        !labels.some(l => overlaps(l, b)) && !occupied.some(o => overlaps(o, b)));
+        !overlaps(bounds(p), b) && !labels.some(l => overlaps(l, b)) && !occupied.some(o => overlaps(o, b)));
       if (!box) continue;
       labels.push(box);
       out.push({ k: "text", ...box, text: a.text, target: p });
