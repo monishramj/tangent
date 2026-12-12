@@ -29,4 +29,3 @@ export function chartProgress(chart: Chart, s: ObjState, i: number) {
 
 export const chartLabelProgress = (chart: Chart, i: number, p: number) =>
   chart.kind === "line" && i > 0 ? clamp01((p - .9) * 10) : clamp01(p * 1.6);
-

@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-12 Skipped chart hit testing until the tutor has marks to display.
 - 2026-12-12 Allowed clear references across lines on the same drawing to reduce repetitive narration and unnecessary script repairs.
 - 2026-12-12 Deferred the player and generation modules to reduce library startup work while preserving early audio activation.
 - 2026-12-12 Preserved transforms and camera crop across chunks, corrected ambiguous narration cues and reduced redraws during holds.
