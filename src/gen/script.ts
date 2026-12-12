@@ -3,6 +3,7 @@ import type { LLMProvider } from "../llm/provider";
 import { dataBlock, dataReminder, dataRule, stripWatermarks } from "./sanitize";
 import { supportSet, unsupportedNumbers } from "./grounding";
 import { beatSourceId, groundingText, mergeByTopic } from "./sources";
+import { visualChoices } from "./visualChoices";
 import { devlog } from "../devlog";
 
 // `passages` is parsed loosely (z.unknown) so a malformed value never fails the beat; normalised in generateScript.
@@ -120,7 +121,7 @@ export function cleanSay(say: string): string {
     .replace(/^(?:let['’]s (?:dive (?:right )?in|break (?:it|this) down)|here['’]s (?:the (?:key )?takeaway|the catch)|great question)[.!:]\s+(?=[A-Z])/i, "");
 }
 
-function scriptPrompt(sectionMarkdown: string, detail: DetailLevel, tagged: boolean, beatsFrom: string, several = false, gifs = false): string {
+function scriptPrompt(sectionMarkdown: string, detail: DetailLevel, tagged: boolean, beatsFrom: string, several = false, gifs = false, recent: string[] = []): string {
   return `Rewrite the textbook section below as a spoken script for a narrated explainer video. This is a rewrite for the ear, not a summary and not prose read aloud. Return JSON only, without commentary or fences: an array of beats, each {"say": string, "visualIntent": object, "cite"?: string${several ? ', "topic": string' : ""}${tagged ? ', "passages": string[]' : ""}}.
 
 Compose the picture and the words together. Decide what changes on screen, then write the line someone would say while making that change. If a line would work over a completely different picture, make it more specific. Teach one person sitting beside you. Use a calm, neutral voice, contractions and varied sentence lengths. Start with a hook taken from the section: a concrete problem the learner can picture. Give them a reason to care before naming the idea. Follow the logic of the material. Stay with a source example while it helps. Show the change that matters. Explain the step a learner might miss. For a comparison, point out what stayed the same and why the difference matters. Pause after a hard step. Skip greetings, hype, forced jokes, rhetorical filler and announced recaps.
@@ -134,10 +135,10 @@ Speech rules, all mandatory:
 
 ${detailRules(detail, targetBeats(beatsFrom, detail))}
 
-visualIntent is the drawing itself. Pick the action that makes the idea clear. Each new drawing uses {"template":"…","data":{…}}. "at" is an exact unique spoken phrase. Reuse one illustration through a thought, including questions, pauses and answers. Skip title cards and repeated layout formulas.
+visualIntent is the drawing itself. Pick the action that makes the idea clear. Each new drawing uses {"template":"…","data":{…}}. "at" is an exact unique spoken phrase. Reuse one illustration through a thought, including questions, pauses and answers. Skip title cards and repeated layouts. A new idea can use a different action. Never change an accurate drawing just for variety.${visualChoices(sectionMarkdown, recent)}
 - For a contrast use versus {left:{title,at?,icon?,points?:[short phrases]},right:{…}}. For a number use stat {value,suffix?,label,at?}. Add share:true for a whole percentage of a total with suffix "%", never for growth. Use remainderAt for a spoken cue about the rest. For a trend use chart {title,labels,values,at?:phrases[]} with variant "line", otherwise bars. Time points to their spoken labels or phrases.
 - For equations use worked {title,steps:[{tex,why,at?}] 2-3}. For mean and median use averages {title,values:3-7 integers,label?,raiseTo?,at?,motif?}, optionally raise the maximum at a phrase. Use motif "bags" for deliveries. For real swaps use array {id,values,ops?:[{at,op,args}]}. For code use code {lines,highlight?:[[start,end]]}. For a sequence use list {items:[{text,icon?,at?}]} variant "steps".
-- Reserve diagram {title?,nodes:[{id,label,icon?,sub?,at?}],edges:[{from,to,label?}]} for actual connections. Use concrete nouns for icons. A route can show a photo, cache and disk. Use cycle for a loop, hub for a shared center. Avoid turning descriptions or comparisons into processes.
+- Reserve diagram {title?,nodes:[{id,label,icon?,sub?,at?}],edges:[{from,to,label?}]} for actual connections. Use concrete icon nouns. Use cycle for a loop, hub for a shared center. Avoid turning descriptions or comparisons into processes.
 - Continue with {"keep":true}. Later lines can supply at phrases for the original drawing. Point with {"keep":true,"focus":"cache","at":"copy"} (add col for a zero-based chart index), pulse an edge with {"keep":true,"pulse":"e_cache_disk","at":"reads"}, or mark {"keep":true,"emphasis":[{"target":"cache","mark":"circle","at":"here"}]}. For a shortcut, dim the skipped node with {"keep":true,"actions":[{"do":"fade","target":"disk","to":0.18,"at":"skips"}]}. To update use {"keep":true,"actions":[{"do":"op","target":"arr","op":"swap","args":[0,1],"at":"swap"}]}. Use exact source values. If none fit, describe the drawing in a short string.${gifs ? '\n- Feel free to cut away for a visual analogy, a reaction, or a quiet breather after a dense step. Use {"template":"gif","data":{"query":"traffic jam"}} between explanations. Choose 2-4 concrete, searchable words. Use a short, relaxed line here. An analogy should make a specific connection to the idea. Never announce the clip or depend on it to explain a fact. Establish a drawing first. Keep essential reasoning on it. Resume it with keep.' : ''}
 cite is optional: copy a source anchor like "p. 287" only if the section supplies one; never invent one. If the source has no page numbers, omit cite.
 Accuracy, mandatory: every fact, number, date, name and definition in say must come from the source. Rewrite the source's wording for the ear, but keep its meaning exactly: no new statistics, no new examples presented as fact, no stronger or broader claims than the source makes. If the source gives no number for something, say it without a number. Do not add claims the section does not make.${tagged ? `
@@ -204,7 +205,8 @@ export async function generateScript({ sectionMarkdown, provider, detail = "stan
   const known = new Set(passages?.map(p => p.id));
   const sourceIds = new Set(sources?.map(s => s.id));
   const source = tagged ? passages.map(p => `[${p.id}] ${stripWatermarks(p.markdown)}`).join("\n\n") : stripWatermarks(sectionMarkdown);
-  let base = scriptPrompt(source, detail, tagged, sectionMarkdown, multi, gifs);
+  const recent = part && part !== "opening" ? part.previous.flatMap(b => typeof b.visual?.template === "string" ? [b.visual.template] : []).slice(-3) : [];
+  let base = scriptPrompt(source, detail, tagged, sectionMarkdown, multi, gifs, recent);
   let outline: string | undefined;
   if (part === "opening") {
     base += `\n\nPART 1: Write ONLY the first 3 beats, with the hook and the first idea. Do not recap or conclude yet. The detail target above is for the WHOLE video, not this part. Return a JSON object {"outline": "short outline of the remaining section in order", "beats": [exactly 3 beats]}. Keep the outline under 80 words; it is planning data, never narration.`;
