@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-12 Gave the first writing pass a short, passage-specific selection of 29 specialist animation types.
 - 2026-12-12 Switched from default flowcharts to context-specific illustrations, split comparisons and percentage grids timed to the explanation.
 - 2026-12-12 Restored the animated folder shelf, grouped sources and videos in a dark library and moved import into the toolbar.
 - 2026-12-12 Skipped chart hit testing until the tutor has marks to display.
