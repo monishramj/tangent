@@ -1,3 +1,4 @@
+import { DEFAULT_GAP_SEC } from "@motion/player/queue";
 import { expect, it } from "vitest";
 import { timeline } from "@motion/stage/demo";
 import { beatStarts, currentPassageIds, stubProvider } from "./glue";
@@ -29,6 +30,6 @@ it("selects ids by the active say event, with empty fallback for old scenes", ()
   expect(currentPassageIds(scenes, -1)).toEqual([]);
   expect(currentPassageIds(scenes, 0)).toEqual(["p1"]);
   expect(currentPassageIds(scenes, 2)).toEqual(["p3", "p4"]);
-  expect(currentPassageIds(scenes, 4.4)).toEqual(["p3", "p4"]);
-  expect(currentPassageIds(scenes, 4.6)).toEqual([]);
+  expect(currentPassageIds(scenes, 4 + DEFAULT_GAP_SEC / 2)).toEqual(["p3", "p4"]);
+  expect(currentPassageIds(scenes, 4 + DEFAULT_GAP_SEC)).toEqual([]);
 });
