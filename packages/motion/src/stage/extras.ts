@@ -4,6 +4,8 @@ import { CanvasTextMetrics, Container, Graphics, GraphicsPath, Text, TextStyle }
 import type { SceneObject } from "../dsl/schema";
 import type { ObjState } from "./scene";
 import { FONT } from "./paper";
+import { pictureFor } from "../dsl/pictures";
+import { buildPicture } from "./pictures";
 import { strokePath } from "./visuals";
 import { counterValue, formatCount } from "./geometry";
 import { iconSvg, resolveIcon, type IconDef } from "./icons";
@@ -48,6 +50,8 @@ function iconStrokes(icon: IconDef): Point[][] | null {
 }
 
 export function buildIcon(o: O<"icon">, fg: string, cell: () => Cell) {
+  const picture = o.illustrated && !o.label && pictureFor(o.name);
+  if (picture) return buildPicture(picture, o.size ?? .24);
   const node = new Container(), g = new Graphics(), label = txt(node, o.label ?? "", fg);
   node.addChildAt(g, 0);
   // Line icons are drawn on stroke by stroke in the house line; the few filled ones fall back to the stock SVG.
@@ -56,7 +60,7 @@ export function buildIcon(o: O<"icon">, fg: string, cell: () => Cell) {
   catch { strokes = [Array.from({ length: 25 }, (_, i) => [12 + Math.cos(i / 24 * 2 * Math.PI) * 9, 12 + Math.sin(i / 24 * 2 * Math.PI) * 9] as Point)]; }
   g.pivot.set(12, 12);
   return { node, draw(s: ObjState, _w: number, h: number): Ext {
-    const S = cap((o.size ?? .14) * h, cell(), .9, o.label ? .7 : .9), r = s.style === "draw" ? s.reveal ?? 1 : 1;
+    const S = cap((o.size ?? .14) * h, cell(), .9, o.label ? .7 : .9), r = s.style === "draw" || o.illustrated ? s.reveal ?? 1 : 1;
     g.scale.set(S / 24);
     if (strokes) {
       const width = Math.min(strokeW(h, 1.45), Math.max(strokeW(h, .8), S * .0625)) * 24 / S; // icon weight follows the house line

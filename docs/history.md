@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-12 Switched from default flowcharts to context-specific illustrations, split comparisons and percentage grids timed to the explanation.
 - 2026-12-12 Restored the animated folder shelf, grouped sources and videos in a dark library and moved import into the toolbar.
 - 2026-12-12 Skipped chart hit testing until the tutor has marks to display.
 - 2026-12-12 Allowed clear references across lines on the same drawing to reduce repetitive narration and unnecessary script repairs.

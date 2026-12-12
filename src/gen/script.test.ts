@@ -54,6 +54,9 @@ describe("generateScript", () => {
     const r = await generateScript({ sectionMarkdown: "# Heaps", provider });
     expect(r).toEqual({ beats: JSON.parse(good), attempts: 1, violations: [], styleWaived: [] });
     const prompt = provider.complete.mock.calls[0][0];
+    expect(prompt).not.toContain("Use flow-h by default");
+    expect(prompt).toContain("share:true");
+    expect(prompt).toContain("Reserve diagram");
     expect(provider.complete.mock.calls[0][1]).toMatchObject({ model: "sonnet" }); // Haiku scripts missed the speech rules
     for (const t of ["JSON only", "parentheticals", "former", "respectively", "22 words", "Define a term", "n log n", "visualIntent", "<source>\n# Heaps\n</source>", "No markdown", "No emoji",
       "Talk like a smart friend explaining it to a first-year student. Use common words: use not utilize, so not therefore, show not demonstrate. Only use a technical term if the section uses it, and explain it in plain words the first time."])
