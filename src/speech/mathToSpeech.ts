@@ -273,12 +273,67 @@ const MONTH = "january|february|march|april|may|june|july|august|september|octob
 const YEAR_CONTEXT = new RegExp(`\\b(?:in|since|by|from|until|till|year|circa|around|before|after|during|of|early|late|mid|${MONTH})[\\s,]*$`, "i");
 const DEN: Record<number, [string, string]> = { 2: ["half", "halves"], 4: ["quarter", "quarters"] };
 
+const MONEY_SCALE: Record<string, string> = { k: "thousand", K: "thousand", m: "million", M: "million", B: "billion", T: "trillion" };
+const PRICE = /\\?([$£€])\s*(-?)((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:\s*(thousand|million|billion|trillion|[kKmMBT])\b)?/g;
+function price(_match: string, symbol: string, sign: string, amount: string, scale?: string): string {
+  const unit = symbol === "£" ? "pound" : symbol === "€" ? "euro" : "dollar";
+  const [integer, fraction = ""] = amount.split(".");
+  const whole = (integer || "0").replace(/^0+(?=\d)/, "");
+  // Never round a sub-cent price, or read "$1.5 million" as dollars and cents.
+  if (scale || fraction.length > 2) {
+    const magnitude = scale ? " " + (MONEY_SCALE[scale] ?? scale) : "";
+    return sign + amount + magnitude + " " + unit + "s";
+  }
+  const cents = Number(fraction.padEnd(2, "0"));
+  const major = whole + " " + (whole === "1" ? unit : unit + "s");
+  if (!cents) return sign + major;
+  const minor = symbol === "£" ? (cents === 1 ? "penny" : "pence") : (cents === 1 ? "cent" : "cents");
+  return sign + (whole === "0" ? "" : major + " and ") + cents + " " + minor;
+}
+
+// Case matters for bits and bytes. Expand only whole, known unit tokens next to a number.
+const UNITS = new Map(Object.entries({
+  ns: "nanosecond", µs: "microsecond", μs: "microsecond", ms: "millisecond", s: "second", sec: "second",
+  min: "minute", h: "hour", hr: "hour", hrs: "hour", Hz: "hertz", kHz: "kilohertz", MHz: "megahertz", GHz: "gigahertz",
+  KB: "kilobyte", kB: "kilobyte", MB: "megabyte", GB: "gigabyte", TB: "terabyte",
+  KiB: "kibibyte", MiB: "mebibyte", GiB: "gibibyte", TiB: "tebibyte",
+  kb: "kilobit", Kb: "kilobit", Mb: "megabit", Gb: "gigabit", Tb: "terabit",
+  mm: "millimeter", cm: "centimeter", m: "meter", km: "kilometer", nm: "nanometer", µm: "micrometer", μm: "micrometer",
+  g: "gram", mg: "milligram", kg: "kilogram", lb: "pound", oz: "ounce", L: "liter", ml: "milliliter", mL: "milliliter",
+  W: "watt", kW: "kilowatt", MW: "megawatt", V: "volt", mV: "millivolt",
+  "°": "degree", "°C": "degree Celsius", "°F": "degree Fahrenheit", "¢": "cent",
+  "km/h": "kilometer per hour", mph: "mile per hour", "m/s": "meter per second", "m/s²": "meter per second squared",
+}));
+const MEASURE = /(?<![\p{L}\d_./])((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(\s*)(°\s*[CF]|°|¢|[a-zA-Zµμ]+(?:\/[a-zA-Z]+)?(?:[²³]|\^[23])?)(?![\p{L}\p{N}_/^(\u00b3])/gu;
+function measure(match: string, n: string, gap: string, raw: string, at: number, all: string): string {
+  const key = raw.replace(/\s/g, "").replace("^2", "²");
+  const rate = /^([kKMGT][bB])(?:ps|\/s)$/.exec(key);
+  const power = gap && /^(mm|cm|m|km)(²|³|\^3)$/.exec(key);
+  const unit = UNITS.get(rate ? rate[1] : power ? power[1] : key);
+  if (!unit) return match;
+  // Keep decades, identifiers and algebra such as "2m + 1" intact.
+  if (key === "s" && !gap && (/^\d{3}0$/.test(n) || (/^\d0$/.test(n) && /(?:\bthe\s+|')$/i.test(all.slice(0, at))))) return match;
+  if (/^[A-Za-z]$/.test(key) && (/(?:[=+*/<>]|[\p{L}\d]\s*-)\s*$/u.test(all.slice(0, at)) || /^\s*[=+*/<>-]/.test(all.slice(at + match.length)))) return match;
+  const words = Number(n.replace(/,/g, "")) === 1 || unit.endsWith("hertz") ? unit : unit.replace(/^\w+/, plural);
+  const dimension = power ? (power[2] === "²" ? "square " : "cubic ") : "";
+  return n + " " + dimension + words + (rate ? " per second" : "");
+}
+
+// Prefer time for ambiguous pairs unless the surrounding phrase names a ratio.
+function colonPair(pair: string, a: string, colon: string, b: string, at: number, all: string): string {
+  const ratio = /\b(?:ratio|odds|proportion) of [\w -]{1,60} (?:is|are|was|were|equals)\s*$/i.test(all.slice(0, at))
+    || /\b(?:ratios?|odds|scale|proportion)(?:\s+(?:is|are|of|was|were|equals))*\s*:?\s*$/i.test(all.slice(0, at))
+    || /^\s+(?:aspect\s+)?(?:ratios?|odds|scale|proportion|split)\b/i.test(all.slice(at + pair.length));
+  if (!ratio && colon !== ":") return pair;
+  if (ratio || a.length > 2 || b.length !== 2 || +b >= 60) return a + " to " + b;
+  const minutes = b === "00" ? "o'clock" : b[0] === "0" ? "oh " + ONES[+b[1]] : cardinal(b);
+  return cardinal(a) + " " + minutes;
+}
+
 function numbers(s: string): string {
   return s
     .replace(/\b0x([0-9a-f]+)\b/gi, (_, h: string) => ` hex ${[...h].map(c => /\d/.test(c) ? ONES[+c] : c.toUpperCase()).join(" ")} `)
-    .replace(/\$\s?(\d[\d,]*(?:\.\d+)?)/g, (_, n: string) => `${n} ${n === "1" ? "dollar" : "dollars"}`)
-    .replace(/\b(\d{1,2}):(\d{2})\b/g, (_, h: string, m: string) => ` ${cardinal(h)} ${m === "00" ? "o'clock" : m[0] === "0" ? `oh ${ONES[+m[1]]}` : cardinal(m)} `)
-    .replace(/\b(\d+):(\d+)\b/g, "$1 to $2")
+    .replace(/\b(\d+)(\s*:\s*)(\d+)\b/g, colonPair)
     .replace(/(?<![\d/.])(\d{1,2})\/(\d{1,2})(?![\d/])/g, (_, a: string, b: string) => {
       const n = +a, d = +b;
       if (d < 2 || d > 10) return ` ${cardinal(a)} over ${cardinal(b)} `;
@@ -289,7 +344,7 @@ function numbers(s: string): string {
     .replace(/\b(\d+(?:\.\d+)?)[x×](?![\p{L}\d])(?!\s*[-+=*/^])/gu, "$1 times")
     .replace(/'(\d0)s\b/g, (_, n: string) => plural(cardinal(n)))
     .replace(/\b(\d*0)s\b/g, (_, n: string) => plural(isYear(n) ? year(+n) : cardinal(n)))
-    .replace(/\b\d{4}\b(?![.,]\d)/g, (d: string, at: number, all: string) => isYear(d) && YEAR_CONTEXT.test(all.slice(0, at)) ? year(+d) : d)
+    .replace(/\b\d{4}\b(?![.,]\d|\s+(?:dollars|pounds|euros)\b)/g, (d: string, at: number, all: string) => isYear(d) && YEAR_CONTEXT.test(all.slice(0, at)) ? year(+d) : d)
     .replace(/\b([A-Z]{2,})([a-z]{1,2})(?=\d)/g, "$1 $2") // LEGv8 -> LEG v8
     .replace(/(\p{L})(?=\d)/gu, "$1 ")
     .replace(/(\d)(?=\p{L})/gu, "$1 ")
@@ -412,6 +467,9 @@ function normalize(input: string): string {
     .replace(/\+\+/g, " plus plus ").replace(/([\p{L}\d])--(?=[\p{L}\d])/gu, "$1, ").replace(/([\p{L}\d])--|--(?=[\p{L}])/gu, "$1 minus minus ")
     .replace(/\s+--\s+/g, ", ");
 
+  // Before math tokens and slash alternatives can turn "$5!" into a factorial or "m/s" into a fraction.
+  s = s.replace(/([$£€]\s*[\d,.]+)\s*[-–]\s*(?=[$£€])/g, "$1 to ")
+    .replace(PRICE, price).replace(MEASURE, measure);
   s = calls(s, hold);
   s = s.replace(/\b([A-Z])\/([A-Z])\b/g, "$1 $2").replace(/(\p{L}{2,})\/(\p{L}{2,})/gu, "$1 or $2");
   s = mathTokens(s, hold);
