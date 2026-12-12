@@ -102,6 +102,7 @@ export function validateScene(json: unknown): DslError[] {
       const id = parseTarget(act.target!)!.id;
       if (act.do === "create") created.add(id);
       else if (!created.has(id)) err(a, "target", "not-created", `"${id}" is used at "${act.at}" before it is created`);
+      if (act.do === "create" && act.settled) continue; // pre-existing board at t=0
       const key = `${pos}|${act.delay ?? 0}|${act.target}`; // a delayed action on the same word is a later moment, not a clash
       if (seen.has(key)) err(a, "at", "conflict", `two actions hit "${act.target}" at "${act.at}"`);
       seen.add(key);

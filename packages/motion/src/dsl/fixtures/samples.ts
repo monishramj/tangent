@@ -13,6 +13,12 @@ export const TEMPLATE_SAMPLES: Record<TemplateName, unknown> = {
   character: { pose: "think", poseTo: "celebrate", says: "Wait, why?", other: { pose: "explain", says: "Order!" } },
   diagram: { title: "Datapath", nodes: [{ id: "pc", label: "PC" }, { id: "imem", label: "Instruction memory", shape: "document" }, { id: "alu", label: "ALU", at: "children" }, { id: "mux", label: "MUX" }],
     edges: [{ from: "pc", to: "imem" }, { from: "imem", to: "alu", label: "rs" }, { from: "alu", to: "mux" }, { from: "mux", to: "pc" }], pulse: [["pc", "imem"], ["imem", "alu"]] },
+  averages: { title: "One long wait", label: "Five deliveries in minutes", values: [10, 12, 14, 16, 18], raiseTo: 38, motif: "bags", middleAt: "middle", meanAt: "average", at: "twenty", whyAt: "Spread" },
+  worked: { title: "What does one ticket cost?", steps: [
+    { tex: "3x + 6 = 30", why: "Three tickets plus a fee" },
+    { tex: "3x = 24", why: "Take out the booking fee" },
+    { tex: "x = 8", why: "Split the cost equally" },
+  ] },
   math: { steps: ["T(n) = 2T(n/2) + n", "T(n) = n \\log n"], notes: [{ text: "two halves" }] },
   code: { title: "siftDown", lines: ["while i < n:", "  c = bigger(i)", "  swap(i, c)"], highlight: [[0, 0], [1, 2]] },
   array: { values: [3, 9, 7, 1, 4], label: "max-heap", ops: [{ op: "siftDown", args: [0], at: "swaps" }] },

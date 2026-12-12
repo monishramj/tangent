@@ -4,6 +4,7 @@ import type { Scene, SceneObject, TreeNode } from "../dsl/schema";
 import { fromLevel } from "../dsl/trees/shared";
 import type { ObjState, SceneState } from "./scene";
 import type { GraphSnap, SeqSnap } from "../dsl/components";
+import { averages, decimal } from "../dsl/averages";
 import { area, type Dist } from "../dsl/stats";
 
 const SEEN = 0.05; // opacity / highlight threshold
@@ -14,8 +15,8 @@ const q = (s: string) => JSON.stringify(s.length > 80 ? s.slice(0, 79) + "…" :
 const pt = (p: unknown) => typeof p === "string" ? p : Array.isArray(p) ? `(${p.map(n => Number(n).toFixed(2)).join(", ")})` : "?";
 const onScreen = (s: ObjState | undefined) => !!s && s.visible && s.opacity > SEEN;
 
-function treeKeys(o: Extract<SceneObject, { type: "Tree" }>): string {
-  const root: TreeNode | null = Array.isArray(o.init) ? fromLevel(o.init as (number | null)[]) : (o.init as TreeNode | null);
+function treeKeys(init: Extract<SceneObject, { type: "Tree" }>["init"]): string {
+  const root: TreeNode | null = Array.isArray(init) ? fromLevel(init) : init;
   const out: string[] = [], queue: (TreeNode | null)[] = [root];
   while (queue.length) { // level order
     const n = queue.shift();
@@ -39,6 +40,10 @@ function detail(o: SceneObject, s: ObjState): { tag: string; info: string } {
     case "emoji": return { tag: `emoji ${o.char}`, info: parts(o.label && q(o.label), hl) };
     case "person": return { tag: `stick figure, pose ${s.pose ?? o.pose}`, info: parts(o.label && q(o.label), hl) };
     case "gif": return { tag: "reaction gif", info: parts(o.query && q(o.query), o.caption && `caption ${q(o.caption)}`) };
+    case "averages": {
+      const step = Number(s.snap), { sorted, median, mean } = averages(o, step);
+      return { tag: "ordered observations", info: parts(sorted.join(", "), step >= 1 && "median " + median, step >= 2 && "mean " + decimal(mean)) };
+    }
     case "chart": return { tag: `${o.kind} chart`, info: parts(o.labels.map((l, i) => `${l}=${o.values[i]}`).join(", "), hl) };
     case "counter": return { tag: "counter", info: parts(`${o.prefix ?? ""}${o.to}${o.suffix ?? ""}`, o.label && q(o.label)) };
     case "flow": return { tag: "flow", info: parts(`nodes ${o.nodes.map(n => q(n.label)).join(", ")}`,
@@ -67,7 +72,7 @@ function detail(o: SceneObject, s: ObjState): { tag: string; info: string } {
     }
     case "Tree": {
       const lit = Object.entries(s.valHl ?? {}).filter(([, v]) => v > SEEN).map(([k]) => k);
-      return { tag: `Tree ${o.kind}`, info: parts(`keys in level order: ${treeKeys(o)}`, lit.length > 0 && `${lit.join(", ")} highlighted`, hl) };
+      return { tag: `Tree ${o.kind}`, info: parts(`keys in level order: ${treeKeys(s.treeInit === undefined ? o.init : s.treeInit)}`, lit.length > 0 && `${lit.join(", ")} highlighted`, hl) };
     }
     case "Stack": case "Queue": case "LinkedList": {
       const items = (s.snap as SeqSnap | undefined)?.items ?? o.init.map((v, i) => ({ k: `i${i}`, v }));

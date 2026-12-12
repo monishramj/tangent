@@ -70,6 +70,9 @@ export function compile(scene: Scene, audio: (BeatAudio | undefined)[], pause = 
       return;
     }
     const { words, duration } = audio[b]!;
+    // A multi-step op may settle during a continuation, but never on the next layout.
+    const next = scene.beats[b + 1];
+    const cut = next && "say" in next && next.transition;
     const placed = beat.actions.map((act) => {
       const w = resolveAnchor(words, act.at);
       if (w < 0) throw new Error(`beat ${b}: anchor "${act.at}" not in spoken words`);
@@ -78,10 +81,13 @@ export function compile(scene: Scene, audio: (BeatAudio | undefined)[], pause = 
 
     events.push({ start: t, end: t + duration, verb: "say", beat: b, args: {} });
     if (beat.transition)
-      events.push({ start: t, end: t + TRANSITION[beat.transition], verb: "transition", beat: b, args: { type: beat.transition } });
+      events.push({ start: t, end: t + Math.min(duration, TRANSITION[beat.transition]), verb: "transition", beat: b, args: { type: beat.transition } });
     for (const { act, w, key } of placed) {
       const { at: _at, do: verb, target, delay = 0, ...args } = act;
-      const local = words[w].start + delay;
+      // Template clears belong to the cut, including any leading silence before the first word.
+      const reset = act.at === "@0" && act.duration === .01 && (verb === "camera" || verb === "fade" && act.to === 0);
+      const anchor = reset || (act.at === "@0" && verb === "create") ? 0 : words[w].start;
+      const local = Math.min(anchor + delay, Math.max(anchor, duration - MIN_SEC), duration);
       const limit = Math.min(duration, ...placed.filter((q) => q.w > w && q.key === key).map((q) => words[q.w].start));
       const room = limit - local;
       const start = t + local;
@@ -92,7 +98,7 @@ export function compile(scene: Scene, audio: (BeatAudio | undefined)[], pause = 
       // op steps share the room, at least MIN_SEC each; plain motion keeps its default length if it fits.
       let len = steps ? (steps.length ? Math.max(room, steps.length * MIN_SEC) : 0)
         : Math.max(Math.min(d, room), Math.min(d, MIN_SEC));
-      len = Math.max(0, Math.min(len, totalSec - start)); // never past the scene's audio
+      len = reset || (verb === "create" && act.settled) ? 0 : Math.max(0, Math.min(len, totalSec - start, cut || !steps ? duration + pause - local : Infinity));
       if (steps) steps.forEach((step, i) => {
         for (const { at: _at, do: verb, target, ...args } of step)
           events.push({ start: start + len * i / steps.length, end: start + len * (i + 1) / steps.length, verb, target, anchorEnd, args, beat: b });
