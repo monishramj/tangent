@@ -21,29 +21,25 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); mocks.re
 const scene: Scene = { scene: "test", objects: [{ id: "a", type: "text", text: "A" }], beats: [] } as Scene;
 const timeline: Timeline = { totalSec: 2, insertedSilences: [], events: [{ start: 0, end: .1, verb: "create", target: "a", args: {}, beat: 0 }] };
 
-it("rebuilds both scene frames from audio time across pause, seek and rejoin", async () => {
+it("replaces a renderer once and never redraws the old scene on seek or rejoin", async () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   const drawRef = createRef<((t: number) => void) | null>();
-  await act(async () => { render(<Stage scene={scene} timeline={timeline} previous={{ scene, timeline }} drawRef={drawRef} />); });
-  const [old, incoming] = mocks.renderers;
+  const props = { scene, timeline, drawRef };
+  const view = render(<Stage {...props} />);
+  await act(async () => {});
+  const [old] = mocks.renderers;
+  act(() => drawRef.current!(2));
+  view.rerender(<Stage {...props} scene={{ ...scene, scene: "next" }} />);
+  expect(old.destroy).toHaveBeenCalledOnce();
+  expect(mocks.renderers).toHaveLength(2);
+  const incoming = mocks.renderers[1];
   for (const t of [0, .1, .2, .4, 1, .2, .2]) {
     act(() => drawRef.current!(t));
-    const p = t >= .4 ? 1 : t === 0 ? 0 : t === .1 ? .0625 : .5;
-    expect(old.draw).toHaveBeenLastCalledWith(expect.anything(), { x: -p, opacity: 1 - p }, false);
-    expect(incoming.draw).toHaveBeenLastCalledWith(expect.anything(), { x: 1 - p, opacity: p }, false);
-    expect(old.draw.mock.lastCall![0].objects.get("a").opacity).toBe(1);
+    expect(incoming.draw.mock.lastCall![0].objects.get("a").age).toBe(Math.min(t, .2));
   }
-  expect(mocks.render).toHaveBeenCalledTimes(8); // initial frame, then each supplied audio time
+  expect(old.draw).toHaveBeenCalledTimes(2);
+  expect(incoming.draw).toHaveBeenCalledTimes(5); // idle frames stay on the canvas
   cleanup();
-  expect(old.destroy).toHaveBeenCalledOnce();
   expect(incoming.destroy).toHaveBeenCalledOnce();
   expect(drawRef.current).toBeNull();
-});
-
-it("starts the first scene without an entrance transition", async () => {
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
-  const drawRef = createRef<((t: number) => void) | null>();
-  await act(async () => { render(<Stage scene={scene} timeline={timeline} drawRef={drawRef} />); });
-  expect(mocks.renderers).toHaveLength(1);
-  expect(mocks.renderers[0].draw).toHaveBeenLastCalledWith(expect.anything(), { x: 0, opacity: 1 }, false);
 });

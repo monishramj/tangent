@@ -221,6 +221,8 @@ it("a follow-up in the same thread sends the history", async () => {
   await waitFor(() => expect(s.complete).toHaveBeenCalledTimes(2));
   const second = s.complete.mock.calls[1][0] as string;
   expect(second).toContain("Student: First?");
+  expect(second).toContain("Tutor: Because the bigger child keeps the heap valid.");
+  expect(s.complete.mock.calls[1][1]?.images).toBeUndefined();
   expect(s.complete.mock.calls[0][0]).toContain("(this is the first question)");
   await waitFor(() => expect((s.store.data.get("threads-vid1") as Thread[])[0].messages).toHaveLength(4));
 });
@@ -776,4 +778,39 @@ it("keeps the generating remainder static and dim under reduced motion", async (
   from { transform: translateX(-24px); }
   to { transform: translateX(0); }
 }`);
+});
+
+it("reopens a saved answer on its own frame and toggles its marks", async () => {
+  const annotations = [{ kind: "circle" as const, target: "h" }];
+  const th: Thread = { id: "saved", videoId: "vid1", t: 2, sceneId: "s1", title: "Which node?", messages: [
+    { role: "user", text: "Which node?", at: 10 }, { role: "tutor", text: "The root.", at: 11, annotations },
+  ] };
+  const s = setup({ store: memoryJsonStore({ "threads-vid1": [th] }) });
+  await startWithScene(s);
+  fireEvent.click(await screen.findByRole("button", { name: "Question at 0:02: Which node?" }));
+  expect(s.audios[0].currentTime).toBe(2);
+  expect(stage.mock.lastCall?.[0].annotations).toEqual(annotations);
+  fireEvent.click(screen.getByRole("button", { name: "Hide marks" }));
+  expect(stage.mock.lastCall?.[0].annotations).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Show on video" }));
+  expect(stage.mock.lastCall?.[0].annotations).toEqual(annotations);
+});
+
+it("preserves earlier threads if the question history loads after the first answer", async () => {
+  const store = memoryJsonStore();
+  let release!: () => void;
+  const loaded = new Promise<void>(resolve => { release = resolve; });
+  const old: Thread = { id: "old", videoId: "vid1", t: 2, title: "Earlier", messages: [] };
+  store.read = async <T,>(name: string) => {
+    if (name !== "threads-vid1") return null;
+    await loaded;
+    return [old] as T;
+  };
+  const s = setup({ store });
+  await startWithScene(s);
+  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+  await ask("Why?");
+  await screen.findByText(/keeps the heap valid/);
+  release();
+  await waitFor(() => expect((store.data.get("threads-vid1") as Thread[]).map(th => th.title)).toEqual(["Why?", "Earlier"]));
 });

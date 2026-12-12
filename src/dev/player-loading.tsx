@@ -3,8 +3,19 @@ import { createRoot } from "react-dom/client";
 import PlayerScreen from "../player/PlayerScreen";
 import type { PipelineEvent, Progress } from "../pipeline/streamVideo";
 import { memoryJsonStore } from "../storage/store";
-import { scene, timeline } from "@motion/stage/demo";
+import { scene as heap, timeline as heapTimeline } from "@motion/stage/demo";
+import { expandTemplates } from "@motion/dsl/templates";
+import { compileOps } from "@motion/dsl/ops";
+import { Scene } from "@motion/dsl/schema";
+import { TEMPLATE_SAMPLES } from "@motion/dsl/fixtures/samples";
 import "../index.css";
+
+// ?mode=tutor replays a saved thread with the real player, renderer and panel.
+const tutor = new URLSearchParams(location.search).get("mode") === "tutor";
+const say = "The total includes a booking fee. Take that out first. Now split the rest equally between the tickets.";
+const words = say.split(" ").map((word, i) => ({ word, start: i * .4, end: i * .4 + .32 }));
+const scene = tutor ? Scene.parse(expandTemplates({ beats: [{ say, template: "worked", data: TEMPLATE_SAMPLES.worked }] }).scene) : heap;
+const timeline = tutor ? compileOps(scene, [{ words, duration: words.length * .4 }]) : heapTimeline;
 
 // Local silence keeps the real player fixture independent of Tauri, models and network audio.
 const bytes = new Uint8Array(44 + 8000 * Math.ceil(timeline.totalSec) * 2);
@@ -17,7 +28,12 @@ header.setUint32(24, 8000, true); header.setUint32(28, 16000, true);
 header.setUint16(32, 2, true); header.setUint16(34, 16, true);
 header.setUint32(40, bytes.length - 44, true);
 const wavPath = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
-const store = memoryJsonStore();
+const question = "Why divide at the end?";
+const store = memoryJsonStore({ "threads-tickets": [{ id: "q", videoId: "tickets", sceneId: "fixture", title: question, t: 6.6, messages: [
+  { role: "user", at: 1, text: question },
+  { role: "tutor", at: 2, text: "The middle line is the cost of all three tickets together. Each ticket costs the same, so one ticket gets an equal share of that total.",
+    annotations: [{ kind: "link", target: "step1", to: "step2" }, { kind: "circle", target: "step2" }, { kind: "label", target: "step2", text: "Price per ticket" }] },
+] }] });
 const progress: Progress = { step: "animation", scene: 1, scenesReady: 1, scenesTotal: 4, beats: [] };
 
 function Fixture() {
@@ -28,11 +44,11 @@ function Fixture() {
     if (mode === "generating" || mode === "buffering") await new Promise(() => {});
   })(), [mode]);
   return <>
-    <PlayerScreen key={mode} stream={stream} title="Building a heap" store={store}
-      progress={mode === "replay" ? undefined : { ...progress, scenesReady: mode === "done" ? 4 : mode === "waiting" ? 0 : 1 }} />
-    <div className="fixed top-20 left-3 z-50 flex gap-2 text-xs">
+    <PlayerScreen key={mode} stream={stream} title={tutor ? "Ticket prices" : "Building a heap"} videoId={tutor ? "tickets" : undefined} store={store}
+      progress={tutor || mode === "replay" ? undefined : { ...progress, scenesReady: mode === "done" ? 4 : mode === "waiting" ? 0 : 1 }} />
+    {!tutor && <div className="fixed top-20 left-3 z-50 flex gap-2 text-xs">
       {["waiting", "generating", "buffering", "done", "replay"].map(m => <button key={m} className="rounded bg-surface-2 px-3 py-2" aria-pressed={m === mode} onClick={() => setMode(m)}>{m}</button>)}
-    </div>
+    </div>}
   </>;
 }
 createRoot(document.getElementById("root")!).render(<Fixture />);
