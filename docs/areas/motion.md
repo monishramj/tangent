@@ -76,6 +76,8 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 - Layout: shapes and Math pack 3 per row, and big components get their own row, with cell sizes (`cw`/`ch`) that shapes fit into. Arrows are trimmed to box edges and sit under the boxes, and boxes are opaque.
 
 ## Log
+- 2026-12-12 Skip chart annotation measurements during unmarked playback.
+  Four browser captures matched byte for byte before and after the change, covering line and bar plots with and without notes.
 - 2026-12-12 Carry transforms, pan, code timing and camera crop across explicit continuations. Reserve chart space for a presenter.
   Animated loops stop requesting frames after a fade. A simulated 20-second code clip requested 53 draws in 1,200 ticks.
   Tested serialized joins, automatic placement, cutaways and presenter bounds. Real laptop CPU and GPU use remain unmeasured.

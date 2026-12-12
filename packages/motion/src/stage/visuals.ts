@@ -38,7 +38,8 @@ export function box(o: Record<string, unknown>, w: number, h: number, dw: number
 export const fmtNum = (v: number) => String(Math.round(v * 100) / 100);
 export type Visual = Extract<SceneObject, { type: "flow" | "table" | "code" | "figure" | "bits" | "stack" | "chart" }>;
 type Cell = { cw?: number; ch?: number } | undefined;
-export function buildVisual(o: Visual, fg: string, refresh: () => void, cellOf: () => Cell = () => undefined, point?: (id: string, x: number, y: number, r: number, rx?: number, ry?: number) => void) {
+export type ChartPoint = (id: string, x: number, y: number, r: number, rx?: number, ry?: number) => void;
+export function buildVisual(o: Visual, fg: string, refresh: () => void, cellOf: () => Cell = () => undefined) {
   const node = new Container();
   const ink = new Graphics(); node.addChild(ink);
   let lastW = 0, lastH = 0;
@@ -113,7 +114,7 @@ export function buildVisual(o: Visual, fg: string, refresh: () => void, cellOf: 
     const vals = o.values.map(value => label(String(value))), cats = o.labels.map(l => label(l));
     const zero = label("0");
     vals.forEach(t => { t.style.fontWeight = "bold"; });
-    return { node, draw(s: ObjState, w: number, h: number) {
+    return { node, draw(s: ObjState, w: number, h: number, point?: ChartPoint) {
       const cell = cellOf();
       const bw = Math.min((o.width ?? .7) * w, cell?.cw ? cell.cw * .95 : Infinity);
       const bh = Math.max(h * .1, Math.min((o.height ?? .45) * h, cell?.ch ? cell.ch - h * .2 : Infinity));

@@ -10,7 +10,7 @@ import type { SceneFrame } from "./transition";
 import { DEFAULT_POS, type ObjState, type SceneState } from "./scene";
 import { layoutScene, type Placed } from "./layout";
 import { buildAverages } from "./averages";
-import { buildVisual, fitText, MONO } from "./visuals";
+import { buildVisual, fitText, MONO, type ChartPoint } from "./visuals";
 import { buildCounter, buildEmoji, buildGif, buildIcon, buildPerson } from "./extras";
 import { buildDistribution, buildGraph, buildMatrix, buildNumberline, buildSeq, buildTexture } from "./vocab";
 import { clipBelow, handPath, LABEL_BOX, dashPolylines, partialPath, pathDir, pathLength, routePoints, smoothOutline, symmetricTrace, trimPath, wordPlacements } from "./geometry";
@@ -130,13 +130,12 @@ export class SceneRenderer {
         return { node: v.node, draw: (s, w, h) => { place(s, w, h, v.node); return v.draw(s, w, h, point); } };
       }
       case "flow": case "table": case "code": case "figure": case "bits": case "stack": case "chart": {
-        const visual = buildVisual(o, this.fg, () => { if (this.lastState) this.draw(this.lastState); }, () => this.lay.get(o.id), (id, x, y, r, rx, ry) => {
-          if (this.anns.length) this.pts.set(id, { x, y, r, rx, ry });
-        });
+        const visual = buildVisual(o, this.fg, () => { if (this.lastState) this.draw(this.lastState); }, () => this.lay.get(o.id));
+        const record: ChartPoint = (id, x, y, r, rx, ry) => this.pts.set(id, { x, y, r, rx, ry });
         this.root.addChild(visual.node);
         return { node: visual.node, draw: (s, w, h) => {
           place(s, w, h, visual.node);
-          return visual.draw(s, w, h);
+          return visual.draw(s, w, h, this.anns.length ? record : undefined);
         } };
       }
       case "icon": case "emoji": case "counter": case "person": {
