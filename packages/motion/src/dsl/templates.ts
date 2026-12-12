@@ -2,6 +2,7 @@
 // objects and word-anchored actions. Layout, sizing and timing live here, so a weak model can't make a clunky frame.
 // Positions are stage fractions on a 16:9 stage. Anchors: a phrase from `say` if it occurs exactly once, else "@f".
 import { z } from "zod";
+import { pictureFor } from "./pictures";
 import { canRaise, sample } from "./averages";
 import { Tangenter, addTangenter, type Presenter } from "./tangenter";
 import { MARKS, Pose, SceneObject, Transition, parseTarget, type Scene, type Action } from "./schema";
@@ -15,12 +16,12 @@ import { PAPER } from "../stage/paper";
 import { ACCENT, MOTION } from "../stage/motion";
 
 const Item = z.object({ text: s, ...visual, ...at });
-const Side = z.object({ title: s, ...visual, points: z.array(s).max(3).optional() });
-const Node = z.object({ id: z.string().regex(/^[A-Za-z_][\w-]*$/), label: s, shape: z.string().optional(), sub: z.string().optional(), ...at });
+const Side = z.object({ title: s, ...visual, ...at, points: z.array(s).max(3).optional() });
+const Node = z.object({ id: z.string().regex(/^[A-Za-z_][\w-]*$/), label: s, icon: s.optional(), shape: z.string().optional(), sub: z.string().optional(), ...at });
 
 export const TEMPLATES = {
   title: z.object({ text: s, kicker: s.optional(), ...visual }),
-  stat: z.object({ value: z.number(), prefix: z.string().optional(), suffix: z.string().optional(), decimals: z.number().int().min(0).max(3).optional(), label: s, ...visual }),
+  stat: z.object({ value: z.number(), share: z.boolean().optional(), remainderAt: s.optional(), ...at, prefix: z.string().optional(), suffix: z.string().optional(), decimals: z.number().int().min(0).max(3).optional(), label: s, ...visual }),
   versus: z.object({ left: Side, right: Side }),
   list: z.object({ title: s.optional(), items: z.array(Item).min(2).max(5) }),
   character: z.object({ pose: Pose.default("explain"), poseTo: Pose.optional(), says: s.optional(), thinks: s.optional(), ...visual,
@@ -117,21 +118,57 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
     void id;
   },
   stat(c, d, v) {
+    // A change of 40% is not a share of a whole. Require the writer to
+    // distinguish them, and never round a fractional percent to whole dots.
+    if (d.share && d.suffix === "%" && !d.prefix && Number.isInteger(d.value) && d.value >= 0 && d.value <= 100) {
+      const [when, remainder] = orderedAnchors(c.say, [.14,.7], [d.at, d.remainderAt]);
+      const draw = { style: "draw", duration: 1.25, easing: "outExpo", delay: 0 };
+      c.add({ id: c.id("stat_label"), type: "text", text: d.label, weight: "bold", x: .07, y: .23,
+        align: "left", size: .072, maxW: .42, maxH: .21, opacity: 1 }, "@0", { style: "type" });
+      c.key(c.add({ id: c.id("stat"), type: "counter", from: 0, to: d.value, suffix: "%", x: .275, y: .55, size: .235 }, when, draw));
+      const grid = c.add({ id: c.id("share"), type: "share", value: d.value, x: .732, y: .5 }, when, draw);
+      if (d.remainderAt && remainder === d.remainderAt && d.value < 100) {
+        c.act({ at: remainder, do: "transform", target: grid, snap: 1, duration: .75 });
+        c.add({ id: c.id("rest"), type: "text", text: (100 - d.value) + "% remaining", x: .275, y: .8,
+          size: .055, maxW: .38 }, remainder, { style: "type" });
+      }
+      return;
+    }
     const side = v === "side";
     visualAt(c, "stat_v", d, side ? .27 : .5, side ? .5 : .2, side ? .32 : .13, frac(0));
-    c.add({ id: c.id("stat"), type: "counter", from: 0, to: d.value, prefix: d.prefix, suffix: d.suffix, decimals: d.decimals ?? 0, x: side ? .66 : .5, y: side ? .42 : .47, size: .22 }, frac(.1), { duration: 1.2 });
+    c.add({ id: c.id("stat"), type: "counter", from: 0, to: d.value, prefix: d.prefix, suffix: d.suffix, decimals: d.decimals ?? Math.min(4, String(d.value).split(".")[1]?.length ?? 0), x: side ? .66 : .5, y: side ? .42 : .47, size: .22 }, c.anchor(.1, d.at), { duration: 1.2 });
     c.add({ id: c.id("stat_label"), type: "text", text: d.label, x: side ? .66 : .5, y: side ? .64 : .7, size: .054, maxW: side ? .5 : .8 }, frac(.4), { style: "type" });
   },
   versus(c, d, v) {
-    const sides = [[d.left, .25, "left", .05], [d.right, .75, "right", .5]] as const;
-    for (const [side, x, edge, f] of sides) {
-      const when = frac(f), slide = v === "cards" ? { style: "slide", edge } : { style: "pop" };
-      if (v === "split") c.add({ id: c.id(`${edge}_card`), type: "shape", shape: "rect", x, y: .5, width: .36, height: .7 }, when, { style: "draw", duration: MOTION.draw });
-      c.add({ id: c.id(`${edge}_title`), type: "text", text: side.title, weight: "bold", x, y: .27, size: .075, maxW: .32, maxH: .145, opacity: 1 }, when, slide);
-      visualAt(c, `${edge}_v`, side, x, .45, .17, when);
-      (side.points ?? []).forEach((p, i) => c.add({ id: c.id(`${edge}_p${i}`), type: "text", text: p, x, y: .62 + i * .08, size: .05, maxW: .31, maxH: .075, opacity: .85 }, frac(f + .12 + i * .08), { style: "type" }));
-    }
-    c.add({ id: c.id("vs"), type: "KineticText", text: "VS", variant: "punch", x: .5, y: .5, size: .08 }, frac(.38));
+    const sides = [d.left, d.right];
+    const pictures = sides.map(side => side.icon ?? pictureFor(side.title));
+    const illustrated = sides.every((side, i) => side.emoji || pictures[i]);
+    const ruled = v === "split";
+    if (ruled) c.add({ id: c.id("vs"), type: "line", from: [.5,.15], to: [.5,.85], weight: "hair" }, "@0", { style: "draw", duration: .72 });
+    const points = sides.reduce((n, side) => n + (side.points?.length ?? 0), 0);
+    sides.forEach((side, i) => {
+      const edge = i ? "right" : "left", x = i ? .735 : .265;
+      const when = c.anchor(i ? .51 : 0, side.at ?? side.title);
+      const anchor = side.at && occurrences(c.say, side.at) === 1;
+      const y = illustrated ? .55 : points ? .34 : .5;
+      c.add({ id: c.id(edge + "_title"), type: "text", text: side.title, weight: "bold",
+        x, y, size: illustrated ? .078 : .104, maxW: .4, maxH: .155, opacity: 1, color: i ? PAPER.accent : PAPER.white },
+        when, { style: ruled ? "type" : "slide", edge, duration: .55 });
+      if (illustrated) {
+        if (side.emoji) visualAt(c, edge + "_v", side, x, .29, .255, when);
+        else c.add({ id: c.id(edge + "_v"), type: "icon", name: pictures[i], illustrated: true,
+          x, y: .29, size: .26 }, when, { style: "stagger", duration: .78 });
+      }
+      // Keep both columns visible in the eight-object budget.
+      const rows = side.points ?? [];
+      const combine = points + 2 + Number(ruled) + (illustrated ? 2 : 0) > 8;
+      (combine && rows.length ? [rows.join("\n")] : rows).forEach((text, j) => {
+        const cue = anchor || occurrences(c.say, side.title) === 1 ? when : frac((i ? .62 : .14) + j * .09);
+        c.add({ id: c.id(edge + "_p" + j), type: "text", text, x,
+          y: y + (combine ? .22 : .144 + j * .093), size: .052, maxW: .39, maxH: combine ? .25 : .088, opacity: .87 },
+          cue, { style: "type", duration: .48, ...(cue === when ? { delay: .18 + j * .1 } : {}) });
+      });
+    });
   },
   list(c, d, v) {
     const n = d.items.length, top = d.title ? .3 : .22;
@@ -183,6 +220,13 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
     const edges = d.edges.filter(e => ids.has(e.from) && ids.has(e.to));
     const top = d.title ? .2 : .1, bottom = .9, n = nodes.length;
     if (d.title) heading(c, "diagram_title", d.title, .11, { size: .086 });
+    // A short route can show the objects themselves. Keep the original node
+    // and edge IDs so an authored follow-up can still point or send a signal.
+    const pictures = nodes.map(nd => nd.icon ?? pictureFor(nd.label));
+    const chain = edges.length === n - 1 && nodes.slice(1).every((nd, i) =>
+      edges.some(e => e.from === nodes[i].id && e.to === nd.id));
+    const route = v === "flow-h" && n <= 3 && chain && nodes.every(nd => !nd.shape && shapeFor(undefined, nd.label) === "rect");
+    const illustrated = route && pictures.every(Boolean);
     const place = new Map<string, [number, number]>();
     let w = .16, h = .13, layered: ReturnType<typeof layers> | undefined;
     if (v === "cycle" || v === "hub") {
@@ -208,6 +252,22 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
     const made = new Map<string, { id: string; i: number }>();
     nodes.forEach((nd, i) => {
       const [x, y] = place.get(nd.id)!;
+      if (route) {
+        const id = c.id(nd.id);
+        const center = d.title ? .49 : .435;
+        if (illustrated) {
+          c.add({ id, type: "icon", name: pictures[i], illustrated: true, x, y: center, size: n === 2 ? .31 : .235 },
+            when[i], { style: "stagger", duration: .83 });
+        } else {
+          c.add({ id, type: "shape", shape: "circle", label: String(i+1), sheet: i, x, y: center, width: .079, height: .14 },
+            when[i], { style: "pop", duration: .53 });
+        }
+        c.add({ id: c.id(id + "_caption"), type: "text", captionFor: id, text: nd.label + (nd.sub ? "\n" + nd.sub : ""),
+          x, y: center + (illustrated ? .265 : .21), size: .057, weight: "bold", maxW: .81 / n, maxH: .2, opacity: 1 },
+          when[i], { style: "type", duration: .46 });
+        made.set(nd.id, { id, i });
+        return;
+      }
       made.set(nd.id, { id: c.add({ id: c.id(nd.id), type: "shape", shape: shapeFor(nd.shape, nd.label), label: nd.label, sublabel: nd.sub, sheet: i, x, y, width: w, height: h }, when[i], { style: "pop", duration: .56 }), i });
     });
     const edgeIds = new Map<string, string>();
@@ -215,7 +275,8 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
       const a = made.get(e.from)!, b = made.get(e.to)!;
       // Edges that point backwards (or sideways) in a layered layout would overlap forward ones: bend them.
       const back = (v.startsWith("flow") || v === "datapath") && layered!.pos.get(e.to)![0] <= layered!.pos.get(e.from)![0];
-      const id = c.add({ id: c.id(`e_${e.from}_${e.to}`), type: "arrow", from: a.id, to: b.id, label: e.label, route: back || v === "cycle" ? "curve" : v === "datapath" ? "elbow" : "straight", dashed: back || undefined }, when[Math.max(a.i, b.i)], { style: "draw" });
+      const payload = illustrated && pictureFor(pictures[0]!);
+      const id = c.add({ id: c.id(`e_${e.from}_${e.to}`), type: route ? "line" : "arrow", ...(route ? { weight: "hair", payload: payload === "letter" || payload === "file" ? payload : undefined } : {}), from: a.id, to: b.id, label: e.label, route: back || v === "cycle" ? "curve" : v === "datapath" ? "elbow" : "straight", dashed: back || undefined }, when[Math.max(a.i, b.i)], { style: "draw" });
       // Follow the direction of a short process as each connection is drawn.
       if (!d.pulse && edges.length <= 4 && !back && v.startsWith("flow"))
         c.act({ at: when[Math.max(a.i, b.i)], do: "pulse", delay: .42, duration: .7, target: id });
@@ -486,6 +547,24 @@ export function expandTemplates(raw: unknown, initial: SceneObject[] = []): { sc
       const current = (objects as SceneObject[]).find(o => o?.roleId === ref.id && onScreen.includes(o.id));
       return current ? { ...(a as Action), target: current.id + target.slice(ref.id.length) } : a;
     });
+    // The writer knows only the named stops. Keep their attached captions
+    // and links together when tracing a shortcut, including after a chunk cut.
+    if (beat.keep) {
+      const fades = authored.filter((a): a is Extract<Action, {do:"fade"}> => (a as Action)?.do === "fade");
+      const live = (objects as SceneObject[]).filter(o => onScreen.includes(o.id));
+      for (const action of fades) {
+        const id = action.target;
+        if (!id || !live.some(o => o.type === "text" && o.captionFor === id)) continue;
+        for (const o of live) {
+          const attached = (o.type === "text" && o.captionFor === id) || (o.type === "line" && (o.from === id || o.to === id));
+          if (attached && !fades.some(a => a.at === action.at && a.target === o.id)) {
+            const fade = { ...action, target: o.id };
+            fades.push(fade);
+            c.act(fade);
+          }
+        }
+      }
+    }
     return { say: beat.say, actions: [...c.actions, ...authored], cite: beat.cite, transition };
   });
   if (errors.length) return { scene: null, errors };
@@ -495,11 +574,11 @@ export function expandTemplates(raw: unknown, initial: SceneObject[] = []): { sc
 // Exported for prompts: compact per-template slot reference.
 export const TEMPLATE_GUIDE = `Templates (beat.template + beat.variant + beat.data). Text is SHORT labels (<= 6 words). icon = a simple noun ("laptop","database","cpu","lightbulb","rocket","lock","user","book","clock","cloud","bug","chart"); emoji = one emoji character. Items/nodes/notes/ops may carry "at": an exact phrase from say that times the reveal.
 - title {text, kicker?, icon?|emoji?} variants slam|punch|words|stack. Hooks, section openers, big reveals.
-- stat {value:number, prefix?, suffix?, decimals?, label, icon?|emoji?} center|side. Any number worth feeling (counts up).
-- versus {left:{title, icon?|emoji?, points?:[<=3]}, right:{...}} split|cards. Comparisons, trade-offs, before/after.
+- stat {value, suffix?, label, at?, share?, remainderAt?} center|side. share:true only for a whole % of a total.
+- versus {left:{title, at?, icon?, points?:[<=3]}, right:{...}} split|cards. Comparisons, trade-offs, before/after.
 - list {title?, items:[{text, icon?|emoji?, at?}] 2-5} column|grid|steps. Properties, causes, ordered steps.
 - character {pose, poseTo?, says?, thinks?, icon?|emoji?, other?:{pose, says?}} left|right|duo. Poses: ${Pose.options.join(", ")}. A stick figure reacting, asking, explaining; duo = a dialogue.
-- diagram {title?, nodes:[{id,label,shape?,sub?,at?}] 2-8, edges:[{from,to,label?}], pulse?:[[from,to]]} flow-h|flow-v|cycle|hub|datapath|layers. Flowcharts (shape: decision|terminal|io|database|rect), processes, cycles, architecture (datapath: ALU/MUX/register/memory blocks with signals pulsing along wires), layered stacks.
+- diagram {title?, nodes:[{id,label,icon?,shape?,sub?,at?}] 2-8, edges:[{from,to,label?}], pulse?:[[from,to]]} flow-h|flow-v|cycle|hub|datapath|layers. Flowcharts (shape: decision|terminal|io|database|rect), processes, cycles, architecture (datapath: ALU/MUX/register/memory blocks with signals pulsing along wires), layered stacks.
 - averages {title,values:3-7 integers,label?,raiseTo?,at?,motif?} mean & median. Optionally raise maximum at phrase at. Bags for deliveries, cards otherwise.
 - worked {title, steps:[{tex,why,at?}] 2-3}. Pair each equation with the reason for the change. Keep exact values here while the voice explains why.
 - math {steps:[latex] 1-4, notes?:[{text, at?}]} derive|focus. Equations; derive shows each step.

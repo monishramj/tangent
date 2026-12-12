@@ -16,8 +16,6 @@ describe("Tangenter", () => {
     expect(result.errors).toEqual([]);
     expect(validateScene(result.scene)).toEqual([]);
     const scene = Scene.parse(result.scene), presenter = scene.objects.find(o => o.type === "person" && o.tangenter);
-    // Full versus panels reach both corners: safely omit rather than obscure them.
-    if (template === "versus") { expect(presenter).toBeUndefined(); return; }
     expect(presenter).toBeDefined();
     const boxes = contentBoxes(scene.objects.filter(o => !o.id.startsWith("tangenter")));
     for (const box of boxes) expect(overlaps({ x: Number(presenter!.x), y: .835, w: .09, h: .3 }, box)).toBe(false);

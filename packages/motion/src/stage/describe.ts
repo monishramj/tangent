@@ -6,6 +6,7 @@ import type { ObjState, SceneState } from "./scene";
 import type { GraphSnap, SeqSnap } from "../dsl/components";
 import { chartLabelProgress, chartProgress } from "./chart";
 import { averages, decimal } from "../dsl/averages";
+import { counterValue, formatCount } from "./geometry";
 import { area, type Dist } from "../dsl/stats";
 
 const SEEN = 0.05; // opacity / highlight threshold
@@ -49,7 +50,8 @@ function detail(o: SceneObject, s: ObjState): { tag: string; info: string } {
       const points = o.labels.flatMap((label, i) => chartLabelProgress(o, i, chartProgress(o, s, i)) > SEEN ? [`${label}=${o.values[i]}`] : []);
       return { tag: `${o.kind} chart`, info: parts(points.join(", "), hl, points.length > 0 && "slot[0] onward, left to right") };
     }
-    case "counter": return { tag: "counter", info: parts(`${o.prefix ?? ""}${o.to}${o.suffix ?? ""}`, o.label && q(o.label)) };
+    case "share": return { tag: "percent grid", info: parts(`${Math.round(o.value * (s.reveal ?? 1))} of 100 shaded`, s.snap === 1 && `${100-o.value} remaining`, hl) };
+    case "counter": return { tag: "counter", info: parts(formatCount(counterValue(o.from, o.to, s.reveal ?? 1), o.decimals, o.prefix, o.suffix), o.label && q(o.label)) };
     case "flow": return { tag: "flow", info: parts(`nodes ${o.nodes.map(n => q(n.label)).join(", ")}`,
       o.edges.length > 0 && `edges ${o.edges.map(e => `${e.from}→${e.to}${e.label ? ` ${q(e.label)}` : ""}`).join(", ")}`) };
     case "table": {

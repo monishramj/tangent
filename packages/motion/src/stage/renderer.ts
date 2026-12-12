@@ -9,6 +9,7 @@ import { annotationShapes, type Pt } from "./annotate";
 import type { SceneFrame } from "./transition";
 import { DEFAULT_POS, type ObjState, type SceneState } from "./scene";
 import { layoutScene, type Placed } from "./layout";
+import { buildPicture } from "./pictures";
 import { buildAverages } from "./averages";
 import { buildVisual, fitText, MONO, type ChartPoint } from "./visuals";
 import { buildCounter, buildEmoji, buildGif, buildIcon, buildPerson } from "./extras";
@@ -122,6 +123,28 @@ export class SceneRenderer {
             x.t.position.set(x.x, x.y + (1 - e) * fs * rise);
             x.t.scale.set(1 - grow * (1 - e));
           });
+        } };
+      }
+      case "share": {
+        // One background and a bounded fill, independent of the frame rate.
+        const field = new Graphics(), fill = new Graphics();
+        c.addChild(field, fill); this.root.addChild(c);
+        const dot = (g: Graphics, i: number) => g.circle(i % 10 * 10 - 45, Math.floor(i / 10) * 10 - 45, 3.8);
+        for (let i = 0; i < 100; i++) dot(field, i);
+        field.fill(PAPER.white);
+        let last = -1;
+        return { node: c, draw: (s, w, h) => {
+          place(s, w, h);
+          const size = h * .69, count = Math.round(o.value * (s.reveal ?? 1));
+          field.alpha = .22 + (s.snap === 1 ? .72 * (s.snapP ?? 1) : 0);
+          field.scale.set(size / 100); fill.scale.set(size / 100);
+          if (count !== last) {
+            fill.clear();
+            for (let i = 0; i < count; i++) dot(fill, i);
+            if (count) fill.fill(PAPER.accent);
+            last = count;
+          }
+          return [size / 2, size / 2];
         } };
       }
       case "averages": {
@@ -243,6 +266,8 @@ export class SceneRenderer {
       case "line": {
         const g = new Graphics(), lbl = this.text(o.label ?? "", 24);
         lbl.anchor.set(.5); c.addChild(g, lbl);
+        const parcel = o.type === "line" && o.payload ? buildPicture(o.payload, .085) : undefined;
+        if (parcel) c.addChild(parcel.node);
         let labelHeight = 0, tw = 0;
         // connectors sit under the boxes they join (above textures); free lines (guides, strata, leader ticks) keep their order
         if (Array.isArray(o.from) && Array.isArray(o.to)) this.root.addChild(c); else this.root.addChildAt(c, 1);
@@ -255,6 +280,7 @@ export class SceneRenderer {
           };
           const a0 = pt(o.from), b0 = pt(o.to);
           g.clear(); lbl.visible = false;
+          if (parcel) parcel.node.visible = false;
           if (!a0 || !b0) return; // endpoint missing or hidden: draw nothing rather than a line to the centre
           const full = o.type === "line" && o.points ? o.points.map(p => pt(p)!) : routePoints(a0, b0, o.route), len = pathLength(full);
           const trim = (p: string | [number, number], dir: Point) => {
@@ -303,8 +329,16 @@ export class SceneRenderer {
           if (s.pulse !== undefined) { // signal dot travelling from -> to
             const [x, y] = pathPoint(path, s.pulse);
             const strength = Math.min(1, s.pulse * 8, (1 - s.pulse) * 7);
-            g.circle(x, y, sw * 4).fill({ color: ACCENT, alpha: .24 * strength })
-              .circle(x, y, sw * 2).fill({ color: ACCENT, alpha: strength });
+            if (parcel) {
+              parcel.node.visible = true;
+              parcel.node.position.set(x, y - h * .03 * Math.sin(Math.PI * s.pulse));
+              parcel.node.alpha = strength;
+              parcel.draw({ ...s, reveal: 1 }, w, h);
+            } else {
+              const radius = Math.max(sw * 2, h * .012);
+              g.circle(x, y, radius * 2).fill({ color: ACCENT, alpha: .24 * strength })
+                .circle(x, y, radius).fill({ color: ACCENT, alpha: strength });
+            }
           }
         } };
       }
