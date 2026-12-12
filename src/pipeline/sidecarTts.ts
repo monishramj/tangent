@@ -2,8 +2,8 @@ import { traced } from "../devlog";
 import { join, tempDir } from "@tauri-apps/api/path";
 import { z } from "zod";
 
-/** Silence the sidecar puts after every beat but the last (s). Scene-to-scene pauses come from SceneQueue.gapSec. */
-export const BEAT_GAP_SEC = 0.45;
+/** Target pause between sentences including existing quiet (s). Scene-to-scene pauses come from SceneQueue.gapSec. */
+export const BEAT_GAP_SEC = 0.28;
 
 const span = z.object({ start: z.number().nonnegative(), end: z.number().nonnegative() });
 const alignment = z.object({
@@ -14,11 +14,11 @@ const alignment = z.object({
 });
 
 /**
- * One WAV per scene: each segment (spoken beat) is synthesized separately and joined with `gapSec` of silence.
+ * One WAV per scene: each segment (spoken beat) is synthesized separately and joined using measured pauses or a fixed explicit gap.
  * Returns word times and each segment's {start, end} on the WAV's clock.
  * Temp WAVs are played through the scoped Tauri asset protocol (SceneQueue converts the path).
  */
-export async function sidecarTts(segments: string[], options?: { signal?: AbortSignal; sceneId: string; gapSec?: number }) {
+export async function sidecarTts(segments: string[], options?: { signal?: AbortSignal; sceneId: string; gapSec?: number; breathers?: number[] }) {
   const checkAbort = () => {
     if (options?.signal?.aborted) throw new DOMException("TTS aborted", "AbortError");
   };
@@ -28,7 +28,8 @@ export async function sidecarTts(segments: string[], options?: { signal?: AbortS
   checkAbort();
   const response = await traced<unknown>("sidecar_call", "tts_align", {
     method: "tts_align",
-    params: { segments, out_path: outPath, voice: "alba", gap_sec: options?.gapSec ?? BEAT_GAP_SEC },
+    params: { segments, out_path: outPath, voice: "alba", gap_sec: options?.gapSec ?? BEAT_GAP_SEC,
+      ...(options?.gapSec === undefined && segments.length > 1 ? { natural_pauses: true, ...(options?.breathers?.length ? { breathers: options.breathers } : {}) } : {}) },
     timeoutMs: 300_000,
   }, options?.signal);
   checkAbort();

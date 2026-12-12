@@ -19,5 +19,7 @@ export function startSession({ irSection, provider = selectedProvider, ttsAlign 
 }) {
   if (!irSection.markdown.trim()) throw new Error("Section markdown must not be empty");
   const figures = (irSection.figures ?? []).map(f => ({ id: f.id, caption: f.caption, src: convertFileSrc(f.image_path) }));
-  return streamVideo({ sectionMarkdown: irSection.markdown, figures, exercises: irSection.exercises, passages: irSection.passages, sources, provider, ttsAlign, signal, onStatus, onProgress, gifSearch, detail, factCheck: true });
+  const cores = globalThis.navigator?.hardwareConcurrency;
+  const workers = cores && cores <= 4 ? { concurrency: 2, lookahead: 2 } : {};
+  return streamVideo({ ...workers, sectionMarkdown: irSection.markdown, figures, exercises: irSection.exercises, passages: irSection.passages, sources, provider, ttsAlign, signal, onStatus, onProgress, gifSearch, detail, factCheck: true });
 }
