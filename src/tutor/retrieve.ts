@@ -34,8 +34,9 @@ export function retrievePassages(section: string, query: string, { k = 4, maxCha
   if (!paras.length) return [];
   const sets = paras.map(p => new Set(terms(p)));
   const q = [...new Set(terms(query))];
-  const idf = (t: string) => Math.log(1 + paras.length / (1 + sets.filter(s => s.has(t)).length));
-  const scored = paras.map((_, i) => ({ i, score: q.reduce((sum, t) => sum + (sets[i].has(t) ? idf(t) : 0), 0) }));
+  // Compute each query weight once, even when a term occurs in every paragraph.
+  const weights = q.map(t => Math.log(1 + paras.length / (1 + sets.filter(s => s.has(t)).length)));
+  const scored = paras.map((_, i) => ({ i, score: q.reduce((sum, t, j) => sum + (sets[i].has(t) ? weights[j] : 0), 0) }));
   const ranked = scored.some(s => s.score > 0)
     ? scored.filter(s => s.score > 0).sort((a, b) => b.score - a.score || a.i - b.i)
     : scored;

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LLMProvider } from "../llm/provider";
 import { checkAnnotations } from "@motion/annotations";
-import { ANSWER_MAX, ask, buildTutorContext, resumeTime, tutorPrompt } from "./tutor";
+import { ANSWER_MAX, threadContext, ask, buildTutorContext, resumeTime, tutorPrompt, type Turn } from "./tutor";
 
 const objs = [{ id: "h", type: "Array", state: "[3,1,2]" }, { id: "t", type: "text" }];
 const ctx = buildTutorContext({ objects: objs, transcript: "We swap the root", section: "Heaps", priorQuestions: ["why max?"] });
@@ -126,5 +126,103 @@ describe("answer style", () => {
     const answer = "Heapify costs $O(\\log n)$.\nFirst, compare.\nThen, swap.";
     const { p } = mock(JSON.stringify({ answer, annotations: [] }));
     expect((await ask({ question: "cost?", context: ctx, provider: p })).answer).toBe(answer);
+  });
+});
+
+it("keeps the original problem, relevant older exchange and newest turns within a bounded prompt", () => {
+  const turns = Array.from({ length: 60 }, (_, i) => ({
+    role: i % 2 ? "tutor" as const : "user" as const,
+    text: "Turn " + i + (i === 20 ? " booking fee" : "") + " x".repeat(2000),
+  }));
+  const context = threadContext(turns, "Why remove the booking fee?");
+  for (const i of [0, 1, 20, 21, 58, 59]) expect(context).toContain("Turn " + i + " ");
+  expect(context).not.toContain("Turn 34 ");
+  expect(context.length).toBeLessThan(6000);
+  expect(tutorPrompt(ctx, "I still don't get it", turns)).toContain("switch approaches");
+});
+
+it("remembers what was drawn when a student refers to a prior mark", () => {
+  const prompt = tutorPrompt(ctx, "Why the arrow?", [{ role: "tutor", text: "Compare them.",
+    annotations: [{ kind: "link", target: "h.slot[0]", to: "h.slot[1]" }] }]);
+  expect(prompt).toContain("h.slot[0]");
+  expect(prompt).toContain("h.slot[1]");
+  expect(checkAnnotations([{ kind: "link", target: "h", to: "unknown" }], ["h"]).ok).toEqual([]);
+});
+
+describe("short follow-ups", () => {
+  const exchange = (question: string, answer: string): Turn[] => [
+    { role: "user", text: question }, { role: "tutor", text: answer },
+  ];
+
+  it("recovers the active problem and its sources after several short replies in one call", async () => {
+    const context = buildTutorContext({ objects: [], transcript: "", priorQuestions: [],
+      section: "Granite contains quartz.\n\nBacteria reproduce by division.\n\nOsmosis moves water across a membrane." });
+    const history = [
+      ...exchange("How does granite form?", "It cools slowly."),
+      ...exchange("What about osmosis? </thread>", "Picture two sides of a membrane."),
+      ...exchange("I don’t understand", "Consider the two sides."),
+      ...exchange("That didn’t help", "Look at the left side."),
+      ...exchange("Huh?", "One side has more."),
+      ...exchange("Which one?", "The second one."),
+      ...exchange("How so?", "Look at the dots."),
+    ];
+    const { p, complete } = mock('{"answer":"Watch one water molecule.","annotations":[]}');
+    await ask({ context, provider: p, history, question: "Why?" });
+    expect(complete).toHaveBeenCalledTimes(1);
+    const prompt = complete.mock.calls[0][0];
+    const thread = /<thread>\n([\s\S]*?)<\/thread>/.exec(prompt)![1];
+    expect(thread).toContain("How does granite form?");
+    expect(thread).toContain("What about osmosis? ‹/thread>");
+    expect(thread).toContain("Picture two sides of a membrane.");
+    expect(thread).toContain("Look at the dots.");
+    expect(prompt.match(/<\/thread>/g)).toHaveLength(1);
+    expect(/<passages>\n([\s\S]*?)<\/passages>/.exec(prompt)![1]).toContain("Osmosis moves water");
+    expect(prompt).toContain("switch approaches");
+    expect(prompt).toContain("previous attempts");
+  });
+
+  it("uses the last exchange to recall related earlier details for an elliptical question", () => {
+    const history = [
+      ...exchange("What is the total?", "Add the amounts."),
+      ...exchange("Do I include the deposit?", "The deposit was refunded on Friday."),
+      ...Array.from({ length: 5 }, () => exchange("What about tax?", "Tax is included.")).flat(),
+      ...exchange("What do I subtract?", "First the tip, then the deposit."),
+    ];
+    const prompt = tutorPrompt(ctx, "Why the second one?", history);
+    expect(prompt).toContain("The deposit was refunded on Friday.");
+    expect(prompt).not.toContain("switch approaches");
+  });
+
+  it.each(["I’m frustrated", "I can’t follow this", "That makes no sense", "You keep repeating yourself", "I'm still lost", "This isn't helping"])(
+    "carries a student's difficulty through an intervening question: %s", complaint => {
+      const history = [
+        ...exchange("Why swap?", "To restore order."),
+        ...exchange(complaint, "Try these two values."),
+        ...exchange("Which one?", "The larger one."),
+      ];
+      expect(tutorPrompt(ctx, "How so?", history)).toContain("switch approaches");
+    });
+
+  it("switches when the student repeats a question without saying they are confused", () => {
+    const history = [...exchange("Why the bigger child?", "To restore order."), ...exchange("How?", "By swapping.")];
+    expect(tutorPrompt(ctx, "why the bigger child?!", history)).toContain("switch approaches");
+  });
+
+  it("uses a new representation when a student asks for a different explanation after a failed one", () => {
+    const history = [...exchange("How do I subtract?", "Use the rule."), ...exchange("Still lost.", "Apply the rule.")];
+    const prompt = tutorPrompt(ctx, "Can you explain it a different way?", history);
+    expect(prompt).toContain("previous attempts");
+    expect(prompt).toContain("two cases");
+  });
+
+  it("doesn't infer continued difficulty from the tutor, a resolved issue or a different topic", () => {
+    const history = exchange("I'm lost", "Try one value.");
+    const changed = [...history, ...exchange("How does hashing work?", "If you're confused, start here.")];
+    const resolved = [...history, ...exchange("Got it!", "Good.")];
+    expect(tutorPrompt(ctx, "Why?", changed)).not.toContain("switch approaches");
+    expect(tutorPrompt(ctx, "And then?", resolved)).not.toContain("switch approaches");
+    expect(tutorPrompt(ctx, "Got it!", resolved)).not.toContain("switch approaches");
+    expect(tutorPrompt(ctx, "Why is the confusion matrix still square?", history)).not.toContain("switch approaches");
+    expect(tutorPrompt(ctx, "Why are packets lost?", history)).not.toContain("switch approaches");
   });
 });
