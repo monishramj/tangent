@@ -15,8 +15,8 @@ Unit: one video per textbook section (5-12 min). Default path needs zero input: 
 
 ## Architecture
 ```
-PDF -> Docling IR (cached) -> Outline -> Script (beats) -> math-to-speech -> TTS -> forced alignment
-   -> template/DSL scenes -> compiler + validator -> PixiJS player (audio clock) <- Tutor (interrupts)
+PDF -> Docling IR (cached) -> paired speech and visual cues -> fact check
+   -> speech + alignment alongside validated template expansion -> compiler -> PixiJS player (audio clock) <- Tutor
 ```
 - Shell: Tauri (Rust core, WKWebView), Python sidecar via uv (Docling, PocketTTS, MMS_FA) -> [packaging](docs/areas/packaging.md)
 - Ingest: PDF -> IR with passages/bboxes, lazy formulas -> [ingest](docs/areas/ingest.md)
@@ -34,7 +34,7 @@ PDF -> Docling IR (cached) -> Outline -> Script (beats) -> math-to-speech -> TTS
 
 ## Current state (2026-11-15)
 - v0.1.2 published (GitHub Releases, Tauri updater); v0.1.3 built locally, not published.
-- Pipeline works end to end: PDF -> IR (background FIFO preparation) -> script -> templated scenes -> TTS -> streamed playback -> saved bundles.
+- Pipeline works end to end: PDF -> IR (background FIFO preparation) -> paired narration and drawings -> TTS + template expansion -> streamed playback -> saved bundles.
 - Lazy formula decoding (only for selected sections), fp32 formula model, background-QoS ingest.
 - Library, Settings, keybinds registry, native macOS menu bar, multi-PDF upload, textbook follow-along done.
 - Next: dogfooding on STAT 350; executing `docs/v1-plan.md`.
@@ -50,7 +50,7 @@ PDF -> Docling IR (cached) -> Outline -> Script (beats) -> math-to-speech -> TTS
 
 ## Decisions (one-liners; full log in docs/history.md)
 - Parser Docling (MIT); voice PocketTTS alba; LLM Claude by default (Haiku/Sonnet), optional Codex (Sol/Astra), Antigravity experimental (tools can't be disabled: sandbox + kill on any tool step), strong tier for scripts. Keep Claude allowlists in `llm.rs` and `claudeCli.ts` in sync.
-- Templates first over raw DSL; picture templates over flowcharts (max 1 diagram/scene).
+- Pair speech with template data. Keep a drawing across lines and audio chunks when the explanation continues.
 - Computed visuals and numeric grounding are deterministic; fail closed per beat, not per video.
 - No API keys stored until needed; secrets are owner-only files, only `giphy` webview-readable.
 - PDF pages render in Rust (PDFium + disk cache); ingest uses Docling `auto` device.
@@ -58,13 +58,13 @@ PDF -> Docling IR (cached) -> Outline -> Script (beats) -> math-to-speech -> TTS
 - Sidecar capped at ~30% cores, nice 10, orphan-proof; never respawn mid-job.
 - Native menu forwards through the same keybind dispatch; only modifier bindings become accelerators.
 - Personal macOS build: ad-hoc signing + minisign updater key, silent check, user-confirmed install.
-- Home is sources first; lowercase heading only on "library"; videos belong to their PDF.
+- Home opens the searchable library with folder navigation. Videos belong to their source.
 - Scope cut 2026-11-15: branches, voice, extra components/styles, web capture out of v1; MP4/editor/meter/Klipy to v2.
 
 ## Working conventions
 - **Notes convention:** read this file + only the area notes your spec names. On finishing, prepend one dated Log entry (<= 6 lines: what, evidence, not verified) to each area touched and one line to `docs/history.md`. Edit `CLAUDE.md` only when a rule, architecture line, scope, open issue or decision changes. Hook (`.githooks/pre-commit`, enable with `git config core.hooksPath .githooks`): code changes must stage `docs/history.md` or a `docs/areas/*.md`; `CLAUDE.md` must stay <= 10 000 bytes. `--no-verify` is the escape.
 - Double-check work; be precise; push back on bad ideas. Smallest thing that de-risks the next unknown; no speculative abstractions.
-- Speech-first script, word-anchored timing and computed visuals are non-negotiable.
+- Write for the ear alongside the drawing. Anchor motion to spoken words and compute data changes.
 - **Agentic work goes through Orca, not native subagents.** Use the `orchestration` skill (`orca orchestration worker-start --agent codex|claude`), one worktree per parallel branch (`--worktree new-child`). Workers run GPT Sol 6.1 (Codex/Cursor) or Claude Sonnet; Opus only as the coordinator. Cursor takes full self-contained jobs (it can't spawn helpers); Gemini small specified jobs only.
 - **CPU:** up to 4-5 workers; wrap heavy commands (builds, full tests) in `scripts/heavy.sh` (max 2 at once) and run `scripts/reap.sh --kill-orphans` before finishing (see `docs/ops.md`). `nice -n 10`, `cargo -j3`, `vitest --maxWorkers=2`; no model runs, dev servers or parallel headless browsers. Visual checks: one Orca browser window.
 - See `README.md` for run/test/debug; `[webview]` lines in the `tauri dev` terminal show pipeline status.

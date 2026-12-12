@@ -120,3 +120,21 @@ it("a retired context is closed and replaced on the next gesture", () => {
     expect(made[0].close).toHaveBeenCalledTimes(1);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it("ignores late decodes after a seek and releases the old scene", async () => {
+  const { ctx } = fakeCtx();
+  const loads: ((b: AudioBuffer) => void)[] = [];
+  const clock = new BufferClock(() => new Promise(resolve => loads.push(resolve)), ctx);
+  expect(loads).toHaveLength(0);
+  clock.setBuffered(true);
+  clock.setBuffered(false);
+  clock.setBuffered(true);
+  loads[0]({ duration: 12 } as AudioBuffer);
+  await Promise.resolve();
+  expect(clock.readyState).toBe(0);
+  loads[1]({ duration: 9 } as AudioBuffer);
+  await Promise.resolve();
+  expect(clock.duration).toBe(9);
+  clock.setBuffered(false);
+  expect(clock.duration).toBeNaN();
+});

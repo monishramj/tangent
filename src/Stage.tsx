@@ -1,55 +1,61 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import "pixi.js/unsafe-eval"; // CSP has no 'unsafe-eval': Pixi's eval-free shader/uniform path
 import { Application } from "pixi.js";
 import "katex/dist/katex.min.css";
+import { PAPER } from "@motion/stage/paper";
 import type { Timeline } from "@motion/dsl/compile";
 import type { Scene } from "@motion/dsl/schema";
 import { SceneRenderer } from "@motion/stage/renderer";
 import type { Annotation } from "@motion/annotations";
-import { applyEventsAt } from "@motion/stage/scene";
-import { sceneTransition } from "@motion/stage/transition";
+import { frameSchedule } from "@motion/stage/pacing";
+import { displayedFrame } from "@motion/stage/board";
 
-const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const css = (name: string) => name === "--fg" ? PAPER.white : PAPER.black;
 
 // `drawRef.current(t)` is filled once Pixi is ready: update the scene to t, then render (on demand; the ticker never runs).
 // `snapshotRef.current(maxW?)` resolves a base64 PNG (no `data:` prefix) of the current frame, or null: full size for the
 // tutor, small (`maxW`) for checkpoint thumbnails.
 // It captures the Pixi canvas only: KaTeX and gif DOM overlays are not in it.
 type Props = {
-  previous?: { scene: Scene; timeline: Timeline };
-  scene: Scene; timeline: Timeline; drawRef: RefObject<((t: number) => void) | null>; annotateRef?: RefObject<((a: Annotation[]) => void) | null>;
-  timeRef?: RefObject<number>; snapshotRef?: RefObject<((maxW?: number) => Promise<string | null>) | null>;
+  scene: Scene; timeline: Timeline; drawRef: RefObject<((t: number) => void) | null>; annotations?: Annotation[];
+  gifReadyRef?: RefObject<Set<string>>; timeRef?: RefObject<number>; snapshotRef?: RefObject<((maxW?: number) => Promise<string | null>) | null>;
 };
 const SNAP_MAX_W = 1280; // plenty for a vision model, and keeps the prompt small
 
-export default function Stage({ scene, timeline, previous, drawRef, annotateRef, timeRef, snapshotRef }: Props) {
+export default function Stage({ scene, timeline, drawRef, annotations, timeRef, snapshotRef, gifReadyRef }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const math = useRef<HTMLDivElement>(null);
 
   const app = useRef<Application | null>(null);
+  const repaint = useRef<(() => void) | null>(null);
+  const renderer = useRef<SceneRenderer | null>(null);
   const [ready, setReady] = useState(false);
 
-  useEffect(() => {
+  // Swap the canvas content and DOM overlays together before the browser can paint.
+  // Each scene owns exactly one renderer, including when seeking backward.
+  useLayoutEffect(() => {
     const a = app.current;
     if (!ready || !a) return;
-    const oldLayer = document.createElement("div"), newLayer = document.createElement("div");
-    oldLayer.className = newLayer.className = "absolute inset-0";
-    math.current!.append(oldLayer, newLayer);
-    const old = previous ? new SceneRenderer(a, previous.scene, oldLayer, css) : null;
-    const r = new SceneRenderer(a, scene, newLayer, css);
-    const oldState = previous ? applyEventsAt(previous.scene, previous.timeline, previous.timeline.totalSec) : null;
+    const clips = new Set<string>();
+    if (gifReadyRef) gifReadyRef.current = clips;
+    const r = new SceneRenderer(a, scene, math.current!, css, id => {
+      clips.add(id);
+      if (renderer.current === r) draw(last);
+    });
     let last = timeRef?.current ?? 0;
+    const needsFrame = frameSchedule(scene, timeline);
     const draw = (t: number) => {
       last = t;
-      const frames = sceneTransition(t);
-      if (old && oldState) old.draw(oldState, frames.outgoing, false);
-      r.draw(applyEventsAt(scene, timeline, t), old ? frames.incoming : { x: 0, opacity: 1 }, false);
-      a.render();
+      r.draw(displayedFrame(scene, timeline, t, clips));
     };
     const onResize = () => draw(last);
     a.renderer.on("resize", onResize);
-    drawRef.current = draw;
-    if (annotateRef) annotateRef.current = (an) => { r.setAnnotations(an); draw(last); };
+    repaint.current = () => draw(timeRef?.current ?? last);
+    drawRef.current = t => {
+      if (needsFrame(last, t)) draw(t);
+      else last = t;
+    };
+    renderer.current = r;
     // Re-render and copy in the same task: the WebGL drawing buffer is only guaranteed until the frame is presented.
     if (snapshotRef) snapshotRef.current = async (maxW = SNAP_MAX_W) => {
       try {
@@ -64,35 +70,51 @@ export default function Stage({ scene, timeline, previous, drawRef, annotateRef,
         return url.startsWith("data:image/png;base64,") ? url.slice("data:image/png;base64,".length) : null;
       } catch { return null; }
     };
-    draw(last);
     return () => {
       a.renderer.off("resize", onResize);
       drawRef.current = null;
-      if (annotateRef) annotateRef.current = null;
+      repaint.current = null;
+      renderer.current = null;
       if (snapshotRef) snapshotRef.current = null;
-      r.destroy(); old?.destroy();
-      oldLayer.remove(); newLayer.remove();
+      r.destroy();
     };
-  }, [ready, scene, timeline, previous, drawRef, annotateRef, timeRef, snapshotRef]);
+  }, [ready, scene, timeline, drawRef, timeRef, snapshotRef, gifReadyRef]);
+
+  useLayoutEffect(() => {
+    renderer.current?.setAnnotations(annotations ?? []);
+    repaint.current?.();
+  }, [ready, scene, timeline, annotations, drawRef, timeRef]);
 
   // Declared after the renderer effect so unmount destroys the renderer first, then the app.
   // One Pixi app for the Stage's life; scene changes swap only the renderer (no destroy/re-init, no blank frame).
   useEffect(() => {
     const a = new Application();
     let inited = false, dead = false; // StrictMode runs effect, cleanup, effect: drop the first init
-    a.init({ background: css("--bg"), resizeTo: host.current!, antialias: true, autoStart: false }).then(() => {
+    // Bound the drawing buffer on large displays with few CPU cores. CSS
+    // dimensions and DOM math stay at their original resolution.
+    const lowPower = navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4;
+    const box = host.current!;
+    const dimensions = () => {
+      const width = box.clientWidth || 1, height = box.clientHeight || 1;
+      const resolution = lowPower ? Math.min(1, Math.sqrt(1_280 * 720 / (width * height))) : 1;
+      return { width, height, resolution };
+    };
+    a.init({ background: css("--bg"), ...dimensions(), autoDensity: true, antialias: true, autoStart: false }).then(() => {
       inited = true;
       if (dead) return a.destroy(true);
       host.current!.insertBefore(a.canvas, math.current);
       app.current = a;
       setReady(true);
     });
-    // Pixi's resizeTo only listens to window resize; the box also shrinks when the side panel opens.
+    // Measure the video itself so opening the side panel does not force a
+    // small canvas to render at the resolution of a much larger window.
     let resizeFrame = 0;
     const ro = new ResizeObserver(() => {
       if (!resizeFrame) resizeFrame = requestAnimationFrame(() => {
         resizeFrame = 0;
-        if (inited && !dead) a.resize();
+        if (!inited || dead) return;
+        const { width, height, resolution } = dimensions();
+        a.renderer.resize(width, height, resolution);
       });
     });
     ro.observe(host.current!);
