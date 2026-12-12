@@ -21,3 +21,23 @@ def test_merge_offsets_word_times_by_segment_start():
 
 def test_alignable_drops_tokens_without_letters():
     assert alignable("Hello, 42 !!! it's") == [("Hello,", "hello"), ("it's", "it's")]
+
+
+def test_pause_budget_accounts_for_prosody_and_existing_quiet():
+    from tangent_sidecar.tts import narration_gaps
+
+    aligned = [[{"start": .05, "end": .95}]] * 3 + [[{"start": .4, "end": .9}]]
+    gaps = narration_gaps(["Why?", "We moved.", "So we're closer.", "Done."],
+                          [1000] * 4, aligned, .28, rate=1000)
+    assert gaps == [340, 82, 0]
+    assert layout_segments([1000] * 4, gaps)[1] == 4422
+
+
+def test_cutaway_gets_space_on_both_sides_without_doubling_existing_silence():
+    from tangent_sidecar.tts import narration_gaps
+
+    aligned = [[{"start": .05, "end": .95}]] * 3
+    assert narration_gaps(["Look.", "Like this.", "So now."], [1000] * 3, aligned, .28,
+                          rate=1000, breathers=[1]) == [260, 360]
+    assert narration_gaps(["Look.", "Like this.", "So now."], [1600] * 3, aligned, .28,
+                          rate=1000, breathers=[1]) == [0, 0]

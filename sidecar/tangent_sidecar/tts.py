@@ -46,13 +46,33 @@ def alignable(text):
     return [(w, n) for w, n in pairs if n]
 
 
+def narration_gaps(texts, lengths, alignments, target, rate=SAMPLE_RATE, breathers=()):
+    """Top up the pause already recorded by the voice. Never trim spoken audio."""
+    gaps = []
+    for i, text in enumerate(texts[:-1]):
+        tail = max(0, lengths[i] / rate - alignments[i][-1]["end"])
+        lead = max(0, alignments[i + 1][0]["start"])
+        pause = target
+        if text.rstrip().endswith("?"):
+            pause += 0.16  # leave time to think before the answer
+        elif re.match(r"^(so|and|but|because|then|which)\b", texts[i + 1].strip(), re.I):
+            pause *= 0.65
+        # Keep the analogy and the return to the example on the audio clock.
+        if i in breathers:
+            pause = max(pause, 0.46)
+        elif i + 1 in breathers:
+            pause = max(pause, 0.36)
+        gaps.append(round(max(0, pause - tail - lead) * rate))
+    return gaps
+
+
 def layout_segments(lengths, gap_samples):
     """Sample spans for segments laid end to end with `gap_samples` of silence between them
     (none after the last). Returns ([(start, end), ...], total_samples)."""
     spans, at = [], 0
     for i, n in enumerate(lengths):
         if i:
-            at += gap_samples
+            at += gap_samples[i - 1] if isinstance(gap_samples, list) else gap_samples
         spans.append((at, at + n))
         at += n
     return spans, at
@@ -92,6 +112,9 @@ def _params(params):
     gap = params.get("gap_sec", DEFAULT_GAP_SEC)
     if isinstance(gap, bool) or not isinstance(gap, (int, float)) or not 0 <= gap <= MAX_GAP_SEC:
         raise ValueError(f"gap_sec must be a number between 0 and {MAX_GAP_SEC}")
+    breathers = params.get("breathers", [])
+    if not isinstance(breathers, list) or any(type(i) is not int or not 0 <= i < len(segments) for i in breathers):
+        raise ValueError("breathers must list segment indices")
     return segments, voice, float(gap)
 
 
@@ -124,7 +147,10 @@ def tts_align(params):
                                 for (w, _), sp in zip(keep, spans, strict=True)])
             clips.append(audio.astype(np.float32))
 
-        layout, total = layout_segments([len(c) for c in clips], round(gap_sec * SAMPLE_RATE))
+        lengths = [len(c) for c in clips]
+        gaps = (narration_gaps(segments, lengths, per_segment, gap_sec, breathers=params.get("breathers", ()))
+                if params.get("natural_pauses") is True else round(gap_sec * SAMPLE_RATE))
+        layout, total = layout_segments(lengths, gaps)
         out = np.zeros(total, dtype=np.float32)
         for clip, (start, end) in zip(clips, layout):
             out[start:end] = clip

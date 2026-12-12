@@ -5,10 +5,10 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 
 ## Contract
 
-### Reaction gifs
-- The LLM may emit an optional `reaction` intent ("mind blown", "wait, what?", "satisfying click") at a beat. Use sparingly, **≤ ~1 per 45–60 s**, never mid-explanation.
-- **Providers: GIPHY + Klipy** behind a GIF provider interface (Tenor is out; Google discontinued its public API in 2026). Personal API keys; for OSS, users bring their own.
-- Local cache of hits + a **banned list** (blocked gifs/terms). Gifs render framed in the style pack (vignette/frame), not raw.
+### GIFs
+- With a GIPHY key, the writer can request a short analogy, reaction or pause between dense ideas. The explanation must work without the clip.
+- A shared deadline covers search and a simpler query. Try up to three animated images. Keep the board visible until an image loads and restore it on the next line.
+- Blocked terms, timeouts and missing images leave the illustration on screen. A cutaway can use a short, relaxed line with measured breathing room.
 
 ### Voices (open source, local)
 - **Current choice: PocketTTS `alba`** (MIT code, CC-BY-4.0 weights), local CPU synthesis. Selected in the narration comparison; MMS_FA still supplies word timestamps.
@@ -22,10 +22,10 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 ### Streaming
 - Scene N plays while N+1 generates. Time-to-first-frame ≈ one scene's generation (~10–20 s target).
 - Invariant: per-scene generation (script → TTS → align → DSL → compile) < scene playback time. Keep ≥1 scene of buffer; show a buffering state if starved.
-- Script generation is two Sonnet calls: an opening of exactly 3 beats plus a short remaining outline, then the rest with the accepted opening text as context. Scene 1 TTS/DSL overlaps the second call; later groups append without changing the first scene.
+- The opening request pairs three spoken lines with drawings and a short outline. Continue with the opening as context. Split long single-source selections on passage boundaries, retaining the question, recent lines and latest drawing.
 - Both parts use the same speech and numeric gates. A lexical join guard repairs/cuts repeated definitions or explanatory sentences; it cannot recognize every paraphrase. Part 2 transport failures retry once, then emit an ordered error so the saved video is Partial and already playing scenes remain usable.
 - Dev logs stamp `script-part-1-start/ready`, `script-part-2-start/ready/failed`, and `first-scene-ready` with elapsed milliseconds from script start. These measure generation readiness, not the first audible frame.
-- Parallelize: TTS for beat k runs while the DSL for beat k−1 is generated/compiled.
+- Run speech alongside drawing expansion. Valid paired plans cost no designer request. Ask for specialized drawings or repairs only when needed.
 
 ### Checkpoint questions (v1)
 - Shown at the ends of segments. **Source exercises first** (end-of-section problems, slide practice problems, zyBook participation activities). Generate only when the source has none for that segment, and **label it as generated**.
@@ -39,7 +39,7 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 - **Provider interface from day one:** `ClaudeCodeCLI` (backend #1), `Ollama` (local fallback + tutor fast path), API-key providers (Claude/Gemini/OpenAI) for other users and later.
 - **Ollama (open):** the first-launch screen does not offer it. Add the row when a real local `complete()` works.
 - Budget constraint: nothing beyond Claude Pro should cost money by default.
-- **API keys (deferred):** none are needed yet, so no storage is built. When the first provider needs one (GIPHY/Klipy, Anthropic or other API-key providers), store it behind `get_secret`/`set_secret` Tauri commands (now an owner-only file `<appData>/secrets/<name>`, 0600; the Keychain was dropped 2026-11-10 because unsigned dev builds prompted for the login password on every read; revisit Keychain/encryption once builds are signed). `get_secret` only returns allowlisted names (`WEBVIEW_READABLE` in `store.rs`, just `giphy`: GIPHY keys are designed for client-side use); any other key is write-only from the webview and read only in Rust. Pass keys to the sidecar at spawn. Never put keys in the repo, `.env` files, or plain app settings. `.env*` is gitignored only as a safety net. The Claude Pro path (`claude -p`) needs no key.
+- GIPHY uses the Tauri secret commands. Local storage holds only an availability flag.
 
 ### Step 12 fact-check measurement (2026-11-16)
 
@@ -74,6 +74,16 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-12 Read prices, units and ratios aloud with their context. Give cutaways space after allowing for existing silence.
+  All 157 speech tests and five model-free sidecar layout checks passed. Voice quality still needs a listening pass.
+- 2026-12-12 The writer pairs each spoken beat with a drawing, a continuation or a specialist direction. The checker also sees short factual labels.
+  Long sections can start playing during later writing requests. A serial speech queue overlaps visual work.
+  Integration tests exercise word cues, retries, continuity and a slow final request. Five pure Python timing tests passed.
+  GIPHY responses, speech timings and the writer were simulated. No model speed or fact-check accuracy measurement on the new prompt.
+- 2026-12-12 The script follows one source example and reserves long lists and calculations for the visual plan.
+  Grouping keeps questions and continuations together within the existing scene count. The designer omits narration and gets one repair.
+  On large chapters the checker keeps citations, neighbors and lexical matches. Uncited scenes keep the full source.
+  The speech queue runs one job at a time alongside visual work. Measured silence, punctuation and sentence openings guide pauses.
 - 2026-11-18 Antigravity is selectable as **experimental**. agy 1.5.9 print mode always has tools (run_command, write_file, search_web, ...) and runs them unasked; no flag/session setting disables them (`disabledTools`, `pluginsDisabled` rejected; `--mode plan` ignored), and `write_file` ignores `--sandbox` (wrote to ~ in a probe). Tangent runs `agy --sandbox --disable-slash-commands` with stream-json stdin in an empty temp dir, and `collect` kills the tree on any step other than user_input/agent_response (beat write_file 3/3 live). Models gemini-3.8-flash-medium/high; no photos; no login probe. Calls are saved in agy history. Not verified: a full generation on agy (it may reach for tools and get killed).
 - 2026-11-18 Checkpoint generate + grounding calls get a 300 s timeout (was the 120 s default); a 7-PDF, 67-scene video timed out and shipped with no checkpoints (dev.log 03:35:05). Not verified: a long run after the change.
 - 2026-11-18 Claude remains the default. Codex uses GPT-6.2 Sol for fast calls and GPT-6.2 Astra for scripts.
