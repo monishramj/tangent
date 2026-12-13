@@ -28,11 +28,21 @@ export async function saveGiphyKey(value: string): Promise<void> {
 }
 export const resetGiphyKey = () => { key = undefined; };
 
+// GIPHY limits q to 50 characters. Slice by code point so encoding a cut
+// emoji cannot abort an entire scene's lookups.
+function searchTerm(query: string) {
+  const normalized = query.trim().replace(/\s+/g," ");
+  const chars = Array.from(normalized);
+  if (chars.length <= 50) return normalized;
+  const first = chars.slice(0,50).join("");
+  return first.replace(/\s+\S*$/, "").trim() || first;
+}
+
 /** Prefer small animated renditions. Keep a few different hits for offline or broken CDN links. */
 export function giphySearch(apiKey: string, fetchFn: typeof fetch = fetch): GifSearch {
   return async (query, signal) => {
-    const q = query.trim().replace(/\s+/g, " ").slice(0, 80);
-    if (!q || BANNED.test(q)) return null;
+    const q = searchTerm(query);
+    if (!q || !apiKey.trim() || BANNED.test(query)) return null;
     const simple = q.replace(/\b(?:a|an|the|is|are|gif|meme|animation|animated|funny|clip)\b/gi, " ").replace(/\s+/g, " ").trim();
     const shorter = simple === q && q.split(" ").length > 2 ? q.split(" ").slice(-2).join(" ") : simple;
     for (const term of new Set([q, shorter])) {
@@ -40,12 +50,18 @@ export function giphySearch(apiKey: string, fetchFn: typeof fetch = fetch): GifS
       const url = `https://api.giphy.com/v1/gifs/search?api_key=${encodeURIComponent(apiKey)}&q=${encodeURIComponent(term)}&limit=5&rating=pg-13&lang=en`;
       const r = await fetchFn(url, { signal });
       if (!r.ok) return null;
-      const hits = ((await r.json()) as { data?: { images?: Record<string, { url?: string }> }[] }).data ?? [];
+      const hits = ((await r.json()) as { data?: { id?:string; images?: Record<string, { url?: string }> }[] })?.data;
+      if (!Array.isArray(hits)) return null;
+      const seen = new Set<string>();
       const urls = new Set<string>();
       for (const hit of hits) {
-        for (const size of ["fixed_height", "downsized", "downsized_medium", "fixed_width", "original"]) {
-          const src = hit.images?.[size]?.url;
-          if (src?.startsWith("https://") && !urls.has(src)) { urls.add(src); break; }
+        if (!hit?.images || (hit.id && seen.has(hit.id))) continue;
+        for (const size of ["fixed_height", "fixed_width", "downsized", "downsized_medium", "original"]) {
+          const src = hit.images[size]?.url;
+          if (typeof src !== "string" || !src.startsWith("https://")) continue;
+          if (hit.id) seen.add(hit.id);
+          urls.add(src);
+          break;
         }
         if (urls.size >= 3) break;
       }
@@ -67,11 +83,12 @@ export async function resolveGifs(scene: Scene, search: GifSearch | null, signal
     const pending = new Map<string, ReturnType<GifSearch>>();
     const lookups = scene.objects.map(async o => {
       if (o.type !== "gif" || o.src || !o.query) return;
-      const query = o.query.trim();
-      if (!query || BANNED.test(query)) return;
+      const query = searchTerm(o.query);
+      if (!query || BANNED.test(o.query)) return;
+      const key = query.toLowerCase();
       try {
-        if (!pending.has(query)) pending.set(query, search(query, controller.signal));
-        const hit = await pending.get(query);
+        if (!pending.has(key)) pending.set(key, search(query, controller.signal));
+        const hit = await pending.get(key);
         if (!hit || controller.signal.aborted) return;
         const [src, ...others] = Array.isArray(hit) ? hit : [hit];
         if (src) o.src = src;

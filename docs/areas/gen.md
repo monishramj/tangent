@@ -74,6 +74,7 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-13 Capped GIF terms at 50 characters and deduplicated equivalent lookups and results. 96 media, replay, stage and pipeline checks passed. Public GIPHY results and live CDN tested. Authenticated API search pending a configured key.
 - 2026-12-13 Added an optional level drawing when the passage supports a changing measurement. Verified support checks for small values. 187 targeted tests passed. No live model run.
 - 2026-12-12 The writer now considers equal division and subdividing fractions among 31 specialist options. Grouped items and fraction shapes default to the subject of the lesson. 283 focused tests passed including the registered variants. No live writing pass.
 - 2026-12-12 Ranked 29 specialist animations using local passage cues. The first writer gets up to four relevant options in 480 characters, discounts recent choices and can keep the current scene. 129 tests passed including compiling every suggested sample without a designer call. No measurement of live writing frequency yet.

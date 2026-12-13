@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-13 Tightened GIF lookups and verified fallback and silent omission in the player.
 - 2026-12-13 Improved tutor follow-ups and marked only visible code lines and data points.
 - 2026-12-13 Matched animated books, people and levels to source-backed operations and measurements.
 - 2026-12-12 Added word-timed division and equivalent fractions with movable objects, live tutor targets and seven visual variants.
