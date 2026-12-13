@@ -395,7 +395,7 @@ export class SceneRenderer {
             if (t.label !== `${size}:${value}`) { fitText(t, value, size*.84, size*.8, size*.45); t.label = `${size}:${value}`; }
             t.style.fill = PAPER.ink;
             t.position.copyFrom(g.position);
-            this.setPoint(`${o.id}.slot[${i}]`, s.x*w+x*s.scale, s.y*h+g.y*s.scale, size/2*s.scale);
+            if (g.alpha > .05) this.setPoint(`${o.id}.slot[${i}]`, s.x*w+x*s.scale, s.y*h+g.y*s.scale, size/2*s.scale);
           });
         } };
       }
@@ -446,7 +446,7 @@ export class SceneRenderer {
             labels[i].alpha = window01(reveal, .35, .9);
             if (labels[i].label !== String(r)) { fitText(labels[i], n.keys.join(","), r*1.4, r*1.4, r*.9); labels[i].label = String(r); }
             labels[i].style.fill = PAPER.ink;
-            for (const k of n.keys) this.setPoint(`${o.id}.val(${k})`, s.x*w+x*s.scale, s.y*h+y*s.scale, r*s.scale);
+            if (labels[i].alpha > .05) for (const k of n.keys) this.setPoint(`${o.id}.val(${k})`, s.x*w+x*s.scale, s.y*h+y*s.scale, r*s.scale);
           });
         } };
       }
@@ -561,7 +561,7 @@ export class SceneRenderer {
       const b = this.boundsOf(id, st.objects);
       if (!b) continue;
       const [x0, y0, x1, y1] = b;
-      this.pts.set(id, { container: def.type === "chart", x: (x0+x1)/2, y: (y0+y1)/2, r: Math.max(x1-x0, y1-y0)/2, rx: (x1-x0)/2, ry: (y1-y0)/2 });
+      this.pts.set(id, { container: ["chart","code","Array","Tree","Stack","Queue","LinkedList","Graph","groups","fraction","level","averages"].includes(def.type), x: (x0+x1)/2, y: (y0+y1)/2, r: Math.max(x1-x0, y1-y0)/2, rx: (x1-x0)/2, ry: (y1-y0)/2 });
     }
     this.rings.clear();
     for (const s of st.objects.values()) if (s.visible && s.ring) this.rings.circle(s.x*w, s.y*h, (.12+.06*s.ring)*h*s.scale).stroke({ color: this.fg, width: 3, alpha: 1-s.ring });
@@ -585,7 +585,10 @@ export class SceneRenderer {
     // The DOM layer already carries the camera matrix, so express the same viewport in its local coordinates.
     const left = -tx / sx, right = (w - tx) / sx, top = -ty / camera.zoom, bottom = (h - ty) / camera.zoom;
     this.mathLayer.style.clipPath = `polygon(${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px)`;
-    for (const [key] of this.pts) if (!st.objects.get(key.split(".")[0])?.visible) this.pts.delete(key);
+    for (const [key] of this.pts) {
+      const owner = st.objects.get(key.split(".")[0]);
+      if (!owner?.visible || owner.opacity <= .05) this.pts.delete(key);
+    }
     for (const pt of this.pts.values()) { pt.x = pt.x*sx+tx; pt.y = pt.y*camera.zoom+ty; pt.r *= camera.zoom; if (pt.rx) pt.rx *= sx; if (pt.ry) pt.ry *= camera.zoom; }
     this.paintAnnotations(w, h);
     if (render) this.app.render();

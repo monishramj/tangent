@@ -19,6 +19,7 @@ export type TutorContext = {
   prompt: string;
   /** Object ids annotations may target. */
   ids: string[];
+  slots?: ReadonlyMap<string, number[]>;
   section: string;
   nowSaying: string;
   currentPassages: string[];
@@ -30,7 +31,7 @@ const lastWords = (text: string, n: number) => {
 };
 
 export function buildTutorContext(i: {
-  objects: { id: string; type: string; state?: string }[];
+  objects: { id: string; type: string; state?: string; slots?: number[] }[];
   transcript: string; // narration up to the current word
   section: string;
   priorQuestions: string[];
@@ -39,6 +40,12 @@ export function buildTutorContext(i: {
   nowSaying?: string; // nowSayingAt(lines, t): the sentence playing when the student paused
 }): TutorContext {
   const ids = i.objects.map(o => o.id);
+  const slots = new Map(i.objects.flatMap(o => o.slots ? [[o.id, o.slots] as const] : []));
+  const targets = ids.filter(id => ID.test(id)).map(id => {
+    const indexes = slots.get(id);
+    if (!indexes?.length) return id;
+    return id + " (slots " + (indexes.every((n,i)=>n===i) && indexes.length>2 ? "0–"+(indexes.length-1) : indexes.join(",")) + ")";
+  });
   const screen = i.sceneDescription?.trim()
     || (i.objects.length ? i.objects.map(o => `${o.id} (${o.type})${o.state ? ": " + o.state : ""}`).join("\n") : "(nothing on screen)");
   const nowSaying = i.nowSaying?.trim() ?? "";
@@ -48,16 +55,16 @@ export function buildTutorContext(i: {
 Read the latest exchange in light of the student's last concrete problem. Resolve 'that', 'why?' and 'the second one' against what you just said. A follow-up should add the missing link. If an earlier answer was wrong, correct it plainly. If two interpretations remain, ask one concrete clarifying question.
 If they sound lost or frustrated, acknowledge the specific snag briefly. Slow down, change the example or representation, and explain one smaller step without repeating yourself. Never tell them it is easy. Check understanding with one low-pressure question only when useful.
 Use the passages and narration for factual claims. If the section doesn't cover it, say so and distinguish general help. Never invent facts, quotes, figures or page numbers. Illustrations must be clearly hypothetical. Explain a calculation's meaning before giving a result. Use inline LaTeX like $O(n \\log n)$, escape JSON backslashes, no markdown headings, bold or fences.
-When useful, teach directly on the paused frame. Name the object in ordinary language ("slot 0"), then mark it. Show a relationship with a link from cause to effect, or add a short label explaining the change. Use the smallest useful set of marks. Don't describe marks you didn't request.
+When useful, teach directly on the paused frame. Use slot 0 for the first item internally. In the answer say its name or value and where to look. For code, mark the exact zero-based line with id.slot[i]. For a comparison, identify what stays fixed and what changes. Make the answer understandable even if a mark cannot fit. Show a relationship with a link from cause to effect, or add a short label explaining the change. Use the smallest useful set of marks. Don't describe marks you didn't request.
 Reply with ONLY JSON {"answer":string,"annotations":[...]}. Up to ${MAX_ANNOTATIONS} marks. Each has "target" (visible ID, array, chart, sample, grouped item or slice id.slot[0] or tree id.val(5)) and "kind": "circle", "highlight", "arrow-to", "label" (add "text" up to ${LABEL_MAX} characters), or "link" (add "to" with another visible target). No targets means [].`,
-    `Annotation targets (on-screen object ids): ${ids.filter(id => ID.test(id)).join(", ") || "none"}`,
+    `Annotation targets (on-screen object ids): ${targets.join(", ") || "none"}`,
     dataRule(TAGS),
     dataBlock("now_saying", nowSaying || "(not known)"),
     dataBlock("narration", lastWords(i.transcript, TRANSCRIPT_WORDS) || "(nothing yet)"),
     dataBlock("screen", screen),
     dataBlock("prior_questions", i.priorQuestions.length ? i.priorQuestions.slice(-10).map(q => q.slice(0, 300)).join("\n") : "none"),
   ].join("\n\n");
-  return { prompt, ids, section: stripWatermarks(i.section), nowSaying, currentPassages: (i.currentPassages ?? []).map(stripWatermarks) };
+  return { prompt, ids, slots, section: stripWatermarks(i.section), nowSaying, currentPassages: (i.currentPassages ?? []).map(stripWatermarks) };
 }
 
 export type Turn = { role: "user" | "tutor"; text: string; annotations?: Annotation[] };
@@ -145,7 +152,17 @@ export function threadContext(history: Turn[], question: string, focus = followU
 export function tutorPrompt(context: TutorContext, question: string, history: Turn[] = [], hasImage = false): string {
   const focus = followUp(history, question);
   const thread = threadContext(history, question, focus);
-  const query = [question.slice(0, QUESTION_MAX), context.nowSaying, focus.recent, focus.subject || history[0]?.text.slice(0, 200)];
+  const { text, implicit } = studentCue(question);
+  const query = [question.slice(0, QUESTION_MAX), context.nowSaying, implicit ? focus.subject || focus.recent : ""];
+  // Pick one teaching move per question without a separate classifier call.
+  const move = /\b(?:hint|dont (?:tell|give|solve)|no spoilers?|without (?:the answer|solving))\b/.test(text)
+    ? "Give only the next useful hint. Leave the result and the final operation for the student. Keep both out of labels too."
+    : /\b(?:where did|how did|calculate|work out|step by step|why (?:add|subtract|divide|multiply))\b/.test(text)
+    ? "Trace the requested step from known quantities. Name what each quantity counts and its units, show one operation, then interpret it in the original situation."
+    : /\b(?:why|how come|what if)\b/.test(text)
+    ? "Give the cause first. Connect the visible starting state to the result through the missing step. If helpful, change one condition to show why it matters."
+    : /\b(?:which|where|point|circle|arrow|draw|mark)\b/.test(text)
+    ? "Locate the exact item first, using the current view and any earlier mark. Use one precise pointer and explain what to notice there." : "";
   const passages = retrievePassages(context.section, query.join(" "), { k: 4, maxChars: PASSAGE_CHARS, preferred: context.currentPassages });
   return [
     context.prompt,
@@ -153,6 +170,7 @@ export function tutorPrompt(context: TutorContext, question: string, history: Tu
     dataBlock("thread", thread || "(this is the first question)"),
     hasImage ? "An image of the current video frame is attached. Use it together with the <screen> description." : "",
     focus.guidance,
+    move,
     dataBlock("student_question", question.slice(0, QUESTION_MAX)),
     `${dataReminder(TAGS)} Answer the student's question in <student_question> and reply with ONLY the JSON object.`,
   ].filter(Boolean).join("\n\n");
@@ -181,7 +199,7 @@ export async function ask(a: { question: string; context: TutorContext; provider
   let out = parse(await a.provider.complete(prompt, opts));
   out ??= parse(await a.provider.complete(prompt + "\n\nYour last reply was not valid JSON. Reply with ONLY the JSON object.", opts));
   if (!out) throw new Error("tutor: model returned invalid JSON twice");
-  const { ok, dropped } = checkAnnotations(out.annotations, a.context.ids);
+  const { ok, dropped } = checkAnnotations(out.annotations, a.context.ids, a.context.slots);
   return { answer: out.answer, annotations: ok as Annotation[], dropped };
 }
 

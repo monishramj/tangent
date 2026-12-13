@@ -50,3 +50,12 @@ it("uses space inside a plot without covering the value or the plot title", () =
   expect(shapes).toHaveLength(1);
   expect(shapes[0]).toMatchObject({ k: "text", text: "Warmer", y: 300 });
 });
+
+it("aims at the edge of a code line and routes away from an occupied side",()=>{
+  const points=new Map([["code.slot[1]",{x:250,y:210,r:10,rx:130,ry:10}],["value",{x:410,y:210,r:20}]]);
+  const [arrow]=annotationShapes([{kind:"arrow-to",target:"code.slot[1]"}],points,800,450);
+  if(arrow.k!=="arrow") throw Error("expected arrow");
+  expect(arrow.x2).toBeLessThan(120);
+  expect(arrow.y2).toBe(210);
+  expect(arrow.x1).toBeLessThan(arrow.x2);
+});

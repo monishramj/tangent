@@ -1,5 +1,6 @@
 // Retained Pixi nodes: fitting happens on resize, animation changes only drawing and transforms.
 import { Assets, CanvasTextMetrics, Container, Graphics, Sprite, Text, TextStyle, Texture } from "pixi.js";
+import { codeLines } from "./codeLines";
 import type { SceneObject } from "../dsl/schema";
 import type { ObjState } from "./scene";
 import { fitLabel } from "./layout";
@@ -201,15 +202,14 @@ export function buildVisual(o: Visual, fg: string, refresh: () => void, cellOf: 
     : o.frames.map(f => [`${f.label}${f.items.length ? "\n" + f.items.join("\n") : ""}`]);
   const cells = rows.flatMap((row, r) => row.map((text, col) => ({ text, r, col, t: label(text, o.type === "code" || o.type === "bits"), fitted: text })));
   const bitLabel = o.type === "bits" && o.label ? label(o.label) : null;
-  return { node, draw(s: ObjState, w: number, h: number) {
+  return { node, draw(s: ObjState, w: number, h: number, point?: ChartPoint) {
     const [bw, bh] = box(o, w, h, o.type === "stack" ? w * .4 : w * .78, Math.min(h * .48, rows.length * h * (o.type === "stack" ? .15 : .075)));
     const rh = bh / rows.length, cw = bw / rows[0].length;
     const resize = w !== lastW || h !== lastH;
     ink.clear();
     const range = s.range;
     const hr = s.row ?? (o.type === "table" ? o.highlightRow : undefined), hc = s.col ?? (o.type === "table" ? o.highlightCol : undefined);
-    let offset = 0;
-    const totalChars = o.type === "code" ? o.lines.join("").length : 1;
+    const visible = o.type === "code" ? codeLines(o.lines,s.reveal) : [];
     for (let i = 0; i < cells.length; i++) {
       const cell = cells[i], x = -bw/2 + (cell.col+.5)*cw, y = -bh/2 + (cell.r+.5)*rh;
       const p = ease(childProgress(s, i, cells.length), "outExpo");
@@ -240,13 +240,17 @@ export function buildVisual(o: Visual, fg: string, refresh: () => void, cellOf: 
         }
       }
       if (o.type === "code") {
-        const visible = Math.max(0, Math.floor((s.reveal ?? 1) * totalChars) - offset);
-        // Preserve fitted wrapping while counting source characters (line breaks are not typed characters).
-        const full = cell.fitted;
-        const chars = Math.min(full.length, Math.floor(visible / Math.max(1, cell.text.length) * full.length));
-        const text = full.slice(0, chars);
+        const text = visible[i];
         if (cell.t.text !== text) cell.t.text = text;
-        cell.t.alpha = 1; offset += cell.text.length;
+        cell.t.alpha = 1;
+        if (point && text.trim()) {
+          const charWidth = cell.t.width / text.length;
+          const indent = charWidth * (text.length - text.trimStart().length);
+          const width = charWidth * text.trim().length;
+          const cx = cell.t.x + indent + width/2;
+          point(o.id+".slot["+i+"]", s.x*w + cx*s.scale, s.y*h + y*s.scale,
+            rh*.34*s.scale, width*.5*s.scale, rh*.34*s.scale);
+        }
       }
     }
     if (o.type === "bits" && o.groups) {
@@ -259,5 +263,6 @@ export function buildVisual(o: Visual, fg: string, refresh: () => void, cellOf: 
     }
     if (bitLabel) { bitLabel.position.set(0, -bh/2 - h*.045); if (resize) fitText(bitLabel, o.type === "bits" ? o.label! : "", bw, h*.05, h*.03); }
     lastW = w; lastH = h;
+    return [bw/2,bh/2] as [number,number];
   } };
 }
