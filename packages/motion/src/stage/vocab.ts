@@ -13,7 +13,7 @@ import { cutPaper, circleLoop, rectLoop } from "./look";
 type Cell = { cw?: number; ch?: number } | undefined;
 type O<T extends string> = Extract<SceneObject, { type: T }>;
 type Ext = [number, number];
-type SetPoint = (id: string, x: number, y: number, r: number) => void;
+type SetPoint = (id: string, x: number, y: number, r: number, rx?: number, ry?: number) => void;
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 function txt(node: Container, fill: string, bold = false, mono = false) {
@@ -38,15 +38,17 @@ export function buildSeq(o: O<"Stack" | "Queue" | "LinkedList">, fg: string, cel
   const pool = new Map<string, { g: Graphics; t: Text }>();
   const get = (k: string) => {
     let p = pool.get(k);
-    if (!p) { p = { g: new Graphics(), t: txt(node, fg, true, true) }; node.addChildAt(p.g, 2); pool.set(k, p); }
+    if (!p) { p = { g: new Graphics(), t: txt(node, fg, true, !o.motif) }; node.addChildAt(p.g, 2); pool.set(k, p); }
     return p;
   };
+  const books = o.type === "Stack" && o.motif === "books";
+  const people = o.type === "Queue" && o.motif === "people";
   const kind = o.type, cap = Math.max(4, Number((o as { cap?: number }).cap) || 0, o.init.length);
   return { node, draw(s: ObjState, w: number, h: number): Ext {
     const c = cell(), [bw0, bh0] = box(o, w, h, w * .7, h * .6), bw = Math.min(bw0, c?.cw ?? Infinity), bh = Math.min(bh0, c?.ch ?? Infinity);
     const vertical = kind === "Stack", list = kind === "LinkedList";
-    const S = vertical ? Math.min(bh / (cap + 1.2), bw / 3.2, h * .11) : Math.min(bw / (cap * (list ? 2.3 : 1.18) + (list ? 1.6 : .4)), bh * .45, h * .15);
-    const iw = vertical ? S * 2.6 : list ? S * 1.4 : S, ih = vertical ? S * .86 : S, step = vertical ? S : list ? S * 2.3 : S * 1.18;
+    const S = vertical ? Math.min(bh / (cap + 1.2), bw / 3.2, h * .11) : Math.min(bw / (cap * (list ? 2.3 : 1.18) + (list ? 1.6 : .4)), bh * .45, h * (people ? .218 : .15));
+    const iw = books ? S * 4.8 : vertical ? S * 2.6 : list ? S * 1.4 : S, ih = vertical ? S * .86 : S, step = vertical ? S : list ? S * 2.3 : S * 1.18;
     const snap = s.snap as SeqSnap, from = (s.snapFrom as SeqSnap | undefined)?.items, k = from ? s.snapP ?? 1 : 1;
     const n = snap.items.length;
     // Slot centres (px, local): the stack grows up from a fixed floor; rows are centred on the capacity.
@@ -65,7 +67,11 @@ export function buildSeq(o: O<"Stack" | "Queue" | "LinkedList">, fg: string, cel
     const reveal = s.reveal ?? 1, sw = strokeW(h);
     frame.clear();
     const fr = s.style === "stagger" ? window01(reveal, 0, .4) : 1;
-    if (vertical) { // open-top container
+    if (books || people) {
+      const floor = books ? cap*step/2 : S*.55;
+      const half = books ? iw*.68 : step*cap/2;
+      frame.roundRect(-half,floor,2*half,S*.09,S*.045).fill({color:PAPER.muted,alpha:.7*fr});
+    } else if (vertical) { // open-top container
       const x = iw / 2 + S * .22, y0 = -(cap * step) / 2 - S * .2, y1 = (cap * step) / 2 + S * .22;
       strokePath(frame, [[-x, y0], [-x, y1], [x, y1], [x, y0]], fr, fg, sw, .55, true);
     } else if (!list) for (let i = 0; i < cap; i++) { const [x, y] = at(i); frame.roundRect(x - iw / 2, y - ih / 2, iw, ih, S * .16).stroke({ width: sw * .7, color: fg, alpha: .16 * fr }); } // empty queue slots
@@ -78,13 +84,27 @@ export function buildSeq(o: O<"Stack" | "Queue" | "LinkedList">, fg: string, cel
       if (alpha <= 0) continue;
       const lift = (1 - ease(e, "outExpo")) * S * .25, x = p[0], y = p[1] + lift, r = S * .16;
       g.visible = t.visible = true; g.alpha = t.alpha = a * Math.min(1, ease(e, "outExpo") * 1.5);
-      g.clear(); cutPaper(g, rectLoop(iw, ih, r), h, PAPER.white, hl, x, y);
+      g.clear();
+      if (people) {
+        const lead = key === snap.items[0]?.k;
+        const color = lead || hl ? PAPER.accent : PAPER.white;
+        g.roundRect(x-S*.39,y-S*.06,S*.78,S*.53,S*.17).fill(color)
+          .circle(x,y-S*.34,S*.22).fill(color)
+          .circle(x-S*.09,y-S*.36,S*.032).fill(PAPER.ink);
+      } else if (books) {
+        const face = key === snap.items[n-1]?.k || hl ? PAPER.accent : PAPER.white;
+        const left = x-iw/2;
+        g.roundRect(left,y-S*.5,iw,S*.98,r).fill(face).stroke({color:PAPER.ink,width:sw});
+        g.roundRect(left+iw*.78,y-S*.33,iw*.25,S*.66,r*.65).fill(PAPER.muted).stroke({color:PAPER.ink,width:sw});
+        g.moveTo(left+iw*.85,y).lineTo(left+iw*.99,y).stroke({color:PAPER.ink,width:sw});
+        g.moveTo(left+S*.38,y-S*.45).lineTo(left+S*.38,y+S*.45).stroke({color:PAPER.ink,width:sw});
+      } else cutPaper(g, rectLoop(iw, ih, r), h, PAPER.white, hl, x, y);
       if (list) g.moveTo(x + iw / 2 - S * .42, y - ih / 2).lineTo(x + iw / 2 - S * .42, y + ih / 2).stroke({ width: sw, color: PAPER.ink, alpha: .5 })
         .circle(x + iw / 2 - S * .21, y, S * .07).fill({ color: PAPER.ink });
-      fitOnce(t, String(v), (list ? iw - S * .5 : iw) * .82, ih * .7, S * .42);
-      t.style.fill = PAPER.ink; t.position.set(list ? x - S * .2 : x, y);
+      fitOnce(t, String(v), people ? iw*.67 : books ? iw*.63 : (list ? iw - S * .5 : iw) * .82, people ? ih*.39 : ih * .7, people ? S*.30 : S * .42);
+      t.style.fill = PAPER.ink; t.position.set(books ? x-iw*.08 : list ? x - S * .2 : x, people ? y+S*.20 : y);
       const i = snap.items.findIndex(q => q.k === key);
-      if (i >= 0) point(`${o.id}.slot[${i}]`, s.x * w + x * s.scale, s.y * h + y * s.scale, Math.max(iw, ih) / 2 * s.scale);
+      if (i >= 0 && alpha > .05) point(`${o.id}.slot[${i}]`, s.x * w + x * s.scale, s.y * h + y * s.scale, Math.max(iw, ih) / 2 * s.scale, iw*.5*s.scale, ih*.5*s.scale);
     }
     if (list) { // pointers between consecutive nodes in the new order, plus head and null
       const items = snap.items.map(it => pos.get(it.k)!), la = .85 * window01(reveal, .3, 1);
@@ -115,8 +135,10 @@ export function buildSeq(o: O<"Stack" | "Queue" | "LinkedList">, fg: string, cel
       ends[0].alpha = .6 * window01(reveal, .5, 1);
     }
     const W = vertical ? iw / 2 + S * 1.4 : (cap * step) / 2 + (list ? S * 1.6 : S * .2), H = vertical ? (cap * step) / 2 + S * .3 : S * 1.1;
-    set(caption, o.label ?? "", Math.max(12, h * .034)); caption.visible = !!o.label; caption.alpha = .7 * window01(reveal, 0, .3);
-    caption.position.set(0, vertical ? -H - h * .045 : -H - h * .02);
+    if (o.motif) fitOnce(caption, o.label ?? "", w*.84,h*.106,h*.078);
+    else set(caption, o.label ?? "", Math.max(12, h * .034));
+    caption.visible = !!o.label; caption.alpha = .7 * window01(reveal, 0, .3);
+    caption.position.set(0, o.motif ? -h*.42 : vertical ? -H - h * .045 : -H - h * .02);
     return [W, H];
   } };
 }

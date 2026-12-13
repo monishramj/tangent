@@ -48,6 +48,14 @@ export function checkTemplateScene(raw: TemplateSceneT, beats: ScriptBeat[], fig
     const beatSupport = perBeatSource ? supportSet(perBeatSource[i] ?? "", beats[i]?.say ?? "") : support;
     if (beatSupport) {
       const bad = [...new Set(screenText(b.template, b.data).flatMap(t => unsupportedNumbers(t, beatSupport)))];
+      if (b.template === "level") {
+        // Individual readings are measurements, even when they are small integers.
+        const d = b.data as { capacity?: number; values?: unknown; unit?: string } | undefined;
+        if (Array.isArray(d?.values)) for (const v of [d.capacity, ...d.values]) {
+          if (typeof v === "number" && !beatSupport.includes(v) &&
+              !(d.unit === "%" && (v === 100 || beatSupport.includes(v/100)))) bad.push(String(v));
+        }
+      }
       if (bad.length) errs.push(err(`beats[${i}].data`, `on-screen number ${bad.map(x => `"${x}"`).join(", ")} is not in the narration or the source; show only numbers the narration says, or pick a template without numbers`, i));
     }
     const d = b.data as { src?: unknown } | undefined;
