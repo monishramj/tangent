@@ -1,6 +1,7 @@
 // Templates: the LLM picks a layout per beat and fills its slots; this expands each into positioned DSL
 // objects and word-anchored actions. Layout, sizing and timing live here, so a weak model can't make a clunky frame.
 // Positions are stage fractions on a 16:9 stage. Anchors: a phrase from `say` if it occurs exactly once, else "@f".
+import { readings, fits } from "./level";
 import { z } from "zod";
 import { fraction, grouping, canGroup, canSplit, groupAnswer, fractionText } from "./partition";
 import { pictureFor } from "./pictures";
@@ -29,6 +30,7 @@ export const TEMPLATES = {
     other: z.object({ pose: Pose.default("stand"), says: s.optional() }).optional() }),
   diagram: z.object({ title: s.optional(), nodes: z.array(Node).min(2).max(8), edges: z.array(z.object({ from: s, to: s, label: z.string().optional() })).default([]),
     pulse: z.array(z.tuple([s, s])).max(4).optional() }),
+  level: z.object({ ...readings, title: s, at:z.array(s).max(4) }).refine(d => fits(d) && d.at.length === d.values.length-1, "Use changing readings within capacity, one cue per change. Percent capacity is 100."),
   groups: z.object({ ...grouping, title:s, ...at, answerAt:s.optional() }).refine(canGroup, "Need at least one item per group"),
   fraction: z.object({ ...fraction, title:s, ...at, answerAt:s.optional() }).refine(canSplit, "Show at most one whole and 24 pieces after cutting"),
   averages: z.object({ ...sample, title: s, label: s.optional(), middleAt: s.optional(), meanAt: s.optional(), ...at, whyAt: s.optional() })
@@ -49,17 +51,24 @@ export const TEMPLATES = {
 export type TemplateName = keyof typeof TEMPLATES;
 export const VARIANTS: Record<TemplateName, string[]> = {
   title: ["slam", "punch", "words", "stack"], stat: ["center", "side"], versus: ["split", "cards"], list: ["column", "grid", "steps"],
-  character: ["left", "right", "duo"], diagram: ["flow-h", "flow-v", "cycle", "hub", "datapath", "layers"], groups: ["counters","coins","people","tickets","books"], fraction: ["wheel","strip"], averages: ["default"], worked: ["steps"], math: ["derive", "focus"],
+  character: ["left", "right", "duo"], diagram: ["flow-h", "flow-v", "cycle", "hub", "datapath", "layers"], level: ["water","battery"], groups: ["counters","coins","people","tickets","books"], fraction: ["wheel","strip"], averages: ["default"], worked: ["steps"], math: ["derive", "focus"],
   code: ["walk"], array: ["default"], tree: ["default"], chart: ["bars", "line"], figure: ["kenburns"], gif: ["full", "center"],
   callout: ["underline", "box", "punch"], table: ["default"], ...VOCAB_VARIANTS, ...tCodex.VARIANTS, ...tAgy.VARIANTS, ...tClaude.VARIANTS,
 };
-/** A station in the timeline cannot tell us whether the items are books or people. */
-export function resolveVariant(template: TemplateName, variant: string | undefined, b: number, beat?: { say:string; data?:unknown }) {
+/** Only change the drawing when its subject or explicit direction changes. */
+export function resolveVariant(template: TemplateName, variant: string | undefined, _index: number, beat?: { say:string; data?:unknown }) {
   if (variant && VARIANTS[template].includes(variant)) return variant;
   if (template === "gif") return "full";
-  if (template === "groups" || template === "fraction") {
+  if (template === "queue" || template === "stack") {
+    const label = (beat?.data as {label?:unknown} | undefined)?.label;
+    const topic = (typeof label === "string" ? label : "") + " " + (beat?.say ?? "");
+    if (template === "queue" && /\b(customers?|passengers?|people|shoppers?|waiting line|guests?)\b/i.test(topic)) return "people";
+    if (template === "stack" && /\b(books?|textbooks?|novels?)\b/i.test(topic)) return "books";
+  }
+  if (template === "groups" || template === "fraction" || template === "level") {
     const title = (beat?.data as {title?:unknown} | undefined)?.title;
     const topic = (typeof title === "string" ? title : "") + " " + (beat?.say ?? "");
+    if (template === "level") return /\b(batter(?:y|ies)|charging|phone charge)\b/i.test(topic) ? "battery" : "water";
     if (template === "fraction") return /\b(ribbons?|lengths?|meters?|strips?|bars?|ropes?|tape)\b/i.test(topic) ? "strip" : "wheel";
     if (/\b(tickets?|passes|coupons?)\b/i.test(topic)) return "tickets";
     if (/\b(books?|novels?|textbooks?)\b/i.test(topic)) return "books";
@@ -67,7 +76,7 @@ export function resolveVariant(template: TemplateName, variant: string | undefin
     if (/\b(people|players?|students?|kids?|friends?|children|guests?)\b/i.test(topic)) return "people";
     return "counters";
   }
-  return VARIANTS[template][b % VARIANTS[template].length];
+  return VARIANTS[template][0];
 }
 
 const Sticker = z.object({ ...visual, ...at }).refine(x => x.icon || x.emoji, "sticker needs icon or emoji");
@@ -300,6 +309,13 @@ const EXPAND: { [K in TemplateName]: (c: C, d: z.infer<(typeof TEMPLATES)[K]>, v
     }
     (d.pulse ?? []).map(([f, t]) => edgeIds.get(`${f}>${t}`)).filter(Boolean)
       .forEach((id, i, all) => c.act({ at: frac(.78 + .18 * i / Math.max(1, all.length)), do: "pulse", target: id }));
+  },
+  level(c,d,v) {
+    const id = c.key(c.add({ id:c.id("level"), type:"level", kind:v, x:.5, y:.5, capacity:d.capacity, unit:d.unit, values:d.values },
+      "@0", {style:"stagger", duration:.8}));
+    c.add({id:c.id("title"),type:"text",text:d.title,x:.30,y:.246,size:.08,maxW:.395,maxH:.19,weight:"bold",opacity:1}, "@0",{style:"type"});
+    const cues = orderedAnchors(c.say,spread(d.at.length,.34,.81),d.at);
+    cues.forEach((at,i)=>c.act({at,do:"transform",target:id,snap:i+1,duration:1.15,easing:"outExpo"}));
   },
   groups(c,d,v) {
     const [when, answer] = orderedAnchors(c.say,[.32,.74],[d.at,d.answerAt]);
@@ -607,13 +623,14 @@ export function expandTemplates(raw: unknown, initial: SceneObject[] = []): { sc
 }
 
 // Exported for prompts: compact per-template slot reference.
-export const TEMPLATE_GUIDE = `Templates (beat.template + beat.variant + beat.data). Text is SHORT labels (<= 6 words). icon = a simple noun ("laptop","database","cpu","lightbulb","rocket","lock","user","book","clock","cloud","bug","chart"); emoji = one emoji character. Items/nodes/notes/ops may carry "at": an exact phrase from say that times the reveal.
+export const TEMPLATE_GUIDE = `Templates (beat.template + beat.variant + beat.data). Text is SHORT labels (<= 6 words). icon = a concrete noun, emoji = one emoji. Items/nodes/notes/ops may carry "at": an exact phrase from say that times the reveal.
 - title {text, kicker?, icon?|emoji?} variants slam|punch|words|stack. Hooks, section openers, big reveals.
 - stat {value, suffix?, label, at?, share?, remainderAt?} center|side. share:true only for a whole % of a total.
 - versus {left:{title, at?, icon?, points?:[<=3]}, right:{...}} split|cards. Comparisons, trade-offs, before/after.
 - list {title?, items:[{text, icon?|emoji?, at?}] 2-5} column|grid|steps. Properties, causes, ordered steps.
 - character {pose, poseTo?, says?, thinks?, icon?|emoji?, other?:{pose, says?}} left|right|duo. Poses: ${Pose.options.join(", ")}. A stick figure reacting, asking, explaining; duo = a dialogue.
 - diagram {title?, nodes:[{id,label,icon?,shape?,sub?,at?}] 2-8, edges:[{from,to,label?}], pulse?:[[from,to]]} flow-h|flow-v|cycle|hub|datapath|layers. Flowcharts (shape: decision|terminal|io|database|rect), processes, cycles, architecture (datapath: ALU/MUX/register/memory blocks with signals pulsing along wires), layered stacks.
+- level {title,capacity,unit,values:2-5,at:[cue per change]} water|battery.
 - groups {title,count:2-30,groups:2-6,at?,answerAt?} counters|coins|people|tickets|books. Integer division.
 - fraction {title,numerator,denominator,split?,at?,answerAt?} wheel|strip. Split each piece equally.
 - averages {title,values:3-7 integers,label?,raiseTo?,at?,motif?} mean & median. Optionally raise maximum at phrase at. Bags for deliveries, cards otherwise.

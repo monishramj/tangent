@@ -6,7 +6,7 @@ import { generateGroupScene } from "./scene";
 import { visualChoices, MENU_LIMIT, type Choice } from "./visualChoices";
 
 const topics: Record<Choice,string> = {
-  groups:"Equal groups", fraction:"Equivalent fractions", timeline:"In 1910, and again in 1935", numberline:"Open intervals", venn:"Set intersections",
+  level:"Water tank", groups:"Equal groups", fraction:"Equivalent fractions", timeline:"In 1910, and again in 1935", numberline:"Open intervals", venn:"Set intersections",
   matrix:"Matrix multiplication", distribution:"A binomial distribution", pictograph:"7 out of 20",
   gauge:"Battery capacity", race:"Execution time", scale:"The heavier weight", chat:"TCP handshake",
   dominoes:"One failure triggers the next", iceberg:"Behind the scenes", stamp:"A common misconception",
