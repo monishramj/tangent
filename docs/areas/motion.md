@@ -76,6 +76,7 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 - Layout: shapes and Math pack 3 per row, and big components get their own row, with cell sizes (`cw`/`ch`) that shapes fit into. Arrows are trimmed to box edges and sit under the boxes, and boxes are opaque.
 
 ## Log
+- 2026-12-13 Verified GIF decoding before revealing a cutaway and ignored late callbacks on disposal. Tested broken and absent media in Chromium.
 - 2026-12-13 Shared typed code visibility with tutor descriptions and added line-level mark geometry. Pointer and label positions check for intervening content. Covered with focused tutor, layout and playback tests and the frontend build.
 - 2026-12-13 Added measured tank and battery levels plus book and customer variants on actual stack and queue operations. Omitted variants follow the subject and no longer rotate by beat position. Checked cue order, saved state and seeks. Mac playback pending.
 - 2026-12-12 Added computed equal groups and fraction subdivisions in the live player. Items keep their identity, leftovers stay visible, and new cuts preserve the shaded area. Tested every supported group size, cue order, seeks and board carryover. Four examples checked in Chromium. Native playback pending.

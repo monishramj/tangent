@@ -158,3 +158,22 @@ it("retains movement relative to automatic layout and keeps cutaways out of a zo
   expect(displayedFrame(closeup, tl, 3, new Set()).camera?.zoom).toBe(1.6);
   expect(displayedFrame(closeup, tl, 5, new Set(["gif"])).camera?.zoom).toBe(1.6);
 });
+
+it("falls through a decode rejection and ignores a late completion after a seek",async()=>{
+  const layer=document.createElement("div"), ready=vi.fn();
+  const g=buildGif({id:"gif",type:"gif",query:"private words",src:"https://g/a",alternates:["https://g/b"]},layer,()=>undefined,ready);
+  const first=layer.querySelector("img")!;
+  first.decode=async()=>{ throw Error("bad image"); };
+  first.dispatchEvent(new Event("load"));
+  await Promise.resolve();
+  const second=layer.querySelector("img")!;
+  expect(second.src).toBe("https://g/b");
+  let finish!:()=>void;
+  second.decode=()=>new Promise(r=>{finish=r;});
+  second.dispatchEvent(new Event("load"));
+  g.dispose();
+  finish();
+  await Promise.resolve();
+  expect(ready).not.toHaveBeenCalled();
+  expect(layer.textContent).toBe("");
+});

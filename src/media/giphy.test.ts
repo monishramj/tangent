@@ -102,3 +102,25 @@ it("lets narration proceed when an adapter stalls and ignores late hits", async 
     expect(vi.getTimerCount()).toBe(0);
   } finally { vi.useRealTimers(); }
 });
+
+it("bounds long queries, reuses equivalent searches and skips duplicate or malformed hits", async () => {
+  const hit=(id:string,url:string)=>({id,images:{fixed_height:{url}}});
+  const fn=vi.fn<typeof fetch>().mockResolvedValue(Response.json({data:[
+    null, hit("one","https://g/a"),hit("one","https://g/dup"),hit("two","https://g/b")
+  ]}));
+  const query="traffic jam ".repeat(8);
+  const scene:Scene={scene:"s",beats:[],objects:[query,query.toUpperCase()].map((query,i)=>({id:"g"+i,type:"gif",query}))};
+  await resolveGifs(scene,giphySearch("KEY",fn));
+  expect(fn).toHaveBeenCalledOnce();
+  expect(new URL(String(fn.mock.calls[0][0])).searchParams.get("q")!.length).toBeLessThanOrEqual(50);
+  for (const g of scene.objects) expect(g).toMatchObject({src:"https://g/a",alternates:["https://g/b"]});
+});
+
+it("never retries authorization or quota failures and never searches with an empty key",async()=>{
+  for (const status of [401,403,429]) {
+    const fn=vi.fn<typeof fetch>().mockResolvedValue(new Response(null,{status}));
+    expect(await giphySearch("",fn)("funny traffic jam")).toBeNull();
+    expect(await giphySearch("KEY",fn)("funny traffic jam")).toBeNull();
+    expect(fn).toHaveBeenCalledOnce();
+  }
+});
