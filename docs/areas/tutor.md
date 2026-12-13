@@ -15,6 +15,7 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 - Tutor gets the real narration transcript (was empty) and thread history for follow-ups.
 
 ## Log
+- 2026-12-13 Matched hints, calculations, causes and location questions to the missing step. Kept the current subject through short replies and filtered repeated and unavailable slot targets locally. 59 focused tests passed with motion. Real model answers still need listening.
 - 2026-12-12 Added teaching targets for individual grouped items and fraction parts. The tutor gets the current partition and the newly visible slices after a cut. Covered in the focused suite with timeline state tests. Native interrupt playback pending.
 - 2026-12-12 A chart exposes only revealed values to the tutor. Labels fit around bars, point values and category names.
   Tested label placement and checked both example plots in a browser. Live tutor output remains untested.
