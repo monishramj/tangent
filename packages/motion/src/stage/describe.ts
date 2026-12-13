@@ -3,6 +3,7 @@
 import type { Scene, SceneObject, TreeNode } from "../dsl/schema";
 import { levelAt } from "../dsl/level";
 import { fractionText } from "../dsl/partition";
+import { codeLines } from "./codeLines";
 import { fromLevel } from "../dsl/trees/shared";
 import type { ObjState, SceneState } from "./scene";
 import type { GraphSnap, SeqSnap } from "../dsl/components";
@@ -69,7 +70,7 @@ function detail(o: SceneObject, s: ObjState): { tag: string; info: string } {
       return { tag: "table", info: parts(`[${o.headers.join(" | ")}] ${rows}`, row !== undefined && `row ${row} highlighted`) };
     }
     case "code": {
-      const lines = o.lines.map((l, i) => `${i}: ${l.trim()}`).join(" / ");
+      const lines = codeLines(o.lines,s.reveal).flatMap((l,i) => l.trim() ? [i + ": " + l.trim()] : []).join(" / ");
       const r = s.range;
       return { tag: "code", info: parts(lines, r && (r[0] === r[1] ? `line ${r[0]} highlighted` : `lines ${r[0]}-${r[1]} highlighted`)) };
     }
@@ -115,13 +116,28 @@ function detail(o: SceneObject, s: ObjState): { tag: string; info: string } {
 
 const cap = (s: string) => s.length > MAX_LINE ? s.slice(0, MAX_LINE - 1) + "…" : s;
 
+function visibleSlots(o: SceneObject, s: ObjState): number[] | undefined {
+  const range = (n:number) => Array.from({length:n},(_,i)=>i);
+  switch (o.type) {
+    case "code": return codeLines(o.lines,s.reveal).flatMap((l,i)=>l.trim()?[i]:[]);
+    case "chart": return o.values.flatMap((_,i)=>chartLabelProgress(o,i,chartProgress(o,s,i)) > SEEN ? [i] : []);
+    case "groups": return range(o.count);
+    case "fraction": return range(o.denominator * (s.snap === 1 && (s.snapP ?? 1) === 1 ? o.split ?? 1 : 1));
+    case "level": return [0,1];
+    case "averages": return range(o.values.length);
+    case "Array": return range(o.init.length);
+    case "Queue": case "Stack": case "LinkedList": return range((s.snap as SeqSnap).items.length);
+    default: return undefined;
+  }
+}
+
 /** Visible objects as `{ id, type, state }`, ready for the tutor's `buildTutorContext({ objects })`. */
-export function visibleObjects(scene: Scene, state: SceneState): { id: string; type: string; state?: string }[] {
+export function visibleObjects(scene: Scene, state: SceneState): { id: string; type: string; state?: string; slots?: number[] }[] {
   return scene.objects.flatMap(o => {
     const s = state.objects.get(o.id);
     if (!onScreen(s)) return [];
     const { tag, info } = detail(o, s!);
-    return [{ id: o.id, type: tag, ...(info ? { state: cap(info) } : {}) }];
+    return [{ id: o.id, type: tag, slots: visibleSlots(o,s!), ...(info ? { state: cap(info) } : {}) }];
   });
 }
 

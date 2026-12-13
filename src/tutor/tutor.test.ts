@@ -226,3 +226,17 @@ describe("short follow-ups", () => {
     expect(tutorPrompt(ctx, "Why are packets lost?", history)).not.toContain("switch approaches");
   });
 });
+
+it("gives a hint without leaking a solution and distinguishes calculations from location requests",()=>{
+  expect(tutorPrompt(ctx,"Just a hint, please")).toContain("only the next useful hint");
+  expect(tutorPrompt(ctx,"Where did that amount come from?")).toContain("known quantities");
+  expect(tutorPrompt(ctx,"Which one is that?")).toContain("exact item");
+});
+
+it("drops invisible and repeated marks without another model call",async()=>{
+  const c=buildTutorContext({objects:[{id:"snippet",type:"code",slots:[0,2]}],section:"",transcript:"",priorQuestions:[]});
+  const {p,complete}=mock(JSON.stringify({answer:"Look at the return.",annotations:[2,1,2,6].map(i=>({kind:"circle",target:"snippet.slot["+i+"]"}))}));
+  const r=await ask({question:"Which line?",context:c,provider:p});
+  expect(r.annotations).toEqual([{kind:"circle",target:"snippet.slot[2]"}]);
+  expect(complete).toHaveBeenCalledTimes(1);
+});

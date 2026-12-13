@@ -73,3 +73,14 @@ describe("describeScene", () => {
     expect(objs.every(o => scene.objects.some(s => s.id === o.id))).toBe(true);
   });
 });
+
+it("does not send unrevealed code or blank lines as drawing targets",()=>{
+  const {scene,at,tl}=build([{template:"code",data:{lines:["ask()","","answer()"]}}]);
+  const state=at(tl.totalSec);
+  const code=scene.objects.find(o=>o.type==="code")!;
+  state.objects.get(code.id)!.reveal=.4;
+  expect(describeScene(scene,state)).not.toContain("answer");
+  expect(visibleObjects(scene,state).find(o=>o.id===code.id)?.slots).toEqual([0]);
+  state.objects.get(code.id)!.reveal=1;
+  expect(visibleObjects(scene,state).find(o=>o.id===code.id)?.slots).toEqual([0,2]);
+});

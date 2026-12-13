@@ -22,12 +22,28 @@ const clamp = (n: number, max: number, pad: number) => Math.max(pad, Math.min(ma
 
 export function annotationShapes(anns: Annotation[], pts: Map<string, Pt>, w: number, h: number): Shape[] {
   const out: Shape[] = [];
-  const occupied = [...pts.values()].filter(p => !p.container).map(bounds);
+  const occupied = [...pts.values()].filter(p => !p.container).map(p => ({p, box:bounds(p)}));
+  const inside = (x:number,y:number) => x>=pad && y>=pad && x<=w-pad && y<=h-pad;
+  // Clip the pointer against each unrelated text/shape rectangle. A clear
+  // label box alone is insufficient if its leader crosses another answer.
+  const clear = (p:Pt,x:number,y:number) => {
+    const crosses = (b:Box) => {
+      let start=0, end=1;
+      for (const [origin,delta,center,r] of [[p.x,x-p.x,b.x,b.w/2+3],[p.y,y-p.y,b.y,b.h/2+3]]) {
+        if (!delta) { if (Math.abs(origin-center)>r) return false; continue; }
+        const a=(center-r-origin)/delta, z=(center+r-origin)/delta;
+        start=Math.max(start,Math.min(a,z)); end=Math.min(end,Math.max(a,z));
+        if (end<start) return false;
+      }
+      return true;
+    };
+    return !occupied.some(o=>o.p!==p && crosses(o.box)) && !labels.some(crosses);
+  };
   const labels: Box[] = [];
   const pad = Math.max(4, .012 * h);
   for (const a of anns) {
     const p = pts.get(ptKey(a.target));
-    if (!p) continue; // a missing slot must never point at a different value
+    if (!p || p.x < 0 || p.y < 0 || p.x > w || p.y > h) continue; // a missing slot must never point at a different value
     const { x, y, r } = p;
     const rx = p.rx ?? r, ry = p.ry ?? r;
     if (a.kind === "circle") out.push({ k: "circle", x, y, r: r + pad, rx: rx + pad, ry: ry + pad });
@@ -42,7 +58,7 @@ export function annotationShapes(anns: Annotation[], pts: Map<string, Pt>, w: nu
       }
       const box = candidates.find(b => b.x - width / 2 >= pad && b.x + width / 2 <= w - pad &&
         b.y - height / 2 >= pad && b.y + height / 2 <= h - pad &&
-        !overlaps(bounds(p), b) && !labels.some(l => overlaps(l, b)) && !occupied.some(o => overlaps(o, b)));
+        !overlaps(bounds(p), b) && !labels.some(l => overlaps(l, b)) && !occupied.some(o => overlaps(o.box, b)) && clear(p,b.x,b.y));
       if (!box) continue;
       labels.push(box);
       out.push({ k: "text", ...box, text: a.text, target: p });
@@ -62,10 +78,19 @@ export function annotationShapes(anns: Annotation[], pts: Map<string, Pt>, w: nu
         clamp((y1 + y2) / 2 + (horizontal ? arc : 0), h, pad),
       ] });
     } else {
-      const dx = x < w / 2 ? 1 : -1, dy = y < h / 2 ? 1 : -1;
-      const x1 = clamp(x + dx * (rx + .14 * h), w, pad), y1 = clamp(y + dy * (ry + .14 * h), h, pad);
-      const d = Math.hypot(x1 - x, y1 - y) || 1;
-      out.push({ k: "arrow", x1, y1, x2: x + (x1 - x) * rx * 1.1 / d, y2: y + (y1 - y) * ry * 1.1 / d });
+      // Start at the actual edge, including long lines of code and thin bars.
+      const dx = x < w/2 ? 1 : -1, dy = y < h/2 ? 1 : -1;
+      const directions = [[dx,0],[-dx,0],[0,dy],[0,-dy],[dx,dy],[-dx,dy],[dx,-dy],[-dx,-dy]];
+      for (const length of [.14*h,.08*h]) {
+        const dir = directions.find(([a,b]) => {
+          const tx=x+a*(rx+pad+length), ty=y+b*(ry+pad+length);
+          return inside(tx,ty) && clear(p,tx,ty);
+        });
+        if (!dir) continue;
+        const [a,b]=dir, x2=x+a*(rx+pad), y2=y+b*(ry+pad);
+        out.push({k:"arrow", x1:x2+a*length,y1:y2+b*length,x2,y2});
+        break;
+      }
     }
   }
   return out;
