@@ -167,7 +167,7 @@ export function buildGif(o: O<"gif">, layer: HTMLElement, cell: () => Cell, onRe
   let img: HTMLImageElement | undefined;
   const dispose = () => {
     clearTimeout(timer);
-    if (img) { img.onload = img.onerror = null; img.removeAttribute("src"); img.remove(); }
+    if (img) { img.onload = img.onerror = null; img.removeAttribute("src"); img.remove(); img = undefined; }
   };
   const next = () => {
     dispose();
@@ -176,15 +176,20 @@ export function buildGif(o: O<"gif">, layer: HTMLElement, cell: () => Cell, onRe
     const image = img = document.createElement("img");
     image.alt = "";
     image.style.cssText = "width:100%;height:100%;object-fit:contain;visibility:hidden";
-    image.onerror = next;
-    image.onload = () => {
+    const fail = () => { if (img === image && !ready) next(); };
+    image.onerror = fail;
+    image.onload = async () => {
+      if (image.decode) {
+        try { await image.decode(); } catch { fail(); return; }
+      }
+      if (img !== image || ready) return;
       clearTimeout(timer);
       ready = true;
       image.style.visibility = "visible";
       onReady?.();
     };
     el.appendChild(image);
-    timer = setTimeout(next, 1800);
+    timer = setTimeout(fail, 1800);
     image.src = src;
   };
   next();
