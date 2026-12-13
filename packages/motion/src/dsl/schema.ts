@@ -1,5 +1,6 @@
 // Scene DSL v0. zod over hand-rolled: one definition gives both the runtime check (with issue paths) and the TS types.
 // Objects/actions are loose: extra style/layout props (x, y, color, ...) pass through; layout is not specified yet.
+import { readings, fits } from "./level";
 import { z } from "zod";
 import { fraction, grouping, canGroup, canSplit } from "./partition";
 import { canRaise, sample } from "./averages";
@@ -68,6 +69,7 @@ export const SceneObject = z.discriminatedUnion("type", [
   obj("text", { text: z.string(), captionFor: z.string().optional(), size, weight: z.enum(["normal", "bold"]).optional(), mono: z.boolean().optional(), align: z.enum(["left", "center", "right"]).optional(), maxW: unit.optional(), maxH: unit.optional(), opacity: unit.optional() }), // maxH: explicitly placed text shrinks to fit this height
   obj("KineticText", { text: z.string(), variant: z.string().optional(), size, maxW: unit.optional(), maxH: unit.optional() }), // variant: slam | punch | words | stack
   obj("Math", { tex: z.string(), size, maxW: unit.optional(), maxH: unit.optional() }), // KaTeX
+  obj("level", { ...readings, kind:z.enum(["water","battery"]), stage:z.number().int().min(0).max(4).optional() }).refine(fits),
   obj("groups", { ...grouping, motif:z.enum(["counters","coins","tickets","people","books"]), stage:z.number().int().min(0).max(1).optional() }).refine(canGroup),
   obj("fraction", { ...fraction, kind:z.enum(["wheel","strip"]), stage:z.number().int().min(0).max(1).optional() }).refine(canSplit),
   obj("averages", { ...sample, stage: z.number().int().min(0).max(4).optional() }).refine(canRaise),
@@ -118,7 +120,7 @@ export const SceneObject = z.discriminatedUnion("type", [
   }),
   obj("mark", { target: id, text: z.string().optional(), mark: z.enum(MARKS) }), // hand-drawn emphasis on an object (or a phrase inside a text)
   obj("texture", { pattern: z.enum(["dots", "grid", "scanlines"]) }), // subtle full-stage background
-  ...SEQ_TYPES.map(t => obj(t, { init: z.array(value).max(10), label: z.string().optional(), cap: z.number().int().min(1).max(10).optional() })), // cap: slots to lay out
+  ...SEQ_TYPES.map(t => obj(t, { motif: z.enum(["people","books"]).optional(), init: z.array(value).max(10), label: z.string().optional(), cap: z.number().int().min(1).max(10).optional() })), // cap: slots to lay out
   obj("Graph", {
     nodes: z.array(z.object({ id, label: z.string().optional(), x: unit.optional(), y: unit.optional() })).min(1).max(12),
     edges: z.array(z.object({ from: id, to: id, w: z.number().optional() })).max(30), directed: z.boolean().default(false),

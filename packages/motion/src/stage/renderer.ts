@@ -9,6 +9,7 @@ import { annotationShapes, type Pt } from "./annotate";
 import type { SceneFrame } from "./transition";
 import { DEFAULT_POS, type ObjState, type SceneState } from "./scene";
 import { layoutScene, type Placed } from "./layout";
+import { buildLevel } from "./level";
 import { buildGroups, buildFraction } from "./partition";
 import { buildPicture } from "./pictures";
 import { buildAverages } from "./averages";
@@ -148,8 +149,8 @@ export class SceneRenderer {
           return [size / 2, size / 2];
         } };
       }
-      case "groups": case "fraction": case "averages": {
-        const v = o.type === "groups" ? buildGroups(o) : o.type === "fraction" ? buildFraction(o) : buildAverages(o), point = this.setPoint.bind(this);
+      case "level": case "groups": case "fraction": case "averages": {
+        const v = o.type === "level" ? buildLevel(o) : o.type === "groups" ? buildGroups(o) : o.type === "fraction" ? buildFraction(o) : buildAverages(o), point = this.setPoint.bind(this);
         this.root.addChild(v.node);
         return { node: v.node, draw: (s, w, h) => { place(s, w, h, v.node); return v.draw(s, w, h, point); } };
       }
@@ -505,10 +506,11 @@ export class SceneRenderer {
     } };
   }
 
-  private setPoint(id: string, x: number, y: number, r: number) {
+  private setPoint(id: string, x: number, y: number, r: number, rx?: number, ry?: number) {
+    if (!this.anns.length) return;
     const p = this.pts.get(id);
-    if (p) { p.x = x; p.y = y; p.r = r; }
-    else this.pts.set(id, { x, y, r });
+    if (p) { p.x = x; p.y = y; p.r = r; p.rx = rx; p.ry = ry; }
+    else this.pts.set(id, { x, y, r, rx, ry });
   }
 
   /** Layout pass: once per scene size (first draw, resize), never per frame. */

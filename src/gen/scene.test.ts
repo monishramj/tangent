@@ -34,6 +34,14 @@ describe("generateGroupScene", () => {
     for (const t of ["single worked example", "versus", "diagram", "datapath", "Omit say", "siftDown"]) expect(p).toContain(t);
   });
 
+  it("requires explicit support even for small readings in a changing level", () => {
+    const raw = TemplateScene.parse({beats:[{say:beats[0].say, template:"level",
+      data:{title:"Tank",unit:"L",capacity:10,values:[3,7],at:["seven"]}}]});
+    expect(checkTemplateScene(raw,[beats[0]],[],[],"Tank capacity 10 L, initially 3 L.")).toEqual([
+      expect.objectContaining({message: expect.stringContaining('"7"')})]);
+    expect(checkTemplateScene(raw,[beats[0]],[],[],"Tank capacity 10 L, from 3 L to 7 L.")).toEqual([]);
+  });
+
   it("retries once with the previous answer and errors", async () => {
     const bad = structuredClone(good); bad.beats[1].say = "changed";
     const provider = mockProvider(JSON.stringify(bad), JSON.stringify(good));

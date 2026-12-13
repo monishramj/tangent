@@ -45,7 +45,7 @@ export const VOCAB_VARIANTS: Record<keyof V, string[]> = {
   timeline: ["line", "vertical"], definition: ["card", "dictionary", "center"], analogy: ["arrow", "equals", "bridge"], steps: ["cards", "ladder", "vertical"],
   procon: ["columns", "cards"], quote: ["center", "side"], hook: ["big", "character", "split"], checklist: ["column", "cards"], numberline: ["line", "focus"],
   venn: ["classic", "focus"], matrix: ["grid", "multiply"], distribution: ["shade", "curve"], pipeline: ["diagram", "stages"], encoding: ["fields", "bits"],
-  stack: ["plain", "log"], queue: ["plain", "log"], linkedlist: ["plain", "log"], graph: ["circle", "layered"],
+  stack: ["plain", "log", "books"], queue: ["plain", "log", "people"], linkedlist: ["plain", "log"], graph: ["circle", "layered"],
 };
 
 const AR = 9 / 16; // a width that is d stage-heights wide, as a fraction of stage width: d * AR
@@ -64,7 +64,7 @@ function component(c: C, type: "Stack" | "Queue" | "LinkedList", d: { id: string
     cap = Math.max(cap, ((sim as { _items?: unknown[] })._items ?? []).length);
   }
   const log = v === "log", x = log ? .4 : .5;
-  const id = c.key(c.add({ id: c.id(d.id), type, init: d.values, label: d.label, cap: Math.max(cap, type === "Stack" ? 4 : 3), x, y: .54, width: log ? .62 : .8, height: .68 }, frac(0), { style: "stagger" }));
+  const id = c.key(c.add({ id: c.id(d.id), type, init: d.values, label: d.label, motif: v === "books" || v === "people" ? v : undefined, cap: Math.max(cap, type === "Stack" ? 4 : 3), x, y: .54, width: log ? .62 : .8, height: .68 }, frac(0), { style: "stagger" }));
   const when = orderedAnchors(c.say, spread(d.ops.length, .25, .72), d.ops.map(o => o.at));
   d.ops.forEach((o, i) => {
     c.act({ at: when[i], do: "op", target: id, op: o.op, args: o.args });

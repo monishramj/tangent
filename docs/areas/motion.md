@@ -76,6 +76,7 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 - Layout: shapes and Math pack 3 per row, and big components get their own row, with cell sizes (`cw`/`ch`) that shapes fit into. Arrows are trimmed to box edges and sit under the boxes, and boxes are opaque.
 
 ## Log
+- 2026-12-13 Added measured tank and battery levels plus book and customer variants on actual stack and queue operations. Omitted variants follow the subject and no longer rotate by beat position. Checked cue order, saved state and seeks. Mac playback pending.
 - 2026-12-12 Added computed equal groups and fraction subdivisions in the live player. Items keep their identity, leftovers stay visible, and new cuts preserve the shaded area. Tested every supported group size, cue order, seeks and board carryover. Four examples checked in Chromium. Native playback pending.
 - 2026-12-12 Added reusable moving illustrations, traveling mail and file symbols, captioned routes, split comparisons and an exact hundred-dot share with a timed remainder. Kept route IDs and grouped skipped steps for replay and follow-ups. Checked four samples in Chromium, plus seek and continuation tests. Real narrated chapters still need review.
 - 2026-12-12 Skip chart annotation measurements during unmarked playback.

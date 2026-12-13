@@ -4,6 +4,7 @@ import type { TemplateName } from "@motion/dsl/templates";
 // the instructions or require a particular drawing because of a keyword.
 // Keep this data independent of the renderer so scripting stays lightweight.
 const choices = {
+  level: [/\b(?:water (?:tank|level)|reservoir|batter(?:y|ies)|charging|drains?|lit(?:er|re)s?)\b/gi, "{title,capacity,unit,values:2-5,at:[cue per change]} water|battery. Only known capacity and actual readings"],
   groups: [/\b(?:divide[ds]? equally|shared? equally|groups? of|equal groups|remainder|left over|split evenly|integer division|distributed evenly)\b/gi, "{title,count:2-30,groups:2-6,at?,answerAt?} deal whole items equally. Optional variant coins|people|tickets|books"],
   fraction: [/\b(?:fractions?|numerator|denominator|halves|thirds|quarters|equal pieces|equal parts)\b/gi, "{title,numerator,denominator:2-16,split?,at?,answerAt?} wheel|strip. Up to one whole, split=parts per slice, max 24 total"],
   timeline: [/\b(?:1[5-9]\d\d|20\d\d|timeline|chronolog\w+|decades?|centuries|historical)\b/gi, "{events:[{date,text,at?}] 2-6} dated changes"],
@@ -26,8 +27,8 @@ const choices = {
   steps: [/\b(?:procedure|instructions for|recipe|step \d+|step.by.step|firstly|finally)\b/gi, "{steps:[{text,sub?,at?}] 2-5} variant ladder for ordered actions"],
   definition: [/\b(?:defined as|refers? to|definition|is called|is known as|denotes?)\b/gi, "{term,meaning,example?} variant dictionary for a new term"],
   quote: [/\b(?:wrote|famously said|quotation|in the words of)\b/gi, "{text,by?} short verbatim source line"],
-  stack: [/\b(?:stacks?|lifo|last.in.first.out|push and pop)\b/gi, "{values,ops:[{op:push|pop|peek,args,at?}]} last in first out"],
-  queue: [/\b(?:queues?|fifo|first.in.first.out|enqueue|dequeue|waiting line)\b/gi, "{values,ops:[{op:enqueue|dequeue|peek,args,at?}]} first in first out"],
+  stack: [/\b(?:stacks?|lifo|last.in.first.out|push and pop)\b/gi, "{values,ops:[{op:push|pop|peek,args,at?}]} last in first out, books variant for books"],
+  queue: [/\b(?:queues?|fifo|first.in.first.out|enqueue|dequeue|waiting line|line of customers)\b/gi, "{values,ops:[{op:enqueue|dequeue|peek,args,at?}]} first in first out, people variant for customers"],
   linkedlist: [/\b(?:linked lists?|next pointer|tail pointer)\b/gi, "{values,ops:[{op:insert|delete|traverse|find,args,at?}]} linked nodes"],
   graph: [/\b(?:bfs|dfs|breadth.first|depth.first|graph traversal|vertices|adjacency list)\b/gi, "{nodes:[{id}],edges:[[id,id]],ops:[{op:bfs|dfs,args:[startId],at?}]} traverse"],
   tree: [/\b(?:binary (?:search )?trees?|bst|avl|tree traversal|root node|child nodes?)\b/gi, "{kind:bst,init:[level order numbers]} binary search tree only"],

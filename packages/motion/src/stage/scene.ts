@@ -68,7 +68,7 @@ function rawEventsAt(scene: Scene, tl: Timeline, t: number): SceneState {
     if (o.type === "Stack" || o.type === "Queue" || o.type === "LinkedList") { s.snap = { items: seqItems(o) }; s.keyHl = {}; }
     if (o.type === "chart" && o.timed) s.snap = o.shown ?? 1;
     if (o.type === "share") s.snap = o.remainder ? 1 : 0;
-    if (o.type === "averages" || o.type === "groups" || o.type === "fraction") s.snap = o.stage ?? 0;
+    if (o.type === "level" || o.type === "averages" || o.type === "groups" || o.type === "fraction") s.snap = o.stage ?? 0;
     if (o.type === "Graph") s.snap = o.traversal ?? { visited: [], frontier: [], tree: [] };
     if (o.type === "person") { s.pose = s.poseFrom = o.pose; s.poseP = 1; s.aim = o.aim; s.tangenter = o.tangenter; }
     objects.set(o.id, s);
