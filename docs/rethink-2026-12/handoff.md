@@ -3,6 +3,7 @@
 Approved: chalk look, maths style, voice direction, library views. Commits to `ui/desktop-revamp` are allowed; no push, never main.
 
 ## Next, in order
+Done 2026-12-23: item 2 (all five commits, ff03267). Item 1 is ported and committed (tsc clean, 1,316 tests pass) but not yet reviewed: compare frames with the prototype and try it in the real app.
 1. Engine port `packages/motion/src/film/**` (written by a Sol worker): review against `chalk/chalk-engine.js`, get `bunx tsc --noEmit` and tests clean. The pre-commit hook type-checks the whole tree, so nothing can be committed before that.
 2. Commit in five parts: (a) the staged index as is, desktop library; (b) `docs/areas/library.md docs/history.md src/App.tsx src/App.test.tsx src/home src/player/PlayerScreen.tsx src/storage/watchProgress.ts`; (c) motion polish: `CLAUDE.md docs/motion-identity.md packages/motion/src/dsl packages/motion/src/stage src/dev/samples.ts src/gen/scene.ts src/gen/scene.test.ts`; (d) this folder without `audio/` and `films.html`; (e) the engine port with `packages/motion/{package.json,src/index.ts}`, `bun.lock`, `docs/areas/motion.md`. Leave `demo/*.mp4` out.
 3. Haiku against Sonnet: compare motion sheets at medium and low effort (`chalk/call.sh`, `chalk/sheet.py`). Haiku at medium spent 20k thinking tokens and 91 s on the script ($0.011), so low effort matters.
