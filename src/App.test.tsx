@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { loadIr } from "./library";
 import App from "./App";
 import { memoryJsonStore, sourceFor } from "./storage/store";
+import { readWatchProgress } from "./storage/watchProgress";
 import { fakeVideoStore, type VideoBundle } from "./storage/videos";
 import { scene, timeline } from "@motion/stage/demo";
 
@@ -31,12 +32,12 @@ const vid: VideoBundle = { id: "v1", title: "Heaps", createdAt: 5, complete: tru
   scenes: [{ sceneId: "s1", scene, timeline, audioFile: "/a.wav", durationSec: timeline.totalSec }] };
 const provider = { complete: vi.fn() };
 
-it("home opens the sources-first library with saved videos and no demo", async () => {
+it("home opens the study desk with saved videos and no demo", async () => {
   render(<App provider={provider} store={memoryJsonStore()} videoStore={fakeVideoStore([vid])} />);
-  expect(screen.getByRole("heading", { name: "library" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "All videos" })).toBeTruthy();
   expect(screen.getByTestId("dropzone")).toBeTruthy();
   expect(screen.queryByText(/project/i)).toBeNull();
-  expect(await screen.findByRole("list", { name: "Recent videos" })).toBeTruthy();
+  expect(await screen.findByRole("list", { name: "All videos" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /demo/i })).toBeNull();
 });
 
@@ -46,7 +47,7 @@ it("opening a saved video plays it under its title; Back returns home", async ()
   expect(await screen.findByRole("heading", { name: "Heaps" })).toBeTruthy();
   expect(await screen.findByRole("slider")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
-  expect(await screen.findByRole("heading", { name: "library" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "All videos" })).toBeTruthy();
 });
 
 it("Back from a saved video restores the source and its folder", async () => {
@@ -68,7 +69,7 @@ it('routes the Home gear to Settings and its back button to Home', async () => {
   expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
   expect(screen.queryByTestId('dropzone')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Home' }));
-  expect(screen.getByRole('heading', { name: 'library' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'All videos' })).toBeTruthy();
 });
 
 
@@ -76,7 +77,7 @@ it('continues the upload queue during saved-video playback and keeps its status 
   let finish!: (value: { sections: [] }) => void;
   vi.mocked(loadIr).mockClear().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   render(<App provider={provider} store={memoryJsonStore({ library: { folders: [], sources: [{ ...sourceFor('/b.pdf'), pageCount: 1, thumbnailUrl: 'page.png' }] }, [`ir-${sourceFor('/b.pdf').id}`]: { sections: [], outline_version: 1 } })} videoStore={fakeVideoStore([vid])} />);
-  await screen.findByRole('list', { name: 'Recent videos' });
+  await screen.findByRole('list', { name: 'All videos' });
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [{ name: 'a.pdf', path: '/a.pdf' }, { name: 'c.pdf', path: '/c.pdf' }] } });
   await screen.findByText('c.pdf');
   fireEvent.click(screen.getByText('Heaps'));
@@ -84,7 +85,7 @@ it('continues the upload queue during saved-video playback and keeps its status 
   await act(async () => { finish({ sections: [] }); });
   await waitFor(() => expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/c.pdf']));
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-  await screen.findByRole('heading', { name: 'library' });
+  await screen.findByRole('heading', { name: 'All videos' });
   await waitFor(() => expect(screen.getAllByText(/Ready/)).toHaveLength(3));
 });
 
@@ -94,14 +95,14 @@ it("holds the library until Claude checks pass", async () => {
     ? { installed: "missing", version: null, signedIn: "skipped" } : null);
   render(<App provider={provider} store={memoryJsonStore()} videoStore={fakeVideoStore([])} />);
   expect(await screen.findByRole("heading", { name: "Before you start" })).toBeTruthy();
-  expect(screen.queryByRole("heading", { name: "library" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "All videos" })).toBeNull();
   expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true);
   vi.mocked(invoke).mockImplementation(async cmd => cmd === "launch_checks"
     ? { installed: "ok", version: "2.1.44 (Claude Code)", signedIn: "ok" } : null);
   fireEvent.click(screen.getByRole("button", { name: "Re-check" }));
   await waitFor(() => expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  expect(await screen.findByRole("heading", { name: "library" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "All videos" })).toBeTruthy();
   expect(localStorage.getItem("tangent.checksPassed")).toBe("1");
 });
 
@@ -129,4 +130,32 @@ it("loads cached source passages for the tutor when replaying saved passage ids"
   fireEvent.keyDown(box, { key: "Enter" });
   await screen.findByText("The liquid turns into vapor.");
   expect(complete.mock.calls[0][0]).toContain(source);
+});
+
+it("saves player position, resumes it, and keeps watched status after replay", async () => {
+  render(<App provider={provider} store={memoryJsonStore()} videoStore={fakeVideoStore([vid])} />);
+  const open = async (list: string) => {
+    fireEvent.click(within(await screen.findByRole('list', { name: list })).getByText('Heaps'));
+    const seek = await screen.findByRole('slider', { name: 'Seek' }) as HTMLInputElement;
+    await waitFor(() => expect(Number(seek.max)).toBe(timeline.totalSec));
+    return seek;
+  };
+  const back = () => fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  const first = await open('All videos');
+  const half = timeline.totalSec / 2;
+  fireEvent.change(first, { target: { value: String(half) } });
+  back();
+  expect(readWatchProgress(vid.id)).toMatchObject({ watched: false });
+  expect(readWatchProgress(vid.id)?.position).toBeCloseTo(half, 1);
+  const resumed = await open('Continue watching');
+  await waitFor(() => expect(Number(resumed.value)).toBeCloseTo(half, 1));
+  fireEvent.change(resumed, { target: { value: String(timeline.totalSec * .96) } });
+  back();
+  expect(readWatchProgress(vid.id)?.watched).toBe(true);
+  expect(screen.queryByRole('list', { name: 'Continue watching' })).toBeNull();
+  const replay = await open('All videos');
+  expect(Number(replay.value)).toBe(0);
+  fireEvent.change(replay, { target: { value: String(half) } });
+  back();
+  expect(readWatchProgress(vid.id)?.watched).toBe(true);
 });
