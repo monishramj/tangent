@@ -1,25 +1,60 @@
 // The house look: tonal depth on black. A grey ramp, light from the top-left, hard flat shadows, a soft backdrop and a
 // film-grain + vignette overlay. Textures are pre-rendered once (canvas 2D) and reused: nothing here costs per frame.
-import { type ColorSource, type Graphics, Texture } from "pixi.js";
+import { Color, type ColorSource, FillGradient, type Graphics, Texture } from "pixi.js";
 import { roundPoly, startAtTop, symmetricTrace } from "./geometry";
 import { STROKE, window01, type Point } from "./motion";
 
 /** Grey ramp (bg -> white). Text stays white; greys are for surfaces only. */
 export const TONE = { bg: "#060606", low: "#161616", mid: "#242424", high: "#3a3a3a", dim: "#8a8a8a", ink: "#ffffff" };
-/** Light direction (unit, pointing from the light toward the scene): top-left. */
-export const LIGHT: Point = [.6, .8];
-/** Flat drop-shadow offset (fractions of stage height) along the light direction. */
-export const SHADOW = .011;
-/** Surface fill strength over black for an unlit body (≈ TONE.low) and its lit rim / shadow rim strengths. */
-export const BODY = { fill: .15, rimLit: 1, rimDark: .42, shadow: .6 };
+/** Light direction (unit, pointing from the light toward the scene): from above, a little left. */
+export const LIGHT: Point = [.25, .97];
+/** Drop-shadow depth (fraction of stage height): a soft shadow falling straight down, built from three stacked layers. */
+export const SHADOW = .016;
+/** Surfaces: a vertical sheen (fg alpha at the top -> bottom), the shadow strength, and rim alphas. The outline is drawn
+ * with the pen at `pen`, then relaxes to a quiet `edge` once the fill lands; the lit top edge stays a little brighter. */
+export const BODY = { top: .17, bottom: .085, shadow: .5, pen: .9, edge: .1, lit: .3 };
+/** Rim alpha: pen-bright while drawing, relaxing to `rest` as the surface settles (s 0 -> 1); a highlight pulls it to 1. */
+export const rimAlpha = (settle: number, hl: number, rest: number) => { const a = BODY.pen + (rest - BODY.pen) * settle; return a + (1 - a) * hl; };
 
-/** Runs of consecutive segments on the lit (top-left) side of a shape centred on 0,0 with half-size (a, b). */
+const sheens = new Map<string, FillGradient | null>();
+/** The surface fill: lighter at the top, like light from above. Cached per colour; null where gradients can't be built. */
+export function sheen(fg: ColorSource, top = BODY.top, bottom = BODY.bottom): FillGradient | null {
+  const k = `${String(fg)}|${top}|${bottom}`;
+  if (!sheens.has(k)) {
+    let g: FillGradient | null = null;
+    try { // gradients render through a 2D canvas: none (tests, headless) means the flat fallback
+      if (!document.createElement("canvas").getContext("2d")) throw new Error("no 2d canvas");
+      g = new FillGradient({ type: "linear", start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: "local",
+        colorStops: [{ offset: 0, color: new Color(fg).setAlpha(top).toHexa() }, { offset: 1, color: new Color(fg).setAlpha(bottom).toHexa() }] });
+    } catch { g = null; }
+    sheens.set(k, g);
+  }
+  return sheens.get(k)!;
+}
+/** Fill a flat polygon with the surface: opaque backing, then the sheen (or a flat fg wash where gradients are missing). */
+export function surface(g: Graphics, flat: number[], fg: ColorSource, bg: ColorSource, a: number, hl = 0, face?: number) {
+  g.poly(flat).fill({ color: bg, alpha: a });
+  const sh = face === undefined && hl === 0 ? sheen(fg) : null;
+  if (sh) g.poly(flat).fill({ fill: sh, alpha: a });
+  else g.poly(flat).fill({ color: fg, alpha: ((face ?? (BODY.top + BODY.bottom) / 2) + (1 - (face ?? .12)) * .92 * hl) * a });
+}
+/** Soft drop shadow under a flat polygon: three stacked offsets, densest close to the body. */
+export function softShadow(g: Graphics, flat: number[], h: number, a: number) {
+  for (const [k, s] of [[1, .3], [.6, .35], [.3, .45]] as const) {
+    const dy = h * SHADOW * k;
+    g.poly(flat.map((v, i) => i % 2 ? v + dy : v)).fill({ color: 0x000000, alpha: BODY.shadow * s * a });
+  }
+}
+
+/** Runs of consecutive segments on the lit side of a shape centred on 0,0 with half-size (a, b): the top edge (segments
+ * facing the light and closer to horizontal than vertical), so side edges stay evenly quiet. */
 export function litRuns(pts: Point[], a: number, b: number): Point[][] {
   const runs: Point[][] = [];
   let cur: Point[] = [];
   for (let i = 1; i < pts.length; i++) {
     const mx = (pts[i][0] + pts[i - 1][0]) / 2, my = (pts[i][1] + pts[i - 1][1]) / 2;
-    if (mx / (a || 1) * LIGHT[0] + my / (b || 1) * LIGHT[1] < -.02) { if (!cur.length) cur.push(pts[i - 1]); cur.push(pts[i]); }
+    const dx = Math.abs(pts[i][0] - pts[i - 1][0]), dy = Math.abs(pts[i][1] - pts[i - 1][1]);
+    if (mx / (a || 1) * LIGHT[0] + my / (b || 1) * LIGHT[1] < -.02 && dy <= dx) { if (!cur.length) cur.push(pts[i - 1]); cur.push(pts[i]); }
     else if (cur.length) { runs.push(cur); cur = []; }
   }
   if (cur.length) runs.push(cur);
@@ -31,28 +66,25 @@ export const rectLoop = (w: number, h: number, r: number) => startAtTop(roundPol
 /** Closed outline of a circle of radius r centred on 0,0, starting at the top. */
 export const circleLoop = (r: number): Point[] => Array.from({ length: 33 }, (_, i) => { const a = -Math.PI / 2 + i / 32 * 2 * Math.PI; return [Math.cos(a) * r, Math.sin(a) * r]; });
 
-/** A body (cards, nodes, bubbles, cells, bars): flat hard shadow, a low surface, the outline dim with its lit (top-left)
- * side in ink. `loop` is a closed outline around 0,0, drawn at (x, y). p is the draw-on: the outline is traced (the lit side
- * brightening as the pen passes) and the fill and shadow arrive in the last 30%, so a body is "drawn, then becomes solid".
+/** A body (cards, nodes, bubbles, cells, bars): a soft shadow, a sheen surface, a quiet rim with the lit top edge a touch
+ * brighter. `loop` is a closed outline around 0,0, drawn at (x, y). p is the draw-on: the pen traces the outline bright,
+ * the fill and shadow arrive in the last 30% and the rim relaxes, so a body is "drawn, then becomes solid".
  * hl blends toward the inverted key body (white fill, shadow kept, no rim). */
 export function body(g: Graphics, loop: Point[], x: number, y: number, h: number, fg: ColorSource, bg: ColorSource,
-  { p = 1, hl = 0, sw = h * STROKE.line, face = BODY.fill, shadow = true, alpha = 1 }: { p?: number; hl?: number; sw?: number; face?: number; shadow?: boolean; alpha?: number } = {}) {
+  { p = 1, hl = 0, sw = h * STROKE.line, face, shadow = true, alpha = 1 }: { p?: number; hl?: number; sw?: number; face?: number; shadow?: boolean; alpha?: number } = {}) {
   if (p <= 0 || alpha <= 0) return;
-  const at = (pts: Point[], dx = 0, dy = 0) => pts.flatMap(([px, py]) => [px + x + dx, py + y + dy]);
-  const fillA = window01(p, .7, 1) * alpha, d = h * SHADOW;
+  const at = (pts: Point[]) => pts.flatMap(([px, py]) => [px + x, py + y]);
+  const settle = window01(p, .7, 1), fillA = settle * alpha;
   if (fillA > 0) {
     const flat = at(loop);
-    if (shadow) g.poly(at(loop, d * .75, d)).fill({ color: 0x000000, alpha: BODY.shadow * fillA });
-    g.poly(flat).fill({ color: bg, alpha: fillA })
-      .poly(flat).fill({ color: fg, alpha: (face + (1 - face) * .92 * hl) * fillA });
+    if (shadow) softShadow(g, flat, h, fillA);
+    surface(g, flat, fg, bg, fillA, hl, face);
   }
   const part = symmetricTrace(loop, p), line = { width: sw, color: fg, cap: "round", join: "round" } as const;
-  if (part.length < 2) return;
-  g.poly(at(part), false).stroke({ ...line, alpha: (BODY.rimDark + (1 - BODY.rimDark) * hl) * alpha });
-  if (hl < 1) {
-    let a = 0, b = 0; for (const [px, py] of loop) { a = Math.max(a, Math.abs(px)); b = Math.max(b, Math.abs(py)); }
-    for (const run of litRuns(part, a, b)) g.poly(at(run), false).stroke({ ...line, alpha: (1 - hl) * alpha });
-  }
+  if (part.length < 2 || hl >= 1) return;
+  g.poly(at(part), false).stroke({ ...line, alpha: rimAlpha(settle, hl, BODY.edge) * alpha });
+  let a = 0, b = 0; for (const [px, py] of loop) { a = Math.max(a, Math.abs(px)); b = Math.max(b, Math.abs(py)); }
+  for (const run of litRuns(part, a, b)) g.poly(at(run), false).stroke({ ...line, cap: "butt", alpha: rimAlpha(settle, hl, BODY.lit) * alpha });
 }
 
 /** Leader tick (CrashCourse "pointed at"): a short, slightly bowed hair line from a label toward the thing it names,
@@ -99,8 +131,8 @@ export function overlayTexture() {
     const img = x.createImageData(960, 540), r = rand(7);
     for (let i = 0; i < img.data.length; i += 4) { const v = r(); img.data[i] = img.data[i + 1] = img.data[i + 2] = v < .5 ? 0 : 255; img.data[i + 3] = Math.abs(v - .5) * 26; }
     x.putImageData(img, 0, 0);
-    const v = x.createRadialGradient(480, 270, 250, 480, 270, 620);
-    v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.5)");
+    const v = x.createRadialGradient(480, 270, 300, 480, 270, 640); // light vignette: the presenter stands near a corner
+    v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.3)");
     x.fillStyle = v; x.fillRect(0, 0, 960, 540);
   });
 }

@@ -71,25 +71,39 @@ export const WALK_IN = .6; // seconds the presenter takes to walk in from the ed
 export const PERSON_PARTS = 6; // head, torso, arm1, arm2, leg1, leg2 (draw order)
 const rad = Math.PI / 180;
 
-/** Polylines for each part, figure height H, centred at (0,0). Head is a ring of points. */
+/** Polylines for each part, figure height H, centred at (0,0). Head is a ring of points.
+ * The house stickman: one even line weight, a round head (r = .11 H), arms from one shoulder point, legs from the hip,
+ * limbs bent softly through their joints (see `softLimb`). `body` is the torso line, thickened into a thin capsule. */
 export function personParts(j: Joints, H: number, facing: "left" | "right" = "right"): { parts: Point[][]; head: Point; headR: number; bob: number; body: Point[] } {
-  const dir = facing === "left" ? -1 : 1, r = H * .095;
-  const hip: Point = [0, H * .08], lean = j[0] * rad;
-  const neck: Point = [hip[0] + Math.sin(lean) * H * .42, hip[1] - Math.cos(lean) * H * .42];
-  const shoulder: Point = [hip[0] + Math.sin(lean) * H * .33, hip[1] - Math.cos(lean) * H * .33];
+  const dir = facing === "left" ? -1 : 1, r = H * .11;
+  const hip: Point = [0, H * .1], lean = j[0] * rad;
+  const neck: Point = [hip[0] + Math.sin(lean) * H * .38, hip[1] - Math.cos(lean) * H * .38];
+  const shoulder: Point = [hip[0] + Math.sin(lean) * H * .31, hip[1] - Math.cos(lean) * H * .31];
   const limb = (from: Point, a: number, b: number, l1: number, l2: number): Point[] => {
     const e: Point = [from[0] + Math.sin(a * rad) * l1, from[1] + Math.cos(a * rad) * l1];
     return [from, e, [e[0] + Math.sin((a + b) * rad) * l2, e[1] + Math.cos((a + b) * rad) * l2]];
   };
   const tilt = (j[0] + j[1]) * rad;
-  const head: Point = [neck[0] + Math.sin(tilt) * (r + H * .01), neck[1] - Math.cos(tilt) * (r + H * .01)];
-  const ring: Point[] = Array.from({ length: 25 }, (_, i) => [head[0] + Math.cos(i / 24 * Math.PI * 2) * r, head[1] + Math.sin(i / 24 * Math.PI * 2) * r]);
+  const head: Point = [neck[0] + Math.sin(tilt) * (r + H * .015), neck[1] - Math.cos(tilt) * (r + H * .015)];
+  const ring: Point[] = Array.from({ length: 33 }, (_, i) => [head[0] + Math.cos(i / 32 * Math.PI * 2) * r, head[1] + Math.sin(i / 32 * Math.PI * 2) * r]);
   const parts = [ring, [hip, neck], limb(shoulder, j[2], j[3], H * .17, H * .15), limb(shoulder, j[4], j[5], H * .17, H * .15),
-    limb(hip, j[6], j[7], H * .21, H * .21), limb(hip, j[8], j[9], H * .21, H * .21)]
+    limb(hip, j[6], j[7], H * .2, H * .2), limb(hip, j[8], j[9], H * .2, H * .2)]
     .map(p => p.map(([x, y]) => [x * dir, y] as Point));
-  // Body: a bean (tapered capsule) from hip to shoulders, wider at the shoulders.
-  const ux = Math.sin(lean), uy = -Math.cos(lean), rs = H * .0375, rh = H * .03, ch: Point = [hip[0] + ux * H * .04, hip[1] + uy * H * .04];
-  const cap = (c: Point, rr: number, a0: number): Point[] => Array.from({ length: 13 }, (_, i) => { const a = a0 + i / 12 * Math.PI; return [c[0] + rr * (Math.cos(a) * -uy + Math.sin(a) * ux), c[1] + rr * (Math.cos(a) * ux + Math.sin(a) * uy)] as Point; });
-  const body = [...cap(shoulder, rs, 0), ...cap(ch, rh, Math.PI)].map(([x, y]) => [x * dir, y] as Point);
+  const ux = Math.sin(lean), uy = -Math.cos(lean), w = H * .012;
+  const cap = (c: Point, a0: number): Point[] => Array.from({ length: 7 }, (_, i) => { const a = a0 + i / 6 * Math.PI; return [c[0] + w * (Math.cos(a) * -uy + Math.sin(a) * ux), c[1] + w * (Math.cos(a) * ux + Math.sin(a) * uy)] as Point; });
+  const body = [...cap(neck, 0), ...cap(hip, Math.PI)].map(([x, y]) => [x * dir, y] as Point);
   return { parts, head: [head[0] * dir, head[1]], headR: r, bob: 0, body };
+}
+
+/** A limb [from, joint, to] as a smooth polyline: a quadratic through the joint, so elbows and knees bend instead of
+ * kinking. The curve passes exactly through the joint (control point solved for t = .5). */
+export function softLimb([a, j, b]: Point[], n = 10): Point[] {
+  const c: Point = [2 * j[0] - (a[0] + b[0]) / 2, 2 * j[1] - (a[1] + b[1]) / 2];
+  return Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]] as Point; });
+}
+
+/** Eyelid openness at time `age` (1 open, ~0 shut): a quick blink about every 3.7 s, deterministic in t. */
+export function blink(age: number, seed = 0) {
+  const t = (age + seed * .9) % 3.7;
+  return t < .14 ? Math.abs(t - .07) / .07 * .9 + .1 : 1;
 }

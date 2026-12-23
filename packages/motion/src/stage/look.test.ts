@@ -8,9 +8,9 @@ describe("look", () => {
       const [a, b] = [loop[loop.length - 1], loop[0]]; expect(a[0]).toBeCloseTo(b[0]); expect(a[1]).toBeCloseTo(b[1]);
     }
   });
-  it("the lit side is the top-left", () => {
+  it("the lit side is the top", () => {
     const runs = litRuns(circleLoop(30), 30, 30).flat();
     expect(runs.length).toBeGreaterThan(0);
-    for (const [x, y] of runs) expect(x * .6 + y * .8).toBeLessThan(5); // light from (.6,.8) toward the scene: lit points face up-left
+    for (const [x, y] of runs) expect(x * .25 + y * .97).toBeLessThan(5); // light from above (a little left): lit points face up
   });
 });
