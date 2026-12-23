@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { addFolder, addSource, deleteFolder, emptyLibrary, moveSource, readLibrary, recentVideos, saveLibrary } from './library';
+import { addFolder, addSource, courseOf, deleteFolder, emptyLibrary, scopeOf, moveSource, readLibrary, recentVideos, saveLibrary } from './library';
 import { memoryJsonStore, sourceFor } from './store';
 import type { VideoBundle } from './videos';
 
@@ -24,4 +24,19 @@ it('recents contain saved scenes only, newest first, scoped to source paths', ()
   const videos = [video('old', 1, '/a.pdf'), video('new', 3, '/b.pdf'), video('empty', 4, '/a.pdf', [])];
   expect(recentVideos(videos).map(v => v.id)).toEqual(['new', 'old']);
   expect(recentVideos(videos, new Set(['/a.pdf'])).map(v => v.id)).toEqual(['old']);
+});
+it('courses hold one level of folders; deleting cascades PDFs to the right place', () => {
+  let library = addFolder(emptyLibrary(), 'STAT 350');
+  const course = library.folders[0].id;
+  library = addFolder(library, 'Unit 1', '', course);
+  const unit = library.folders[1].id;
+  expect(() => addFolder(library, 'Too deep', '', unit)).toThrow();
+  library = addSource(addSource(addSource(library, '/a.pdf', unit), '/b.pdf', course), '/c.pdf');
+  expect(courseOf(library, unit)?.id).toBe(course);
+  expect([...scopeOf(library, course)]).toEqual([course, unit]);
+  const folderGone = deleteFolder(library, unit);
+  expect(folderGone.sources.map(s => s.folderId)).toEqual([course, course, undefined]);
+  const courseGone = deleteFolder(library, course);
+  expect(courseGone.folders).toEqual([]);
+  expect(courseGone.sources.map(s => s.folderId ?? null)).toEqual([null, null, null]);
 });

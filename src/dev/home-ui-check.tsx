@@ -1,37 +1,29 @@
+// Dev check: the real Home (sidebar, courses, rows, menus) on in-memory stores. ?route=folder|sub|source|settings|empty
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import LibraryView, { type FolderSummary, type SourceSummary } from '../home/LibraryView';
-import SourceView from '../home/SourceView';
-import type { VideoBundle } from '../storage/videos';
+import Home, { type LibraryRoute } from '../home/Home';
+import { memoryJsonStore, sourceFor } from '../storage/store';
+import { fakeVideoStore, type VideoBundle } from '../storage/videos';
 import '../index.css';
-import samplePage from './home-design-previews/placeholder.png';
-const renderPage = async () => ({ url: samplePage, width: 541, height: 700 });
-const sections = [
-  { id: 'parent', title: 'Foundations of algorithms', level: 1, anchors: [{ page: 1 }, { page: 12 }] },
-  { id: 'child', title: 'Arrays and sequences', level: 2, anchors: [{ page: 2 }, { page: 6 }] },
-  { id: 'example', title: 'Finding an element', level: 3, anchors: [{ page: 3 }, { page: 4 }] },
-  { id: 'cost', title: 'The cost of a search', level: 3, anchors: [{ page: 5 }, { page: 6 }] },
-  { id: 'lists', title: 'Linked lists', level: 2, anchors: [{ page: 7 }, { page: 12 }] },
-  { id: 'other', title: 'Trees and traversal', level: 1, anchors: [{ page: 13 }, { page: 20 }] },
-  { id: 'binary', title: 'Binary trees', level: 2, anchors: [{ page: 14 }, { page: 20 }] },
+
+const src = (path: string, folderId: string | null, pageCount = 24) => ({ ...sourceFor(path), folderId, pageCount });
+const sources = [
+  src('/books/OpenIntro Statistics.pdf', 'stat'), src('/books/Ch 3 Probability.pdf', 'unit1', 41), src('/books/Ch 4 Distributions.pdf', 'unit1', 38),
+  src('/books/Exam 2 review.pptx', 'exam2'), src('/books/Algorithms.pdf', 'cs', 812), src('/notes/Lecture 7 notes.docx', null), src('/notes/Syllabus.pdf', null, 6),
 ];
+const empty = new URLSearchParams(location.search).get('route') === 'empty';
+const store = memoryJsonStore(empty ? {} : { library: { folders: [
+  { id: 'stat', name: 'STAT 350', emoji: '📊', openedAt: 1 }, { id: 'unit1', name: 'Unit 1', emoji: '', openedAt: 1, parentId: 'stat' },
+  { id: 'exam2', name: 'Exam 2', emoji: '', openedAt: 1, parentId: 'stat' }, { id: 'cs', name: 'CS 251', emoji: '🌳', openedAt: 1 },
+], sources } });
+const video = (id: string, title: string, pdfPath: string, minutes: number): VideoBundle => ({ id, title, createdAt: Date.now() - minutes * 3e6, complete: true,
+  source: { pdfPath, sectionId: 's', sectionTitle: title }, scenes: [{ durationSec: minutes * 60 }] } as VideoBundle);
+const videos = fakeVideoStore(empty ? [] : [video('a', 'Conditional probability', sources[1].pdfPath, 7), video('b', 'Bayes rule', sources[1].pdfPath, 9), video('c', 'Binary heaps', sources[4].pdfPath, 6)]);
+const routes: Record<string, LibraryRoute> = { folder: { s: 'folder', folderId: 'stat' }, sub: { s: 'folder', folderId: 'unit1' }, source: { s: 'source', sourceId: sources[1].id }, settings: { s: 'settings' } };
+const provider = { complete: async () => '{}' };
+
 function Check() {
-  const [folders, setFolders] = useState<FolderSummary[]>(Array.from({ length: 4 }, (_, i) => ({ id: String(i), name: `Class ${i + 1}`, emoji: '📚', sourceCount: i === 0 ? 1 : 0 })));
-  const [sources, setSources] = useState<SourceSummary[]>([{ id: 'source', name: 'Algorithms.pdf', pdfPath: '/test.pdf', folderId: '0', pageCount: 4 }]);
-  const [videos, setVideos] = useState<VideoBundle[]>([{ id: 'video', title: 'Arrays explained', createdAt: Date.now(), complete: true, source: { pdfPath: '/test.pdf', sectionId: 'child', sectionTitle: 'Arrays' }, scenes: [] }]);
-  const [folderId, setFolderId] = useState<string | null>(null);
-  const [sourceId, setSourceId] = useState<string | null>(new URLSearchParams(location.search).has('source') ? 'source' : null);
-  const [generated, setGenerated] = useState('');
-  const home = () => { setFolderId(null); setSourceId(null); };
-  const source = sources.find(s => s.id === sourceId);
-  const deleteVideo = (id: string) => setVideos(v => v.filter(item => item.id !== id));
-  return <>{source ? <SourceView source={source} folderName={folders.find(f => f.id === folderId)?.name} sections={sections} videos={videos} onBack={() => setSourceId(null)} onHome={home} onOpenVideo={() => {}} onDeleteVideo={deleteVideo}
-    renderPage={renderPage} onGenerate={(ids, detail) => setGenerated(`${ids.join(',')}|${detail}`)} />
-    : <LibraryView folders={folders} sources={sources.filter(s => (s.folderId ?? null) === folderId)} videos={videos} folder={folders.find(f => f.id === folderId)} onOpenFolder={setFolderId} onBack={() => setFolderId(null)} onHome={home} onOpenSource={setSourceId} onOpenVideo={() => {}} onChoosePdf={() => {}} onDropFiles={() => {}}
-      onCreateFolder={(name, emoji) => setFolders(f => [...f, { id: name, name, emoji, sourceCount: 0 }])}
-      onRenameFolder={(id, name) => setFolders(f => f.map(item => item.id === id ? { ...item, name } : item))}
-      onDeleteFolder={id => { setFolders(f => f.filter(item => item.id !== id)); setSources(s => s.map(item => item.folderId === id ? { ...item, folderId: null } : item)); setFolderId(null); }}
-      onMoveSource={(id, folderId) => setSources(s => s.map(item => item.id === id ? { ...item, folderId } : item))} onDeleteVideo={deleteVideo} />}
-    <output id="check-result" hidden>{generated}</output></>;
+  const [route, setRoute] = useState<LibraryRoute>(routes[new URLSearchParams(location.search).get('route') ?? ''] ?? { s: 'home' });
+  return <Home jsonStore={store} store={videos} provider={provider} route={route} onNavigate={setRoute} />;
 }
 createRoot(document.getElementById('root')!).render(<Check />);

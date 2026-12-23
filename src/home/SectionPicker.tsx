@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
-import { paintSelection, selectionState, treeModel, type SelectState } from './sectionTree';
+import { ArrowRight01Icon } from '@hugeicons/core-free-icons';
+import Icon from '@/components/Icon';
+import { paintSelection, selectionState, treeModel, type SelectState, type TreeModel } from './sectionTree';
 import './sectionPicker.css';
 
 export type PickerRow = { id: string; title: string; level: number; pages: string };
@@ -13,6 +15,18 @@ const Brace = ({ state, onClick, label }: { state: SelectState | undefined; onCl
     <svg viewBox="0 0 12 9" height="9" aria-hidden><path d="M6.1 0 6.3 3.8C6.6 6.8 8.5 8.2 11 8" /></svg>
   </span></button>;
 
+/** Start collapsed, opening whole levels only while fewer than 6 rows show (a one-chapter wrapper opens; a book's 12 chapters stay shut). */
+function autoOpen(rows: PickerRow[], m: TreeModel) {
+  const open = new Set<string>();
+  let level = rows.flatMap((_r, i) => m.parent[i] < 0 ? [i] : []), shown = level.length;
+  while (shown < 6) {
+    const next = level.flatMap(i => m.kids[i]);
+    if (!next.length) break;
+    level.forEach(i => open.add(rows[i].id)); shown += next.length; level = next;
+  }
+  return open;
+}
+
 export default function SectionPicker({ rows, selected, onChange, label = 'Sections', browse = false }: {
   rows: PickerRow[]; selected: Set<string>; onChange: (next: Set<string>) => void; label?: string; browse?: boolean;
 }) {
@@ -24,6 +38,13 @@ export default function SectionPicker({ rows, selected, onChange, label = 'Secti
   const kbd = useRef<{ anchor: number; base: Set<string> } | null>(null);
   const wantFocus = useRef(false);
   const [kb, setKb] = useState(false);
+  const [userOpen, setUserOpen] = useState<Set<string> | null>(null);
+  const open = userOpen ?? autoOpen(rows, m);
+  const flip = (id: string) => setUserOpen(() => { const n = new Set(open); if (!n.delete(id)) n.add(id); return n; });
+  const visible: number[] = [];
+  const walk = (i: number) => { visible.push(i); if (open.has(rows[i].id)) m.kids[i].forEach(walk); };
+  rows.forEach((_r, i) => { if (m.parent[i] < 0) walk(i); });
+  const tabStop = visible.includes(focus) ? focus : visible[0];
   useEffect(() => { if (wantFocus.current) { wantFocus.current = false; const el = refs.current[focus]; el?.focus(); el?.scrollIntoView?.({ block: 'nearest' }); } }, [focus]);
   useEffect(() => {
     const stop = () => { drag.current = null; };
@@ -37,30 +58,33 @@ export default function SectionPicker({ rows, selected, onChange, label = 'Secti
     if (Number.isNaN(i)) return;
     setKb(true);
     const go = (to: number) => {
-      to = Math.max(0, Math.min(rows.length - 1, to));
       if (!browse && e.shiftKey) { const k = kbd.current ??= { anchor: i, base: selected }; onChange(paintSelection(k.base, rows, m, k.anchor, to, true)); }
       else kbd.current = null;
       wantFocus.current = true; setFocus(to); e.preventDefault();
     };
-    if (e.key === 'ArrowDown') go(i + 1); else if (e.key === 'ArrowUp') go(i - 1);
-    else if (e.key === 'Home') go(0); else if (e.key === 'End') go(rows.length - 1);
-    else if (e.key === 'ArrowRight' && m.kids[i].length) go(i + 1);
+    const at = visible.indexOf(i), isOpen = open.has(rows[i].id) && m.kids[i].length > 0;
+    if (e.key === 'ArrowDown') go(visible[Math.min(at + 1, visible.length - 1)]); else if (e.key === 'ArrowUp') go(visible[Math.max(at - 1, 0)]);
+    else if (e.key === 'Home') go(visible[0]); else if (e.key === 'End') go(visible[visible.length - 1]);
+    else if (e.key === 'ArrowRight' && m.kids[i].length) { if (isOpen) go(m.kids[i][0]); else { flip(rows[i].id); e.preventDefault(); } }
+    else if (e.key === 'ArrowLeft' && isOpen) { flip(rows[i].id); e.preventDefault(); }
     else if (e.key === 'ArrowLeft' && m.parent[i] >= 0) go(m.parent[i]);
-    else if (e.key === ' ' || e.key === 'Enter') { kbd.current = null; if (!browse) toggle(i); e.preventDefault(); }
+    else if (e.key === ' ' || e.key === 'Enter') { kbd.current = null; if (!browse) toggle(i); else if (m.kids[i].length) flip(rows[i].id); e.preventDefault(); }
   };
   const renderNode = (i: number): ReactElement => {
-    const r = rows[i], st = browse ? undefined : selectionState(i, selected, rows, m), hasKids = m.kids[i].length > 0;
+    const r = rows[i], st = browse ? undefined : selectionState(i, selected, rows, m), hasKids = m.kids[i].length > 0, isOpen = hasKids && open.has(r.id);
     const d = Math.min(6, Math.max(1, r.level - base + 1));
     return <div role="none" key={r.id} className="pk-node" data-d={d}>
       <div role="treeitem" ref={el => { refs.current[i] = el; }} data-i={i} data-state={st} data-ring={(kb && i === focus) || undefined}
-        className="pk-row" aria-level={Math.max(1, r.level)} aria-selected={browse ? undefined : st === 'full'} aria-description={st === 'some' ? 'Partly selected' : undefined}
-        tabIndex={i === focus ? 0 : -1} onFocus={() => setFocus(i)}
+        className="pk-row" aria-level={Math.max(1, r.level)} aria-expanded={hasKids ? isOpen : undefined} aria-selected={browse ? undefined : st === 'full'} aria-description={st === 'some' ? 'Partly selected' : undefined}
+        tabIndex={i === tabStop ? 0 : -1} onFocus={() => setFocus(i)}
         onPointerDown={e => { if (browse || e.button !== 0 || e.pointerType === 'touch') return; drag.current = { start: i, base: selected, add: st !== 'full', moved: false }; }}
         onPointerEnter={e => { const dr = drag.current; if (!dr) return; if (e.buttons !== 1) { drag.current = null; return; } dr.moved = true; onChange(paintSelection(dr.base, rows, m, dr.start, i, dr.add)); }}
-        onClick={() => { if (browse) return; const dr = drag.current; if (dr?.moved) { drag.current = null; return; } toggle(i); }}>
+        onClick={() => { if (browse) { if (hasKids) flip(r.id); return; } const dr = drag.current; if (dr?.moved) { drag.current = null; return; } toggle(i); }}>
+        {hasKids ? <button type="button" tabIndex={-1} aria-hidden className="pk-chev" data-open={isOpen || undefined} title={isOpen ? 'Collapse' : `Show ${m.kids[i].length} more`}
+          onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); flip(r.id); }}><Icon icon={ArrowRight01Icon} size={14} /></button> : <span className="pk-chev" />}
         <span className="pk-title">{r.title}</span><span className="pk-pages">{r.pages}</span>
       </div>
-      {hasKids && <div role="none" className="pk-kids">
+      {isOpen && <div role="group" className="pk-kids">
         <Brace state={st} label={browse ? r.title : `Select all of “${r.title}”`} onClick={browse ? undefined : () => toggle(i)} />
         {m.kids[i].map(k => renderNode(k))}
       </div>}

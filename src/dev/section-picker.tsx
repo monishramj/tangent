@@ -83,7 +83,7 @@ function Page() {
   }, [shot]);
   return <div className="pk-cmp">
     <div className="pk-live"><SourceView key={shot} source={{ id: fx, name: fx === 'deep' ? 'Tidal reckoning.pdf' : 'Open statistics.pdf', pdfPath: `/${fx}.pdf`, pageCount: pages }}
-      sections={rows} videos={[]} seedSelection={seed} onBack={() => {}} onOpenVideo={() => {}} onGenerate={() => {}} /></div>
+      sections={rows} videos={[]} seedSelection={seed} onOpenVideo={() => {}} onGenerate={() => {}} /></div>
     <figure className="pk-ref"><figcaption>Round 1 A · {shot}</figcaption><img src={REFS[shot] ?? refDeep} alt="Round 1 variant A reference" /></figure>
   </div>;
 }
