@@ -1,0 +1,153 @@
+{
+ "title": "The Cell That Was Already Waiting",
+ "drawings": [
+  {
+   "id": "germ",
+   "what": "A large rough circle ringed with short stalks, each ending in a distinctive notched square head.",
+   "parts": [
+    "stalks",
+    "one_head"
+   ]
+  },
+  {
+   "id": "antigen",
+   "what": "A single notched square head on a short stalk, the same shape as those on the germ.",
+   "parts": [
+    "notch"
+   ]
+  },
+  {
+   "id": "bcell",
+   "what": "A plain circle with one Y-shaped receptor on top, its tips cut into a shape unique to that cell.",
+   "parts": [
+    "receptor",
+    "body"
+   ]
+  },
+  {
+   "id": "scout",
+   "what": "A small irregular body with several long, tapering arms.",
+   "parts": [
+    "arms",
+    "displayed_fragments"
+   ]
+  },
+  {
+   "id": "node",
+   "what": "A large bean-shaped outline, cut open to show roomy chambers.",
+   "parts": [
+    "outline"
+   ]
+  },
+  {
+   "id": "helper",
+   "what": "A soft hexagon with one blunt tab on its side.",
+   "parts": [
+    "tab"
+   ]
+  },
+  {
+   "id": "plasma",
+   "what": "A swollen oval filled with nested curved bands, with an opening at one end.",
+   "parts": [
+    "bands",
+    "opening"
+   ]
+  },
+  {
+   "id": "antibody",
+   "what": "A free Y whose tips exactly match the fitting cell's receptor.",
+   "parts": [
+    "tips"
+   ]
+  },
+  {
+   "id": "body_cell",
+   "what": "A very large rounded square with a slot-shaped doorway in its edge.",
+   "parts": [
+    "doorway"
+   ]
+  },
+  {
+   "id": "memory",
+   "what": "The fitting circle cell with its Y receptor, now with a double outline.",
+   "parts": [
+    "double_ring"
+   ]
+  },
+  {
+   "id": "curve",
+   "what": "A single thick line of antibody level over time on a bare baseline, with no numbers.",
+   "parts": [
+    "first_hump",
+    "second_rise"
+   ]
+  },
+  {
+   "id": "tangenter",
+   "what": "A white stick figure with a big round head.",
+   "parts": [
+    "arms",
+    "legs"
+   ]
+  }
+ ],
+ "beats": [
+  {
+   "say": "You probably already own a cell that fits a germ you've never met.",
+   "treatment": "drawing",
+   "see": "One large B cell sits low on the left. A germ drifts in faintly on the right. The receptor tips and a stalk head are visibly complementary shapes. The receptor is in the accent colour.",
+   "breath": 1.2,
+   "during_breath": "One stalk head slides toward the receptor, stops just short, and the matching outlines hold."
+  },
+  {
+   "say": "But it's one of very few among billions, and nothing has woken it.",
+   "treatment": "drawing",
+   "see": "The view pulls back from that cell into a dense field of tiny circles, shown as one texture, each with a differently shaped receptor. The germ is gone. Only the fitting cell carries the accent.",
+   "breath": 0.8,
+   "during_breath": "The pull-back continues until the accented cell is barely a speck, completely still."
+  },
+  {
+   "say": "So a vaccine brings in a harmless piece of the germ, or instructions for building one.",
+   "treatment": "drawing",
+   "see": "The germ returns, large. One notched head detaches cleanly and the rest of the germ fades away. A needle outline delivers the lone piece. The piece is in the accent colour.",
+   "breath": 0.6,
+   "during_breath": "The needle withdraws and the piece floats alone in open black."
+  },
+  {
+   "say": "A scout cell swallows that piece, carries it to a lymph node, and holds bits of it up for inspection.",
+   "treatment": "process",
+   "see": "The scout's arms wrap around the piece and draw it inside. The scout travels into the cut-open node. Small fragments of the notched head surface along its edge. The fragments are in the accent colour.",
+   "breath": 1.8,
+   "during_breath": "The fragments rise slowly to the surface one by one and stay there."
+  },
+  {
+   "say": "When the right cell fits, and a helper agrees, it copies itself into a crowd.",
+   "treatment": "process",
+   "see": "Inside the node, the fitting B cell's receptor seats onto the notched antigen. The helper cell comes alongside and presses its tab to the B cell. The B cell pinches into two, then four, then many. The helper's tab takes the accent at contact, then the accent passes to the dividing cell.",
+   "breath": 2.0,
+   "during_breath": "The first split plays slowly, then the doublings speed up until copies fill the node."
+  },
+  {
+   "say": "Most of them pour out loose copies of that receptor, called antibodies, which stick to a germ and keep it out of your cells.",
+   "treatment": "mascot",
+   "see": "One copy swells into a plasma cell and streams free Y shapes that coat a germ. A large Tangenter puts his shoulder to the coated germ and tries to shove it through the body cell's doorway. The antibodies jam against the frame. The antibodies are in the accent colour.",
+   "breath": 2.2,
+   "during_breath": "The Tangenter backs up, shoves again, bounces off and lands sitting. A larger plain cell outline then closes around the flagged germ."
+  },
+  {
+   "say": "The first time, this takes a week or two.",
+   "treatment": "graph",
+   "see": "The antibodies gather into the start of a single line. It lies flat, rises slowly into a small hump, and settles back down. A label reads 'first meeting'. The hump is in the accent colour.",
+   "breath": 1.4,
+   "during_breath": "The line sinks as most of the crowd of cells, shown small beneath it, fades out and a few remain."
+  },
+  {
+   "say": "A few of those cells stick around, sometimes for life, so when the real germ arrives, they answer within days, often before you feel sick.",
+   "treatment": "graph",
+   "see": "The remaining cells gain a double outline, labelled 'memory cells', and ride along the low baseline. A small germ drops onto the timeline. The line shoots up sooner, steeper and far higher than the first hump. The new rise is in the accent colour.",
+   "breath": 2.5,
+   "during_breath": "The tall curve finishes climbing and towers over the small first hump while the germ, covered in antibodies, breaks apart."
+  }
+ ]
+}

@@ -1,0 +1,149 @@
+**PLACE**
+```
+piece cache cache 800 720 1
+piece q queue 800 300 1
+piece m1 tick 580 390 1
+piece m2 tick 690 390 1
+piece m3 tick 800 390 1
+piece m4 tick 910 390 1
+piece m5 tick 1020 390 1
+piece rail rail 395 420 0.6
+piece c circle 395 330 0.9
+piece t triangle 395 330 0.9
+piece d diamond 935 420 0.9
+piece r triangle 1290 390 0.9
+piece p1 probe 395 860 1
+piece p2 probe 665 860 1
+piece p3 probe 935 860 1
+piece p4 probe 1205 860 1
+piece tg mascot 800 1110 1.4
+piece icon cache 2800 795 0.2
+point top 395 330
+point dtop 935 420
+point btop 665 420
+point atop 395 420
+point req 1290 390
+point floor 800 1110
+label l1 800 785 44 "cache"
+label l2 800 785 44 "direct mapped"
+label l3 800 785 44 "fully associative"
+label l4 800 785 44 "set associative"
+label l5 2800 180 44 "miss rate"
+line axis #6F6F6D "M2300 700 L3300 700"
+bar b1 2450 700 200 420 #F5F5F4
+bar b2 2800 700 200 357 #F5F5F4
+bar b3 3150 700 200 345 #F5F5F4
+line br #F5F5F4 "M2565 280 L2625 280 L2625 343 L2685 343"
+line trace #F5F5F4 "M2700 331 L2900 331 L3050 343 L3250 343"
+```
+
+**STEPS**
+```
+1 "This cache" cam 800 500 1
+1 "This cache" show cache l1
+1 "room to spare" on cache.glowa cache.glowb cache.glowc cache.glowd
+1 "about to miss" off cache.glowa cache.glowb cache.glowc cache.glowd
+1 "five times straight" show q
+1 end+0.3 show m1 m2 m3 m4 m5
+
+2 "Each block" hide l1
+2 "Each block" show rail c at top
+2 "exactly one slot" slide c 0 328
+2 "so when" on m1.glowmiss
+2 "triangle wants" show t at top
+2 "circle's spot" slide t 0 328
+2 "out goes" light c
+2 "out goes" slide c 0 175
+2 end+0.2 hide c
+2 end+0.8 on m2.glowmiss
+
+3 "The circle" dim c
+3 "The circle" show c at top
+3 "wants it back" slide c 0 328
+3 "and they keep" kick t left
+3 "fighting" on m3.glowmiss
+3 "while half" show d at dtop
+3 "the cache" put d cache.slotc
+3 "sits untouched" on cache.glowb cache.glowd
+3 "That's" on m4.glowmiss
+3 "direct mapped" show l2
+3 end+0.1 show t at top
+3 end+0.5 slide t 0 328
+3 end+1.1 kick c left
+3 end+1.6 on m5.glowmiss
+
+4 "Now let" hide l2 t d
+4 "Now let" off cache.glowb cache.glowd
+4 "any block" hide rail
+4 "sit anywhere" off cache.walls
+4 "and replay" off m1.glowmiss m2.glowmiss m3.glowmiss m4.glowmiss m5.glowmiss
+4 "replay it" on cache.glowopen
+4 end+0.0 show c at cache.slota
+4 end+0.5 show t at cache.slotb
+
+5 "Each shape" off cache.glowopen
+5 "Each shape" on m1.glowmiss
+5 "misses" on m2.glowmiss
+5 "first visit" light c
+5 "first visit" pulse c
+5 "and then" on m3.glowhit
+5 "stays put" show d at dtop
+5 "which is" put d cache.slotc
+5 "fully associative" show l3
+5 "fully associative" on m4.glowmiss
+5 end+0.2 dim c
+5 end+0.3 pulse t
+5 end+1.1 on m5.glowhit
+
+6 "The catch" hide l3
+6 "The catch" cam 800 650 0.8
+6 "finding anything" show p1 at cache.probea
+6 "finding anything" show p2 at cache.probeb
+6 "finding anything" show p3 at cache.probec
+6 "finding anything" show p4 at cache.probed
+6 "means checking" show tg at floor
+6 "means checking" mood tg carry
+6 "every slot" show r at req
+6 "at once" look tg r
+6 "hardware on each" light p1
+6 "hardware on each" light p2
+6 "hardware on each" light p3
+6 "hardware on each" light p4
+6 end+0.1 pulse p1 p2 p3 p4
+6 end+0.8 shake tg
+
+7 "The middle way" dim p1
+7 "The middle way" dim p2
+7 "The middle way" dim p3
+7 "The middle way" dim p4
+7 "The middle way" hide tg r p2 p4 c t d
+7 "The middle way" off m1.glowmiss m2.glowmiss m3.glowhit m4.glowmiss m5.glowhit
+7 "The middle way" cam 800 500 1
+7 "gives each block" on cache.glowdivider
+7 "small set" show c at cache.slota
+7 "to choose between" show t at cache.slotb
+7 "set associative" on cache.glowpair
+7 "set associative" show l4
+7 end+0.1 on m1.glowmiss m2.glowmiss
+7 end+0.4 pulse c
+7 end+0.4 on m3.glowhit
+7 end+0.7 show d at btop
+7 end+1.0 kick t right
+7 end+1.1 put d cache.slotb
+7 end+1.5 on m4.glowmiss
+7 end+1.6 show t at atop
+7 end+1.9 kick c left
+7 end+2.0 put t cache.slota
+7 end+2.4 on m5.glowmiss
+
+8 "Even a little" hide cache q m1 m2 m3 m4 m5 d t p1 p3 l4
+8 "Even a little" cam 2800 500 1
+8 "choice pays" show icon axis
+8 "In tests" show l5
+8 "bigger cache" show b1
+8 "second slot" show b2
+8 "fifteen percent" show br
+8 "fifteen percent" light br
+8 "going further" show b3
+8 end+0.3 show trace
+```
