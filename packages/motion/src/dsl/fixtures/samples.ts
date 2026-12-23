@@ -25,11 +25,8 @@ export const TEMPLATE_SAMPLES: Record<TemplateName, unknown> = {
   timeline: { title: "Sorting through time", events: [{ date: "1945", text: "Merge sort", icon: "book" }, { date: "1959", text: "Shell sort" }, { date: "1961", text: "Quicksort", emoji: "⚡" }, { date: "2002", text: "Timsort", icon: "python" }] },
   definition: { term: "Heap", kind: "noun", meaning: "A complete binary tree where every parent beats its children", example: "a priority queue" },
   analogy: { left: { label: "Heap", icon: "hierarchy" }, right: { label: "Company org chart", icon: "user-group" }, relation: "is like", note: "the boss is always on top" },
-  steps: { title: "Insert into a heap", steps: [{ text: "Add at the end", sub: "next free slot" }, { text: "Compare with parent", icon: "search" }, { text: "Swap up", sub: "if bigger" }, { text: "Stop at root" }] },
   procon: { title: "Binary heap", pros: ["O(log n) insert", "Array backed", "O(1) max"], cons: ["Slow search", "Not sorted"] },
-  quote: { text: "Premature optimization is the root of all evil", by: "Donald Knuth" },
   hook: { question: "Why is the biggest always on top?", sub: "one rule does it", pose: "confused", emoji: "🤔" },
-  checklist: { title: "Is it a heap?", items: [{ text: "Complete tree", at: "parent" }, { text: "Parent ≥ children", at: "children" }, { text: "Sorted left to right", done: false, at: "swaps" }] },
   numberline: { title: "Valid indices", min: 0, max: 10, points: [{ value: 3, label: "i", at: "parent" }], intervals: [{ from: 6, to: 9, label: "children", openTo: true, at: "children" }] },
   venn: { title: "Trees", sets: [{ label: "BST", items: ["ordered", "search"] }, { label: "Heap", items: ["max on top"] }], both: ["binary"] },
   matrix: { label: "rotate 90°", rows: [[0, -1], [1, 0]], vector: [2, 1], highlight: { row: 0, col: 1 } },
@@ -42,4 +39,12 @@ export const TEMPLATE_SAMPLES: Record<TemplateName, unknown> = {
   graph: { nodes: [{ id: "A" }, { id: "B" }, { id: "C" }, { id: "D" }, { id: "E" }, { id: "F" }], edges: [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"], ["C", "E"], ["D", "F"], ["E", "F"]],
     ops: [{ op: "bfs", args: ["A"], at: "parent" }] },
   ...CODEX, ...AGY, ...CLAUDE,
+};
+
+/** Data for template names that were folded into umbrellas (steps, checklist -> list; quote -> callout): old-format
+ * beats must still expand. */
+export const LEGACY_SAMPLES: Record<string, unknown> = {
+  steps: { title: "Insert into a heap", steps: [{ text: "Add at the end", sub: "next free slot" }, { text: "Compare with parent", icon: "search" }, { text: "Swap up", sub: "if bigger" }, { text: "Stop at root" }] },
+  quote: { text: "Premature optimization is the root of all evil", by: "Donald Knuth" },
+  checklist: { title: "Is it a heap?", items: [{ text: "Complete tree", at: "parent" }, { text: "Parent ≥ children", at: "children" }, { text: "Sorted left to right", done: false, at: "swaps" }] },
 };

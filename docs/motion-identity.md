@@ -1,5 +1,7 @@
 # Motion identity: design revision (for approval)
 
+**Revised 2026-12-07 (owner asked for a better look):** the hand wobble is dropped (crisp outlines); bodies are solid surfaces with a soft downward shadow, a top-lit sheen and a quiet rim; light comes from above; the accent also marks structure (heading bars, indices, dots, VS, quote bar), not only the key element. Sections below are the 2026-11-10 design where they conflict.
+
 Status: approved 2026-11-10 with additions (icons and axes draw on, leader lines from labels, the tonal Look in section 3b). Implemented 2026-11-10 except the pen-loop overshoot and per-frame background variation (see "Not done" in CLAUDE.md). The backdrop has a soft ground glow rather than a horizon line (the hard edge read as banding). Before-frames (all 93 reel beats, 4 times each, 1072×603):
 `/private/tmp/claude-501/-Users-monishramj-Documents-Code-orca-workspaces-tangent-expand-videos/c26fa369-b59a-48d0-9164-cde7a1a7950c/scratchpad/before/` (`sheet_NN.png` = 6 beats per contact sheet, `NN_<template>-<variant>_<dt>.png` = single frames).
 

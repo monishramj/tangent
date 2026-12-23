@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-23 Motion polish: layouts settle from measured bounds, repeated templates merged, guarded compose (opt-in).
 - 2026-12-23 Ported the chalk film engine into the motion package with SVG sanitisation, lazy LaTeX glyphs and deterministic audio-time playback.
 - 2026-11-18 Antigravity selectable as experimental: sandboxed, tool calls killed on sight, warning in setup. Released as v0.2.1.
 - 2026-11-18 Checkpoints get a 300 s timeout so long multi-PDF videos still get them.

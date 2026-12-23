@@ -5,7 +5,8 @@ import { z } from "zod";
 import { Pose, type Action, type SceneObject } from "./schema";
 import { expandOp } from "./ops";
 import { area, numberlineX, type Dist } from "./stats";
-import { type C, Op, at, frac, heading, ident, orderedAnchors, s, spread, visual, visualAt } from "./tplkit";
+import { ACCENT } from "../stage/motion";
+import { type C, Op, at, bar, frac, heading, ident, linesOf, orderedAnchors, pic, s, spread, visual, visualAt } from "./tplkit";
 
 const Visual = z.object({ label: s, ...visual });
 const Ops = z.array(Op).max(4).default([]);
@@ -16,11 +17,8 @@ export const VOCAB_TEMPLATES = {
   timeline: z.object({ title: s.optional(), events: z.array(z.object({ date: s, text: s, ...visual, ...at })).min(2).max(6) }),
   definition: z.object({ term: s, meaning: s, example: s.optional(), kind: s.optional() }),
   analogy: z.object({ left: Visual, right: Visual, relation: s.default("is like"), note: s.optional() }),
-  steps: z.object({ title: s.optional(), steps: z.array(z.object({ text: s, sub: s.optional(), ...visual, ...at })).min(2).max(5) }),
   procon: z.object({ title: s.optional(), pros: z.array(s).min(1).max(4), cons: z.array(s).min(1).max(4), proLabel: s.default("PROS"), conLabel: s.default("CONS") }),
-  quote: z.object({ text: s, by: s.optional() }),
   hook: z.object({ question: s, sub: s.optional(), pose: Pose.default("confused"), ...visual }),
-  checklist: z.object({ title: s.optional(), items: z.array(z.object({ text: s, done: z.boolean().default(true), ...at })).min(2).max(6) }),
   numberline: z.object({ title: s.optional(), min: num, max: num, step: z.number().positive().optional(),
     points: z.array(z.object({ value: num, label: s.optional(), open: z.boolean().optional(), ...at })).max(4).default([]),
     intervals: z.array(z.object({ from: num, to: num, label: s.optional(), openFrom: z.boolean().optional(), openTo: z.boolean().optional(), ...at })).max(2).default([]) }),
@@ -42,8 +40,8 @@ export const VOCAB_TEMPLATES = {
 } as const;
 type V = typeof VOCAB_TEMPLATES;
 export const VOCAB_VARIANTS: Record<keyof V, string[]> = {
-  timeline: ["line", "vertical"], definition: ["card", "dictionary", "center"], analogy: ["arrow", "equals", "bridge"], steps: ["cards", "ladder", "vertical"],
-  procon: ["columns", "cards"], quote: ["center", "side"], hook: ["big", "character", "split"], checklist: ["column", "cards"], numberline: ["line", "focus"],
+  timeline: ["line", "vertical"], definition: ["card", "dictionary", "center"], analogy: ["arrow", "equals", "bridge"],
+  procon: ["columns", "cards"], hook: ["big", "character", "split"], numberline: ["line", "focus"],
   venn: ["classic", "focus"], matrix: ["grid", "multiply"], distribution: ["shade", "curve"], pipeline: ["diagram", "stages"], encoding: ["fields", "bits"],
   stack: ["plain", "log"], queue: ["plain", "log"], linkedlist: ["plain", "log"], graph: ["circle", "layered"],
 };
@@ -52,8 +50,8 @@ const AR = 9 / 16; // a width that is d stage-heights wide, as a fraction of sta
 const text = (c: C, base: string, t: string, x: number, y: number, size: number, when: string, o: Record<string, unknown> = {}) =>
   c.add({ id: c.id(base), type: "text", text: t, x, y, size, ...o }, when, { style: "type" });
 const head = (c: C, title: string | undefined, y = .1) => title ? c.key(heading(c, "title", title, y)) : undefined;
-const dot = (c: C, base: string, x: number, y: number, d: number, when: string, filled = true, label?: string) =>
-  c.add({ id: c.id(base), type: "shape", shape: "circle", x, y, width: d * AR, height: d, filled, label }, when, { style: "pop" });
+const dot = (c: C, base: string, x: number, y: number, d: number, when: string, filled = true, label?: string, o: Record<string, unknown> = {}) =>
+  c.add({ id: c.id(base), type: "shape", shape: "circle", x, y, width: d * AR, height: d, filled, label, ...o }, when, { style: "pop" });
 const opLabel = (o: { op: string; args: unknown[] }) => `${o.op}(${o.args.map(a => typeof a === "string" ? a : String(a)).join(", ")})`;
 
 /** Computed component templates: run the ops now (errors surface per beat; the max length sizes the layout). */
@@ -82,10 +80,10 @@ export const VOCAB_EXPAND: { [K in keyof V]: (c: C, d: z.infer<V[K]>, v: string)
       c.add({ id: c.id("tl_axis"), type: "line", from: [ax, y0 - .04], to: [ax, y1 + .04] }, frac(0), { style: "draw", duration: 1 });
       d.events.forEach((e, i) => {
         const y = y0 + (y1 - y0) * i / (n - 1);
-        dot(c, `tl_dot${i}`, ax, y, .034, when[i]);
+        dot(c, `tl_dot${i}`, ax, y, .034, when[i], true, undefined, { color: ACCENT });
         text(c, `tl_date${i}`, e.date, ax - .04, y, .045, when[i], { weight: "bold", opacity: 1, align: "right", maxW: .26 });
         text(c, `tl_text${i}`, e.text, ax + .04, y, .04, when[i], { align: "left", maxW: .5, opacity: .85 });
-        visualAt(c, `tl_v${i}`, e, .9, y, Math.min(.1, (y1 - y0) / n * .9), when[i]);
+        visualAt(c, `tl_v${i}`, pic(e, e.text), .9, y, Math.min(.1, (y1 - y0) / n * .9), when[i]);
       });
       return;
     }
@@ -93,10 +91,10 @@ export const VOCAB_EXPAND: { [K in keyof V]: (c: C, d: z.infer<V[K]>, v: string)
     c.add({ id: c.id("tl_axis"), type: "arrow", from: [.05, y], to: [.95, y] }, frac(0), { style: "draw", duration: 1 });
     d.events.forEach((e, i) => {
       const x = x0 + gap * i, up = n > 4 && i % 2 === 1, mw = Math.min(.26, gap * (n > 4 ? 1.8 : .95));
-      dot(c, `tl_dot${i}`, x, y, .036, when[i]);
+      dot(c, `tl_dot${i}`, x, y, .036, when[i], true, undefined, { color: ACCENT });
       text(c, `tl_date${i}`, e.date, x, up ? y + .08 : y - .08, .045, when[i], { weight: "bold", opacity: 1, maxW: mw });
       text(c, `tl_text${i}`, e.text, x, up ? y + .17 : y + .1, .038, when[i], { maxW: mw, opacity: .85 });
-      visualAt(c, `tl_v${i}`, e, x, up ? y - .14 : y - .2, .09, when[i]);
+      visualAt(c, `tl_v${i}`, pic(e, e.text), x, up ? y - .14 : y - .2, .09, when[i]);
     });
   },
   definition(c, d, v) {
@@ -108,54 +106,36 @@ export const VOCAB_EXPAND: { [K in keyof V]: (c: C, d: z.infer<V[K]>, v: string)
       if (d.example) text(c, "def_ex", `→ ${d.example}`, .12, .76, .038, c.anchor(.6, d.example), { align: "left", maxW: .76, opacity: .6 });
       return;
     }
-    const card = v === "card";
-    if (card) c.add({ id: c.id("def_card"), type: "shape", shape: "rect", x: .5, y: .52, width: .74, height: .68 }, frac(0), { style: "draw", duration: .6 });
-    c.key(c.add({ id: c.id("def_term"), type: "KineticText", text: d.term, variant: card ? "words" : "slam", x: .5, y: card ? .34 : .36, size: card ? .085 : .14, maxW: .66 }, frac(.05)));
-    if (d.kind) text(c, "def_kind", d.kind, .5, card ? .25 : .2, .032, frac(.05), { opacity: .5 });
-    if (card) c.add({ id: c.id("def_rule"), type: "line", from: [.3, .42], to: [.7, .42] }, frac(.15), { style: "draw", duration: .4 });
-    text(c, "def_meaning", d.meaning, .5, card ? .56 : .6, .056, frac(.2), { maxW: .64, maxH: .2, opacity: .95 });
-    if (d.example) text(c, "def_ex", `e.g. ${d.example}`, .5, card ? .75 : .79, .042, c.anchor(.6, d.example), { maxW: .64, opacity: .6 });
+    if (v === "card") { // editorial card hugging its content: kind in the accent, the term, an accent bar, meaning, example
+      const L = .18, mw = .64, th = Math.min(2, linesOf(d.term, .085, mw)) * .085 * 1.15;
+      const mh = Math.min(4, linesOf(d.meaning, .048, mw, false)) * .048 * 1.15, eh = d.example ? Math.min(2, linesOf(`e.g. ${d.example}`, .038, mw, false)) * .038 * 1.15 : 0;
+      const kh = d.kind ? .055 : 0, H = kh + th + .1 + mh + (eh ? .06 + eh : 0), top = .52 - H / 2, ty = top + kh + th / 2, my = ty + th / 2 + .1 + mh / 2;
+      c.add({ id: c.id("def_card"), type: "shape", shape: "rect", x: .5, y: .52, width: .76, height: Math.min(.8, H + .2) }, frac(0), { style: "draw", duration: .6 });
+      if (d.kind) text(c, "def_kind", d.kind.toUpperCase(), L, top + .016, .032, frac(.05), { align: "left", weight: "bold", opacity: 1, color: ACCENT });
+      c.key(text(c, "def_term", d.term, L, ty, .085, frac(.05), { align: "left", weight: "bold", opacity: 1, maxW: mw }));
+      bar(c, "def_rule", L, L + .05, ty + th / 2 + .04, frac(.15));
+      text(c, "def_meaning", d.meaning, L, my, .048, frac(.2), { align: "left", maxW: mw, maxH: .23, opacity: .95 });
+      if (d.example) text(c, "def_ex", `e.g. ${d.example}`, L, my + mh / 2 + .06 + eh / 2, .038, c.anchor(.6, d.example), { align: "left", maxW: mw, maxH: .1, opacity: .6 });
+      return;
+    }
+    c.key(c.add({ id: c.id("def_term"), type: "KineticText", text: d.term, variant: "slam", x: .5, y: .36, size: .14, maxW: .66 }, frac(.05)));
+    if (d.kind) text(c, "def_kind", d.kind.toUpperCase(), .5, .2, .032, frac(.05), { weight: "bold", opacity: 1, color: ACCENT });
+    text(c, "def_meaning", d.meaning, .5, .6, .056, frac(.2), { maxW: .64, maxH: .2, opacity: .95 });
+    if (d.example) text(c, "def_ex", `e.g. ${d.example}`, .5, .79, .042, c.anchor(.6, d.example), { maxW: .64, opacity: .6 });
   },
   analogy(c, d, v) {
     const side = (it: z.infer<typeof Visual>, x: number, when: string, base: string) =>
       visualAt(c, base, it, x, .44, .24, when, undefined) ?? c.add({ id: c.id(base), type: "shape", shape: "pill", label: it.label, x, y: .44, width: .26, height: .18 }, when, { style: "draw", duration: .5 });
-    const a = side(d.left, .24, frac(0), "an_left"), b = side(d.right, .76, frac(.4), "an_right");
-    if (d.left.icon || d.left.emoji) text(c, "an_left_t", d.left.label, .24, .66, .05, frac(.05), { weight: "bold", opacity: 1, maxW: .3 });
-    if (d.right.icon || d.right.emoji) c.key(text(c, "an_right_t", d.right.label, .76, .66, .05, frac(.45), { weight: "bold", opacity: 1, maxW: .3 }));
+    const L = pic(d.left, d.left.label), R = pic(d.right, d.right.label);
+    const a = side(L, .24, frac(0), "an_left"), b = side(R, .76, frac(.4), "an_right");
+    if (L.icon || L.emoji) text(c, "an_left_t", d.left.label, .24, .66, .05, frac(.05), { weight: "bold", opacity: 1, maxW: .3 });
+    if (R.icon || R.emoji) c.key(text(c, "an_right_t", d.right.label, .76, .66, .05, frac(.45), { weight: "bold", opacity: 1, maxW: .3 }));
     else c.key(b);
     if (v === "equals") {
       c.add({ id: c.id("an_eq"), type: "KineticText", text: "≈", variant: "punch", x: .5, y: .44, size: .16 }, frac(.3));
       text(c, "an_rel", d.relation, .5, .58, .036, frac(.3), { opacity: .6 });
     } else c.add({ id: c.id("an_arrow"), type: "arrow", from: a, to: b, label: d.relation, route: v === "bridge" ? "curve" : "straight", dashed: v === "bridge" || undefined }, frac(.3), { style: "draw", duration: .6 });
     if (d.note) text(c, "an_note", d.note, .5, .86, .036, frac(.65), { opacity: .6, maxW: .8 });
-  },
-  steps(c, d, v) {
-    head(c, d.title);
-    const n = d.steps.length, when = spread(n, .06, .78).map((f, i) => c.anchor(f, d.steps[i].at)), ids: string[] = [];
-    d.steps.forEach((st, i) => {
-      if (v === "vertical") {
-        const y0 = d.title ? .26 : .16, y = y0 + (.86 - y0) * i / Math.max(1, n - 1);
-        ids.push(dot(c, `step${i}`, .22, y, .085, when[i], true, String(i + 1)));
-        text(c, `step${i}_t`, st.text, .29, st.sub ? y - .028 : y, .052, when[i], { align: "left", maxW: .58, opacity: 1, weight: "bold" });
-        if (st.sub) text(c, `step${i}_s`, st.sub, .29, y + .038, .038, when[i], { align: "left", maxW: .58, opacity: .6 });
-        visualAt(c, `step${i}_v`, st, .86, y, .08, when[i]);
-        if (i > 0) c.add({ id: c.id(`step${i}_e`), type: "line", from: ids[i - 1], to: ids[i] }, when[i], { style: "draw", duration: .3 });
-      } else if (v === "ladder") {
-        const x = .17 + .66 * i / Math.max(1, n - 1), y = .78 - .5 * i / Math.max(1, n - 1);
-        ids.push(c.add({ id: c.id(`step${i}`), type: "shape", shape: "rect", label: st.text, sublabel: st.sub, x, y, width: Math.min(.22, .7 / n), height: .17 }, when[i], { style: "draw", duration: .45 }));
-        c.add({ id: c.id(`step${i}_n`), type: "text", text: String(i + 1), x, y: y - .135, size: .055, weight: "bold", opacity: .6 }, when[i], { style: "pop" });
-        if (i > 0) c.add({ id: c.id(`step${i}_e`), type: "arrow", from: ids[i - 1], to: ids[i], route: "elbow" }, when[i], { style: "draw", duration: .35 });
-      } else {
-        const cw = Math.min(.21, .86 / n - .025), x = .5 + (i - (n - 1) / 2) * (cw + .025), y = .56;
-        ids.push(c.add({ id: c.id(`step${i}`), type: "shape", shape: "rect", x, y, width: cw, height: .56 }, when[i], { style: "draw", duration: .45 }));
-        const vis = !!(st.icon || st.emoji);
-        c.add({ id: c.id(`step${i}_n`), type: "KineticText", text: String(i + 1), variant: "punch", x, y: y - .17, size: .11 }, when[i]);
-        visualAt(c, `step${i}_v`, st, x, y - .035, .085, when[i]);
-        text(c, `step${i}_t`, st.text, x, y + (vis ? .09 : .04), .052, when[i], { maxW: cw * .86, maxH: .12, opacity: 1, weight: "bold" });
-        if (st.sub) text(c, `step${i}_s`, st.sub, x, y + (vis ? .19 : .15), .038, when[i], { maxW: cw * .86, maxH: .08, opacity: .6 });
-      }
-    });
-    c.key(ids[n - 1]);
   },
   procon(c, d, v) {
     head(c, d.title);
@@ -167,23 +147,13 @@ export const VOCAB_EXPAND: { [K in keyof V]: (c: C, d: z.infer<V[K]>, v: string)
       const t0 = frac(when[k++]);
       if (v === "cards") c.add({ id: c.id(`pc_card${side}`), type: "shape", shape: "rect", x, y: (top + .9) / 2 + .02, width: .42, height: .9 - top + .08 }, t0, { style: "draw", duration: .6 });
       text(c, `pc_head${side}`, label, x, top + .03, .058, t0, { weight: "bold", opacity: 1 });
+      bar(c, `pc_bar${side}`, x - .03, x + .03, top + .08, t0);
       items.forEach((it, i) => {
         const y = top + .15 + i * Math.min(.15, .56 / items.length), t = frac(when[k++]);
         c.add({ id: c.id(`pc_m${side}_${i}`), type: "shape", shape: mark, x: x - .16, y, width: .035 * AR * 1.4, height: .045 }, t, { style: "draw", duration: .35 });
         text(c, `pc_i${side}_${i}`, it, x - .12, y, .052, t, { align: "left", maxW: .3, opacity: .95 });
       });
     });
-  },
-  quote(c, d, v) {
-    if (v === "side") {
-      c.add({ id: c.id("q_bar"), type: "line", from: [.14, .3], to: [.14, .7] }, frac(0), { style: "draw", duration: .5 });
-      c.key(text(c, "q_text", d.text, .18, .48, .06, frac(.05), { align: "left", maxW: .68, opacity: 1, weight: "bold" }));
-      if (d.by) text(c, "q_by", `— ${d.by}`, .18, .76, .036, frac(.6), { align: "left", opacity: .6 });
-      return;
-    }
-    c.add({ id: c.id("q_mark"), type: "text", text: "“", x: .5, y: .24, size: .26, weight: "bold", opacity: .3 }, frac(0), { style: "pop" });
-    c.key(c.add({ id: c.id("q_text"), type: "KineticText", text: d.text, variant: "words", x: .5, y: .52, size: .07, maxW: .76 }, frac(.05)));
-    if (d.by) text(c, "q_by", `— ${d.by}`, .5, .8, .042, frac(.6), { opacity: .65 });
   },
   hook(c, d, v) {
     if (v === "character") {
@@ -195,25 +165,11 @@ export const VOCAB_EXPAND: { [K in keyof V]: (c: C, d: z.infer<V[K]>, v: string)
     }
     const split = v === "split";
     if (split) c.add({ id: c.id("hook_mark"), type: "KineticText", text: "?", variant: "punch", x: .25, y: .5, size: .55 }, frac(0));
-    else c.add({ id: c.id("hook_mark"), type: "text", text: "?", x: .5, y: .44, size: .8, weight: "bold", opacity: .07 }, frac(0), { style: "pop", duration: .5 });
+    else c.add({ id: c.id("hook_mark"), type: "text", text: "?", x: .5, y: .44, size: .8, weight: "bold", opacity: .07, overlay: true }, frac(0), { style: "pop", duration: .5 });
     c.key(c.add({ id: c.id("hook_q"), type: split ? "text" : "KineticText", text: d.question, variant: "words", weight: "bold", x: split ? .5 : .5, y: split ? .46 : .46, size: split ? .075 : .1, maxW: split ? .44 : .8, align: split ? "left" : undefined, opacity: 1 }, frac(.08), split ? { style: "type" } : {}));
     visualAt(c, "hook_v", d, split ? .62 : .5, split ? .22 : .2, .12, frac(.45));
     c.act({ at: frac(.45), do: "camera", shake: .02, duration: .35 });
     if (d.sub) text(c, "hook_sub", d.sub, split ? .5 : .5, split ? .66 : .8, .04, frac(.55), { opacity: .6, maxW: split ? .44 : .8, align: split ? "left" : undefined });
-  },
-  checklist(c, d, v) {
-    head(c, d.title);
-    const n = d.items.length, top = d.title ? .26 : .18, when = spread(n, .15, .85).map((f, i) => c.anchor(f, d.items[i].at));
-    const grid = v === "cards", cols = grid && n > 3 ? 2 : 1, rows = Math.ceil(n / cols);
-    d.items.forEach((it, i) => {
-      const col = grid ? Math.floor(i / rows) : 0, row = grid ? i % rows : i;
-      const x = grid ? (cols === 1 ? .5 : .28 + .44 * col) : .2, y = top + .06 + row * Math.min(.14, (.88 - top) / rows);
-      const bx = grid ? x - .17 : x;
-      if (grid) c.add({ id: c.id(`ck_card${i}`), type: "shape", shape: "pill", x, y, width: .4, height: Math.min(.11, (.88 - top) / rows * .8) }, frac(.03 * i), { style: "draw", duration: .5 });
-      c.add({ id: c.id(`ck_box${i}`), type: "shape", shape: grid ? "circle" : "rect", x: bx, y, width: .05 * AR, height: .05 }, frac(.03 * i), { style: "draw", duration: .35 });
-      text(c, `ck_t${i}`, it.text, bx + .04, y, .04, frac(.03 * i + .02), { align: "left", maxW: grid ? .3 : .62, opacity: .9 });
-      c.add({ id: c.id(`ck_m${i}`), type: "shape", shape: it.done ? "check" : "cross", x: bx, y: y - .005, width: .04 * AR, height: .04 }, when[i], { style: "draw", duration: .3 });
-    });
   },
   numberline(c, d, v) {
     if (d.max <= d.min) throw new Error("numberline needs min < max");
@@ -315,7 +271,7 @@ export const VOCAB_EXPAND: { [K in keyof V]: (c: C, d: z.infer<V[K]>, v: string)
       return;
     }
     if (d.a !== undefined && d.b !== undefined && d.a > d.b) throw new Error("shaded range needs a <= b");
-    c.add({ id: c.id("dist_area"), type: "distribution", ...dist, a: d.a, b: d.b, ...geo }, frac(.35), { style: "draw", duration: 1.2 });
+    c.add({ id: c.id("dist_area"), type: "distribution", ...dist, a: d.a, b: d.b, ...geo, overlay: true }, frac(.35), { style: "draw", duration: 1.2 });
     const P = area(dist, d.a, d.b), range = `${d.a ?? ""}${d.a !== undefined ? " ≤ " : ""}X${d.b !== undefined ? " ≤ " : ""}${d.b ?? ""}`;
     c.key(c.add({ id: c.id("dist_p"), type: "counter", from: 0, to: Math.round(P * 1000) / 1000, decimals: 3, prefix: `P(${range}) = `, x: .5, y: d.label ? .2 : .14, size: .075 }, frac(.45), { duration: 1.2 }));
   },
@@ -424,11 +380,8 @@ export function niceStep(span: number): number {
 export const VOCAB_GUIDE = `- timeline {title?, events:[{date, text, icon?|emoji?, at?}] 2-6} line|vertical. History, versions, a sequence of dated events.
 - definition {term, meaning, example?, kind?} card|dictionary|center. Introducing a term BEFORE using it.
 - analogy {left:{label, icon?|emoji?}, right:{...}, relation?, note?} arrow|equals|bridge. "X is like Y".
-- steps {title?, steps:[{text, sub?, icon?|emoji?, at?}] 2-5} cards|ladder|vertical. A numbered procedure.
 - procon {title?, pros:[...] 1-4, cons:[...] 1-4} columns|cards. Advantages vs drawbacks of ONE thing.
-- quote {text, by?} center|side. A memorable line or definition from the source.
 - hook {question, sub?, pose?, icon?|emoji?} big|character|split. Opening question, a puzzle, "but why?".
-- checklist {title?, items:[{text, done?:bool, at?}] 2-6} column|cards. Requirements, conditions met (done:false = fails).
 - numberline {title?, min, max, step?, points?:[{value,label?,open?,at?}], intervals?:[{from,to,label?,openFrom?,openTo?,at?}]} line|focus. Ranges, inequalities, bounds.
 - venn {title?, sets:[{label, items?:[<=3]}] 2-3, both?:[<=3]} classic|focus. Overlap between categories.
 - matrix {label?, rows:[[...]], vector?:[...], highlight?:{row?,col?}} grid|multiply. multiply = matrix × vector, result computed for you.
@@ -437,3 +390,66 @@ export const VOCAB_GUIDE = `- timeline {title?, events:[{date, text, icon?|emoji
 - encoding {word?:32, instr?, fields:[{name, bits, value?}]} fields|bits. Instruction formats; bits must sum to word.
 - stack|queue|linkedlist {id?, label?, values:[...], ops:[{op,args,at?}]} plain|log. ops: stack push[v]/pop[]/peek[]; queue enqueue[v]/dequeue[]/peek[]; linkedlist insert[i,v]/delete[i]/traverse[i]/find[v]. Computed for real.
 - graph {id?, label?, directed?, nodes:[{id,label?}] 2-10, edges:[[from,to,weight?]], ops?:[{op:"bfs"|"dfs", args:[startId], at?}]} circle|layered. Traversal order and frontier computed for real.`;
+
+/** Layouts folded into the list and callout umbrellas (old template names migrate to them; see ALIASES in templates.ts). */
+type Line = { text: string; sub?: string; icon?: string; emoji?: string; at?: string };
+export const UMBRELLA_PARTS = {
+  steps(c: C, d: { title?: string; steps: Line[] }, v: string) {
+    head(c, d.title);
+    const n = d.steps.length, when = spread(n, .06, .78).map((f, i) => c.anchor(f, d.steps[i].at)), ids: string[] = [];
+    d.steps.forEach((st, i) => {
+      if (v === "vertical") {
+        const y0 = d.title ? .26 : .16, y = y0 + (.86 - y0) * i / Math.max(1, n - 1);
+        ids.push(dot(c, `step${i}`, .22, y, .085, when[i], true, String(i + 1), { color: ACCENT }));
+        text(c, `step${i}_t`, st.text, .29, st.sub ? y - .028 : y, .052, when[i], { align: "left", maxW: .58, opacity: 1, weight: "bold" });
+        if (st.sub) text(c, `step${i}_s`, st.sub, .29, y + .038, .038, when[i], { align: "left", maxW: .58, opacity: .6 });
+        visualAt(c, `step${i}_v`, pic(st, st.text), .86, y, .08, when[i]);
+        if (i > 0) c.add({ id: c.id(`step${i}_e`), type: "line", from: ids[i - 1], to: ids[i] }, when[i], { style: "draw", duration: .3 });
+      } else if (v === "ladder") {
+        const x = .17 + .66 * i / Math.max(1, n - 1), y = .78 - .5 * i / Math.max(1, n - 1);
+        ids.push(c.add({ id: c.id(`step${i}`), type: "shape", shape: "rect", label: st.text, sublabel: st.sub, x, y, width: Math.min(.22, .7 / n), height: .17 }, when[i], { style: "draw", duration: .45 }));
+        c.add({ id: c.id(`step${i}_n`), type: "text", text: String(i + 1).padStart(2, "0"), x, y: y - .135, size: .05, weight: "bold", opacity: 1, color: ACCENT }, when[i], { style: "type" });
+        if (i > 0) c.add({ id: c.id(`step${i}_e`), type: "arrow", from: ids[i - 1], to: ids[i], route: "elbow" }, when[i], { style: "draw", duration: .35 });
+      } else {
+        const cw = Math.min(.21, .86 / n - .025), x = .5 + (i - (n - 1) / 2) * (cw + .025), y = .56;
+        ids.push(c.add({ id: c.id(`step${i}`), type: "shape", shape: "rect", x, y, width: cw, height: .56 }, when[i], { style: "draw", duration: .45 }));
+        // editorial card: index top-left in the accent, picture under it, the step itself anchored to the bottom edge
+        const sv = pic(st, st.text), pad = .045 * AR, left = x - cw / 2 + pad, mw = cw - 2 * pad, top = y - .28, bottom = y + .28;
+        const lh = Math.min(3, linesOf(st.text, .05, mw)) * .05 * 1.15, sh = st.sub ? Math.min(2, linesOf(st.sub, .036, mw, false)) * .036 * 1.15 : 0;
+        const ty = bottom - .05 - (sh ? sh + .014 : 0) - lh / 2;
+        text(c, `step${i}_n`, String(i + 1).padStart(2, "0"), left, top + .065, .046, when[i], { align: "left", weight: "bold", opacity: 1, color: ACCENT });
+        visualAt(c, `step${i}_v`, sv, left + .09 * AR / 2, top + .2, .09, when[i]);
+        text(c, `step${i}_t`, st.text, left, ty, .05, when[i], { align: "left", maxW: mw, maxH: .18, opacity: 1, weight: "bold" });
+        if (st.sub) text(c, `step${i}_s`, st.sub, left, bottom - .05 - sh / 2, .036, when[i], { align: "left", maxW: mw, maxH: .09, opacity: .6 });
+      }
+    });
+    c.key(ids[n - 1]);
+  },
+  checklist(c: C, d: { title?: string; items: { text: string; done: boolean; at?: string }[] }, v: string) {
+    head(c, d.title);
+    const n = d.items.length, top = d.title ? .26 : .18, when = spread(n, .15, .85).map((f, i) => c.anchor(f, d.items[i].at));
+    const grid = v === "cards", cols = grid && n > 3 ? 2 : 1, rows = Math.ceil(n / cols);
+    d.items.forEach((it, i) => {
+      const col = grid ? Math.floor(i / rows) : 0, row = grid ? i % rows : i;
+      const x = grid ? (cols === 1 ? .5 : .28 + .44 * col) : .2, y = top + .06 + row * Math.min(.14, (.88 - top) / rows);
+      const bx = grid ? x - .17 : x;
+      if (grid) c.add({ id: c.id(`ck_card${i}`), type: "shape", shape: "pill", x, y, width: .4, height: Math.min(.11, (.88 - top) / rows * .8) }, frac(.03 * i), { style: "draw", duration: .5 });
+      c.add({ id: c.id(`ck_box${i}`), type: "shape", shape: grid ? "circle" : "rect", x: bx, y, width: .05 * AR, height: .05 }, frac(.03 * i), { style: "draw", duration: .35 });
+      text(c, `ck_t${i}`, it.text, bx + .04, y, .04, frac(.03 * i + .02), { align: "left", maxW: grid ? .3 : .62, opacity: .9 });
+      c.add({ id: c.id(`ck_m${i}`), type: "shape", shape: it.done ? "check" : "cross", x: bx, y: y - .005, width: .04 * AR, height: .04 }, when[i], { style: "draw", duration: .3 });
+    });
+  },
+  quote(c: C, d: { text: string; by?: string }, v: string) {
+    if (v === "side") {
+      // the bar hugs the quote block (text + attribution), which is centred as a whole
+      const th = Math.min(4, linesOf(d.text, .075, .68)) * .075 * 1.15, H = th + (d.by ? .09 : 0), top = .5 - H / 2;
+      bar(c, "q_bar", .14, .14, top, frac(0), top + H);
+      c.key(text(c, "q_text", d.text, .18, top + th / 2, .075, frac(.05), { align: "left", maxW: .68, opacity: 1, weight: "bold" }));
+      if (d.by) text(c, "q_by", `— ${d.by}`, .18, top + th + .06, .04, frac(.6), { align: "left", opacity: .6 });
+      return;
+    }
+    c.add({ id: c.id("q_mark"), type: "text", text: "“", x: .5, y: .26, size: .26, weight: "bold", opacity: 1, color: ACCENT }, frac(0), { style: "type" });
+    c.key(c.add({ id: c.id("q_text"), type: "KineticText", text: d.text, variant: "words", x: .5, y: .52, size: .07, maxW: .76 }, frac(.05)));
+    if (d.by) text(c, "q_by", `— ${d.by}`, .5, .8, .042, frac(.6), { opacity: .65 });
+  },
+};

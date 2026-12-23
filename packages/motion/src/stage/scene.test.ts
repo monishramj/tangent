@@ -146,8 +146,10 @@ describe("whip/push carry the cleared frame out", () => {
 
 describe("automatic retirement", () => {
   const scene = Scene.parse({ scene: "crowded", objects: Array.from({ length: MAX_VISIBLE + 2 }, (_, i) => ({ id: `o${i}`, type: "text", text: `${i}` })), beats: [] });
-  const creates = scene.objects.map((o, i) => ({ start: i, end: i + .1, verb: "create" as const, target: o.id, args: {}, beat: 0 }));
-  const tl = { totalSec: 15, insertedSilences: [], events: creates };
+  // o0..o4 arrive in beat 0, o5..o9 in beat 1: only objects from an earlier beat may retire
+  const says = [{ start: 0, end: 4.9, verb: "say" as const, beat: 0, args: {} }, { start: 5, end: 15, verb: "say" as const, beat: 1, args: {} }];
+  const creates = scene.objects.map((o, i) => ({ start: i, end: i + .1, verb: "create" as const, target: o.id, args: {}, beat: i < 5 ? 0 : 1 }));
+  const tl = { totalSec: 15, insertedSilences: [], events: [...says, ...creates].sort((a, b) => a.start - b.start) };
 
   it("retires oldest first, fades over timeline time, and reconstructs on backward seek", () => {
     const mid = applyEventsAt(scene, tl, 8.1 + RETIRE_SEC / 2);
@@ -162,7 +164,7 @@ describe("automatic retirement", () => {
   });
 
   it("protects future narration targets and long anchor words, including sub-targets", () => {
-    const anchored = { ...tl, events: [...creates, { start: 8.2, end: 8.3, anchorEnd: 11, verb: "highlight" as const, target: "o0.slot[0]", args: {}, beat: 0 }].sort((a, b) => a.start - b.start) };
+    const anchored = { ...tl, events: [...says, ...creates, { start: 8.2, end: 8.3, anchorEnd: 11, verb: "highlight" as const, target: "o0.slot[0]", args: {}, beat: 0 }].sort((a, b) => a.start - b.start) };
     const state = applyEventsAt(scene, anchored, 10);
     expect(state.objects.get("o0")!.opacity).toBe(1);
     expect(state.objects.get("o1")!.visible).toBe(false);
@@ -171,7 +173,7 @@ describe("automatic retirement", () => {
   });
 
   it("keeps all objects when all are still anchored", () => {
-    const anchored = { ...tl, events: creates.map(e => ({ ...e, anchorEnd: 12 })) };
+    const anchored = { ...tl, events: [...says, ...creates.map(e => ({ ...e, anchorEnd: 12 }))].sort((a, b) => a.start - b.start) };
     expect([...applyEventsAt(scene, anchored, 10).objects.values()].filter(o => o.visible)).toHaveLength(MAX_VISIBLE + 2);
   });
 });
@@ -181,11 +183,40 @@ it("protects legacy saved narration targets through their entire beat", () => {
   const scene = Scene.parse({ scene: "legacy", objects: Array.from({ length: 10 }, (_, i) => ({ id: `o${i}`, type: "text", text: `${i}` })), beats: [] });
   const tl = { totalSec: 4, insertedSilences: [], events: [
     { start: 0, end: 3, verb: "say" as const, beat: 0, args: {} },
+    { start: 3.25, end: 4, verb: "say" as const, beat: 1, args: {} },
     ...scene.objects.map(o => ({ start: 0, end: .1, verb: "create" as const, target: o.id, args: {}, beat: 0 })),
-  ] };
+  ].sort((a, b) => a.start - b.start) };
   expect([...applyEventsAt(scene, tl, 2).objects.values()].filter(o => o.visible)).toHaveLength(10);
   const end = applyEventsAt(scene, tl, 4);
   expect(end.objects.get("o0")!.visible).toBe(false);
   expect(end.objects.get("o1")!.visible).toBe(false);
   expect(end.objects.get("o2")!.visible).toBe(true);
+});
+
+it("never retires parts of the frame built in the current beat (a template with more than MAX_VISIBLE parts)", () => {
+  const scene = Scene.parse({ scene: "frame", objects: Array.from({ length: 11 }, (_, i) => ({ id: `o${i}`, type: "text", text: `${i}` })), beats: [] });
+  const tl = { totalSec: 6, insertedSilences: [], events: [
+    { start: 0, end: 6, verb: "say" as const, beat: 0, args: {} },
+    ...scene.objects.map((o, i) => ({ start: i * .3, end: i * .3 + .1, anchorEnd: i * .3 + .2, verb: "create" as const, target: o.id, args: {}, beat: 0 })),
+  ] };
+  for (const t of [3.5, 6]) expect([...applyEventsAt(scene, tl, t).objects.values()].filter(o => o.visible && o.opacity === 1)).toHaveLength(11);
+});
+
+describe("reduced motion", () => {
+  const scene = Scene.parse({ scene: "rm", objects: [{ id: "a", type: "text", text: "hi", x: .5, y: .5 }, { id: "b", type: "icon", name: "rocket", x: .3, y: .5 }], beats: [] });
+  const tl = { totalSec: 3, insertedSilences: [], events: [
+    { start: 0, end: 3, verb: "say" as const, beat: 0, args: {} },
+    { start: .1, end: .5, verb: "create" as const, target: "a", args: { style: "slide", edge: "right" }, beat: 0 },
+    { start: .1, end: .5, verb: "create" as const, target: "b", args: { style: "pop" }, beat: 0 },
+    { start: 1, end: 1.4, verb: "camera" as const, args: { shake: .05 }, beat: 0 },
+  ] };
+  it("fades in place: no slide, no scale, no shake; same timing", () => {
+    const full = applyEventsAt(scene, tl, .2, false), calm = applyEventsAt(scene, tl, .2, true);
+    expect(full.objects.get("a")!.x).not.toBe(.5);
+    expect(calm.objects.get("a")!.x).toBe(.5);
+    expect(calm.objects.get("b")!.scale).toBe(1);
+    expect(calm.objects.get("a")!.opacity).toBe(full.objects.get("a")!.opacity);
+    expect(applyEventsAt(scene, tl, 1.1, true).camera!.shake).toBe(0);
+    expect(applyEventsAt(scene, tl, 1.1, false).camera!.shake).not.toBe(0);
+  });
 });

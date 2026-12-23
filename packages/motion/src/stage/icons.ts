@@ -39,6 +39,34 @@ export function resolveIcon(name: string): IconDef {
   return FALLBACK;
 }
 
+// Words that name an icon but usually mean something else in a sentence ("key idea", "a bit faster", "core concept").
+const NOT_NOUNS = new Set(["check", "stop", "next", "more", "home", "view", "plus", "minus", "play", "point", "word", "second", "edge", "path",
+  "return", "value", "field", "property", "object", "class", "method", "label", "argument", "key", "bit", "core", "power", "process", "factor",
+  "line", "hand", "eye", "ear", "voice", "note", "tag", "scale", "mind", "think", "love", "cool", "dead", "scared", "done", "ok", "close", "help",
+  "heart", "star", "sun", "moon", "flash", "fire", "wave", "light", "menu", "info", "more", "zoom", "share", "copy", "save", "edit", "delete",
+  "expand", "collapse", "image", "music", "film", "magnet", "lamp", "camera", "video", "mic", "palette", "happy", "sad", "smile", "angry", "party",
+  "child", "baby", "man", "woman", "profile", "manager", "height", "add", "end"]);
+/** In a lesson label these mean the computer-science thing, not the literal picture. */
+const INFER_AS: Record<string, string> = { tree: "hierarchy", parent: "hierarchy", children: "hierarchy", leaf: "hierarchy", compare: "scale" };
+let FEELINGS_UI: Set<string> | undefined; // built on first use (the category table is declared below)
+/** A curated icon for a short label, from the most specific whole word in it that names one (course vocabulary and
+ * content nouns only: no UI glyphs, feelings or words that are rarely meant literally); undefined when none fits. */
+export function inferIcon(text: string): string | undefined {
+  // Curated course vocabulary (INFER_AS, then SYNONYMS) outranks generic library names; within a tier the last match
+  // wins, since English puts the head noun last ("binary tree" is a tree).
+  let best: string | undefined, tier = 0;
+  for (const raw of text.toLowerCase().split(/[^a-z0-9-]+/)) {
+    for (const w of [raw, raw.replace(/ies$/, "y"), raw.replace(/s$/, "")]) {
+      if (w.length < 3 || NOT_NOUNS.has(w)) continue;
+      FEELINGS_UI ??= new Set(["ui", "feelings", "math"].flatMap(k => ICON_CATEGORIES[k].split(" ")));
+      const t = Object.prototype.hasOwnProperty.call(INFER_AS, w) ? 3 : Object.prototype.hasOwnProperty.call(SYNONYMS, w) ? 2 : ICON_NAMES.includes(w) && !FEELINGS_UI.has(w) ? 1 : 0;
+      if (t && t >= tier) { best = INFER_AS[w] ?? w; tier = t; }
+      if (t) break;
+    }
+  }
+  return best;
+}
+
 /** SVG markup on a 24x24 viewBox with currentColor replaced by `color`. */
 export function iconSvg(icon: IconDef, color: string): string {
   const kebab = (k: string) => k.replace(/[A-Z]/g, c => "-" + c.toLowerCase());
