@@ -1,0 +1,273 @@
+import { SVG_NS, type Pair } from "./art";
+import type { ArtNode, Raster } from "./state";
+
+export const CHALK_VARIANTS = 3;
+export const CHALK_PAD = 16;
+export const BACKGROUND = "#0F1011";
+
+function chalkFilter(variant: number, [x, y, width, height]: number[]): string {
+  return `<filter id="c" x="${x}" y="${y}" width="${width}" height="${height}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency=".014" numOctaves="2" seed="${4 + variant}" result="a"/>
+<feDisplacementMap in="SourceGraphic" in2="a" scale="7" xChannelSelector="R" yChannelSelector="G" result="b"/>
+<feTurbulence type="fractalNoise" baseFrequency=".15" numOctaves="2" seed="${7 + variant}" result="n"/>
+<feDisplacementMap in="b" in2="n" scale="6" xChannelSelector="R" yChannelSelector="G" result="r"/>
+<feGaussianBlur in="r" stdDeviation="3" result="bl"/>
+<feTurbulence type="fractalNoise" baseFrequency=".11 .26" numOctaves="3" seed="${9 + variant}" result="c"/>
+<feComposite in="bl" in2="c" operator="arithmetic" k2="1" k3=".7" k4="-.72" result="m"/>
+<feComponentTransfer in="m" result="d"><feFuncA type="linear" slope="3.4" intercept="0"/></feComponentTransfer>
+<feComposite in="r" in2="d" operator="in"/></filter>`;
+}
+
+export const emptyRaster = (): Raster => ({
+  x: 0,
+  y: 0,
+  w: 0,
+  h: 0,
+  normal: [],
+  highlighted: [],
+});
+const inheritedPaint = [
+  "fill",
+  "stroke",
+  "stroke-width",
+  "stroke-linecap",
+  "stroke-linejoin",
+];
+
+function inheritPaint(element: Element): void {
+  for (const attribute of inheritedPaint) {
+    const value = element.getAttribute(attribute);
+    if (value === null) continue;
+    for (const child of Array.from(element.children)) {
+      if (!child.hasAttribute(attribute)) child.setAttribute(attribute, value);
+    }
+  }
+}
+
+export function createBaker(
+  document: Document,
+  resolution: number,
+  problems: string[],
+) {
+  const measuringSvg = document.createElementNS(SVG_NS, "svg");
+  measuringSvg.setAttribute(
+    "style",
+    "position:absolute;width:0;height:0;overflow:hidden",
+  );
+  document.body.append(measuringSvg);
+  const bank = new Map<string, Raster>();
+  const jobs: (() => Promise<void>)[] = [];
+  const cancel = new Set<() => void>();
+  let destroyed = false;
+  let reservedPixels = 0;
+
+  function bake(
+    key: string,
+    elements: SVGGraphicsElement[],
+    scale: number,
+    quiet: boolean,
+    lit: boolean,
+  ): Raster {
+    const cached = bank.get(key);
+    if (cached) return cached;
+    const raster = emptyRaster();
+    bank.set(key, raster);
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity;
+    const sources: { html: string; ink: boolean }[] = [];
+    const serializer = new XMLSerializer();
+    for (const element of elements) {
+      const bounds = element.getBBox();
+      if (bounds.width + bounds.height > 0) {
+        left = Math.min(left, bounds.x);
+        top = Math.min(top, bounds.y);
+        right = Math.max(right, bounds.x + bounds.width);
+        bottom = Math.max(bottom, bounds.y + bounds.height);
+      }
+      let html = serializer
+        .serializeToString(element)
+        .replace(/ xmlns="[^"]+"/g, "")
+        .replace(/ id="[^"]*"/g, "");
+      if (quiet) {
+        const fill = (element.getAttribute("fill") ?? "").toUpperCase();
+        if (fill === "#C9C9C7" || fill === "#0C0C0D") continue;
+        const narrowRect =
+          element.localName === "rect" &&
+          Math.min(bounds.width, bounds.height) <= 24;
+        if (fill && fill !== "NONE" && !narrowRect) {
+          html = html
+            .replace(/ stroke(-width|-linejoin)?="[^"]*"/g, "")
+            .replace(
+              /fill="[^"]*"/,
+              'fill="none" stroke="#8B8983" stroke-width="7" stroke-linejoin="round"',
+            );
+        }
+      }
+      sources.push({
+        html,
+        ink:
+          /#0C0C0D/i.test(html) &&
+          !/#(F5F5F4|C9C9C7|6F6F6D|2A2A2C)/i.test(html),
+      });
+    }
+    if (right < left) return raster;
+    const padding =
+      CHALK_PAD / scale +
+      (elements.some((element) => /stroke/.test(element.outerHTML)) ? 10 : 0);
+    Object.assign(raster, {
+      x: left - padding,
+      y: top - padding,
+      w: right - left + 2 * padding,
+      h: bottom - top + 2 * padding,
+    });
+    const width = Math.max(2, Math.ceil(raster.w * scale * resolution));
+    const height = Math.max(2, Math.ceil(raster.h * scale * resolution));
+    const pixels = width * height * CHALK_VARIANTS * (lit ? 2 : 1);
+    if (
+      !Number.isFinite(pixels) ||
+      width > 4096 ||
+      height > 4096 ||
+      reservedPixels + pixels > 100_000_000 ||
+      jobs.length >= 1800
+    ) {
+      problems.push("chalk raster limit: " + key.slice(0, 100));
+      return raster;
+    }
+    reservedPixels += pixels;
+    const viewBox = [raster.x, raster.y, raster.w, raster.h].map(
+      (value) => value * scale,
+    );
+
+    function rasterize(variant: number, highlight: boolean): Promise<void> {
+      return new Promise((resolve) => {
+        const image = document.createElement("img");
+        const stop = () => {
+          image.onload = image.onerror = null;
+          cancel.delete(stop);
+          resolve();
+        };
+        cancel.add(stop);
+        image.onerror = () => {
+          problems.push("could not draw " + key.slice(0, 100));
+          stop();
+        };
+        image.onload = async () => {
+          const scratch = document.createElement("canvas");
+          try {
+            scratch.width = width;
+            scratch.height = height;
+            const context = scratch.getContext("2d");
+            if (!context) throw new Error("canvas unavailable");
+            context.drawImage(image, 0, 0, width, height);
+            const bitmap = await document.defaultView
+              ?.createImageBitmap?.(scratch)
+              .catch(() => undefined);
+            if (destroyed) bitmap?.close();
+            else
+              (highlight ? raster.highlighted : raster.normal)[variant] =
+                bitmap ?? scratch;
+          } catch {
+            if (!destroyed)
+              problems.push("could not draw " + key.slice(0, 100));
+          } finally {
+            stop();
+          }
+        };
+        const body = sources
+          .map(({ html, ink }) => {
+            if (ink) return `<g transform="scale(${scale})">${html}</g>`;
+            const paint = highlight
+              ? html
+                  .replace(/#F5F5F4|#8B8983/gi, "#FF7A3D")
+                  .replace(/#C9C9C7/gi, "#C9501D")
+              : html;
+            return `<g filter="url(#c)"><g transform="scale(${scale})">${paint}</g></g>`;
+          })
+          .join("");
+        image.src =
+          "data:image/svg+xml;charset=utf-8," +
+          encodeURIComponent(
+            `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="${viewBox.join(" ")}"><defs>${chalkFilter(variant, viewBox)}</defs>${body}</svg>`,
+          );
+      });
+    }
+
+    for (let variant = 0; variant < CHALK_VARIANTS; variant++) {
+      jobs.push(() => rasterize(variant, false));
+      if (lit) jobs.push(() => rasterize(variant, true));
+    }
+    return raster;
+  }
+
+  function tree(
+    element: SVGGElement,
+    key: string,
+    scale: number,
+    quiet: boolean,
+    lit: boolean,
+    names: Record<string, true>,
+  ): { children: ArtNode[] } {
+    inheritPaint(element);
+    const children: ArtNode[] = [];
+    let run: SVGGraphicsElement[] = [];
+    function flush() {
+      if (!run.length) return;
+      children.push({
+        b: bake(key + "/" + children.length, run, scale, quiet, lit),
+      });
+      run = [];
+    }
+    for (const child of Array.from(element.children) as SVGGraphicsElement[]) {
+      if (child.localName === "g" && child.id) {
+        flush();
+        const name = child.id.replace(/^[a-z_]+-/i, "");
+        const matrix = child.transform?.baseVal.consolidate()?.matrix;
+        const pivot = (child.getAttribute("data-pivot") || "75,100")
+          .split(",")
+          .map(Number) as Pair;
+        const branch = tree(
+          child as SVGGElement,
+          key + "/" + name,
+          scale,
+          quiet && !/^glow/.test(name),
+          lit,
+          names,
+        );
+        names[name] = true;
+        children.push({ ...branch, name, pivot: pivot, transform: matrix });
+      } else if (child.localName === "g" && !child.hasAttribute("transform")) {
+        inheritPaint(child);
+        run.push(...(Array.from(child.children) as SVGGraphicsElement[]));
+      } else run.push(child);
+    }
+    flush();
+    return { children };
+  }
+
+  async function finish(): Promise<void> {
+    try {
+      for (let index = 0; index < jobs.length && !destroyed; index += 6) {
+        await Promise.all(jobs.slice(index, index + 6).map((job) => job()));
+      }
+    } finally {
+      measuringSvg.remove();
+    }
+  }
+
+  function destroy(): void {
+    destroyed = true;
+    measuringSvg.remove();
+    for (const stop of cancel) stop();
+    for (const raster of bank.values()) {
+      for (const image of [...raster.normal, ...raster.highlighted])
+        if (image && "close" in image) image.close();
+      raster.normal.length = raster.highlighted.length = 0;
+    }
+    bank.clear();
+    jobs.length = 0;
+  }
+
+  return { measuringSvg, bake, tree, finish, destroy };
+}
