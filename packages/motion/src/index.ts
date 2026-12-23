@@ -9,3 +9,5 @@ export { SceneRenderer } from "./stage/renderer";
 export { Player, type Clock } from "./player/player";
 export { SceneQueue, beatStarts, resumeTime } from "./player/queue";
 export { Annotation, checkAnnotations } from "./annotations";
+
+export * from "./film";

@@ -1,0 +1,63 @@
+<svg id="cache" viewBox="0 0 1100 300" data-spots="slota:145,238 slotb:415,238 slotc:685,238 slotd:955,238 pairleft:280,238 pairright:820,238 entrya:145,0 probea:145,440 probeb:415,440 probec:685,440 probed:955,440">
+  <rect x="0" y="20" width="1100" height="270" rx="28" fill="#2A2A2C"/>
+  <rect x="0" y="20" width="20" height="260" rx="10" fill="#6F6F6D"/>
+  <rect x="1080" y="20" width="20" height="260" rx="10" fill="#6F6F6D"/>
+  <g id="cache-walls">
+    <rect x="270" y="50" width="20" height="210" rx="10" fill="#6F6F6D"/>
+    <rect x="540" y="50" width="20" height="210" rx="10" fill="#6F6F6D"/>
+    <rect x="810" y="50" width="20" height="210" rx="10" fill="#6F6F6D"/>
+  </g>
+  <g id="cache-glowdivider">
+    <rect x="530" y="0" width="40" height="260" rx="20" fill="#F5F5F4"/>
+  </g>
+  <g id="cache-glowa"><rect x="32" y="48" width="226" height="190" rx="22" fill="none" stroke="#F5F5F4" stroke-width="8"/></g>
+  <g id="cache-glowb"><rect x="302" y="48" width="226" height="190" rx="22" fill="none" stroke="#F5F5F4" stroke-width="8"/></g>
+  <g id="cache-glowc"><rect x="572" y="48" width="226" height="190" rx="22" fill="none" stroke="#F5F5F4" stroke-width="8"/></g>
+  <g id="cache-glowd"><rect x="842" y="48" width="226" height="190" rx="22" fill="none" stroke="#F5F5F4" stroke-width="8"/></g>
+  <g id="cache-glowpair"><rect x="30" y="44" width="490" height="198" rx="26" fill="none" stroke="#F5F5F4" stroke-width="8"/></g>
+  <g id="cache-front">
+    <rect x="0" y="244" width="1100" height="56" rx="24" fill="#F5F5F4"/>
+    <path d="M0 274H1100V276Q1100 300 1076 300H24Q0 300 0 276Z" fill="#C9C9C7"/>
+  </g>
+  <g id="cache-glowopen"><rect x="4" y="24" width="1092" height="272" rx="28" fill="none" stroke="#F5F5F4" stroke-width="8"/></g>
+</svg>
+<svg id="circle" viewBox="0 0 170 170">
+  <circle cx="85" cy="85" r="85" fill="#F5F5F4"/>
+  <path d="M130 13C155 29 170 55 170 85C170 132 132 170 85 170C60 170 38 159 22 142C76 167 165 110 130 13Z" fill="#C9C9C7"/>
+</svg>
+<svg id="triangle" viewBox="0 0 190 170">
+  <path d="M77 11Q95 -11 113 11L186 142Q198 170 168 170H22Q-8 170 4 142Z" fill="#F5F5F4"/>
+  <path d="M4 142H186Q198 170 168 170H22Q-8 170 4 142Z" fill="#C9C9C7"/>
+</svg>
+<svg id="diamond" viewBox="0 0 180 180">
+  <path d="M73 7Q90 -7 107 7L173 73Q187 90 173 107L107 173Q90 187 73 173L7 107Q-7 90 7 73Z" fill="#F5F5F4"/>
+  <path d="M180 90Q180 100 173 107L107 173Q90 187 73 173L7 107Q0 100 0 90L90 156Z" fill="#C9C9C7"/>
+</svg>
+<svg id="queue" viewBox="0 0 520 80" data-spots="one:40,140 two:150,140 three:260,140 four:370,140 five:480,140">
+  <g id="queue-one"><circle cx="40" cy="44" r="32" fill="none" stroke="#6F6F6D" stroke-width="8"/></g>
+  <g id="queue-two"><path d="M150 11L186 76H114Z" fill="none" stroke="#6F6F6D" stroke-width="8" stroke-linejoin="round"/></g>
+  <g id="queue-three"><circle cx="260" cy="44" r="32" fill="none" stroke="#6F6F6D" stroke-width="8"/></g>
+  <g id="queue-four"><path d="M370 6L408 43L370 80L332 43Z" fill="none" stroke="#6F6F6D" stroke-width="8" stroke-linejoin="round"/></g>
+  <g id="queue-five"><path d="M480 11L516 76H444Z" fill="none" stroke="#6F6F6D" stroke-width="8" stroke-linejoin="round"/></g>
+  <g id="queue-glowone"><circle cx="40" cy="44" r="32" fill="none" stroke="#F5F5F4" stroke-width="8"/></g>
+  <g id="queue-glowtwo"><path d="M150 11L186 76H114Z" fill="none" stroke="#F5F5F4" stroke-width="8" stroke-linejoin="round"/></g>
+  <g id="queue-glowthree"><circle cx="260" cy="44" r="32" fill="none" stroke="#F5F5F4" stroke-width="8"/></g>
+  <g id="queue-glowfour"><path d="M370 6L408 43L370 80L332 43Z" fill="none" stroke="#F5F5F4" stroke-width="8" stroke-linejoin="round"/></g>
+  <g id="queue-glowfive"><path d="M480 11L516 76H444Z" fill="none" stroke="#F5F5F4" stroke-width="8" stroke-linejoin="round"/></g>
+</svg>
+<svg id="tick" viewBox="0 0 48 64">
+  <rect x="11" y="4" width="26" height="56" rx="13" fill="none" stroke="#6F6F6D" stroke-width="8"/>
+  <g id="tick-glowmiss"><rect x="7" y="0" width="34" height="64" rx="17" fill="#F5F5F4"/></g>
+  <g id="tick-glowhit">
+    <rect x="0" y="0" width="48" height="64" rx="20" fill="#0C0C0D"/>
+    <circle cx="24" cy="40" r="20" fill="none" stroke="#F5F5F4" stroke-width="8"/>
+  </g>
+</svg>
+<svg id="probe" viewBox="0 0 120 150" data-spots="grip:60,150">
+  <path d="M0 14Q0 0 14 0Q28 0 28 14V50Q28 64 42 64H78Q92 64 92 50V14Q92 0 106 0Q120 0 120 14V52Q120 92 76 92V134Q76 150 60 150Q44 150 44 134V92Q0 92 0 52Z" fill="#F5F5F4"/>
+  <path d="M60 92H76V134Q76 150 60 150Z" fill="#C9C9C7"/>
+</svg>
+<svg id="rail" viewBox="0 0 210 420" data-spots="top:105,0 bottom:105,420">
+  <rect x="0" y="0" width="8" height="420" rx="4" fill="#6F6F6D"/>
+  <rect x="202" y="0" width="8" height="420" rx="4" fill="#6F6F6D"/>
+</svg>

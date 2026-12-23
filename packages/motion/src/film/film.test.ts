@@ -1,0 +1,358 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cueAt,
+  mathFn,
+  mountFilm,
+  parseFilm,
+  parseFilmArt,
+  prepareFilmTex,
+} from "./index";
+import type { FilmTiming, FilmTex, MountedFilm } from "./index";
+import cacheMotion from "./fixtures/cache-motion.txt?raw";
+import cacheArt from "./fixtures/cache-art.txt?raw";
+import cacheTiming from "./fixtures/cache-timing.json";
+import vaxMotion from "./fixtures/vax-motion.txt?raw";
+import vaxArt from "./fixtures/vax-art.txt?raw";
+import vaxTiming from "./fixtures/vax-timing.json";
+import derivMotion from "./fixtures/deriv-motion.txt?raw";
+import derivArt from "./fixtures/deriv-art.txt?raw";
+import derivTiming from "./fixtures/deriv-timing.json";
+import derivTex from "./fixtures/deriv-tex.json";
+import mascot from "./fixtures/mascot.svg.txt?raw";
+
+const timing: FilmTiming = {
+  says: ["Start after that then finish"],
+  segs: [[0, 8]],
+  t: [[0, 1, 2, 3, 4]],
+};
+const equation: FilmTex = { x: { vb: [0, 0, 1000, 500], g: [] } };
+const mounted: MountedFilm[] = [];
+const texts = vi.fn();
+const bitmapClose = vi.fn();
+
+beforeEach(() => {
+  const methods = new Map<PropertyKey, ReturnType<typeof vi.fn>>();
+  const context = new Proxy(
+    { fillText: texts, globalAlpha: 1 },
+    {
+      get(target, key) {
+        if (Reflect.has(target, key)) return Reflect.get(target, key);
+        if (!methods.has(key)) methods.set(key, vi.fn());
+        return methods.get(key);
+      },
+    },
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+    context as unknown as ReturnType<HTMLCanvasElement["getContext"]>,
+  );
+  vi.stubGlobal("Path2D", class {});
+  vi.stubGlobal(
+    "createImageBitmap",
+    vi.fn(async (canvas: HTMLCanvasElement) => ({
+      width: canvas.width,
+      height: canvas.height,
+      close: bitmapClose,
+    })),
+  );
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({ matches: false })),
+  );
+  vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(
+    function (this: HTMLImageElement) {
+      queueMicrotask(() => this.onload?.(new Event("load")));
+    },
+  );
+  Object.defineProperties(SVGElement.prototype, {
+    getBBox: {
+      configurable: true,
+      value: () => ({ x: 0, y: 0, width: 100, height: 80 }),
+    },
+    getTotalLength: { configurable: true, value: () => 100 },
+  });
+});
+
+afterEach(() => {
+  mounted.splice(0).forEach((film) => film.destroy());
+  texts.mockClear();
+  bitmapClose.mockClear();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function mount(
+  source: string,
+  art = "",
+  filmTiming = timing,
+  tex?: FilmTex,
+  reducedMotion = false,
+) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1600;
+  canvas.height = 900;
+  const film = mountFilm(
+    canvas,
+    parseFilm(source),
+    parseFilmArt(art),
+    filmTiming,
+    tex,
+    { reducedMotion },
+  );
+  mounted.push(film);
+  return film;
+}
+
+describe("cue sheets", () => {
+  it("accepts quoted cues, unquoted cues and beat markers", () => {
+    const film = parseFilm(
+      'label tile 800 450 50 "hi"\nSTEPS\nBEAT 1. "Start after" show tile\n1 after that hide tile\n1 "end + 2" show tile',
+    );
+    expect(film.unreadable).toEqual([]);
+    expect(film.steps.map((step) => step.cue)).toEqual([
+      "Start after",
+      "after that",
+      "end + 2",
+    ]);
+    expect(cueAt(timing, film.steps[0])).toBe(0);
+    expect(cueAt(timing, film.steps[1])).toBe(1);
+    expect(
+      cueAt(
+        {
+          ...timing,
+          segs: [
+            [0, 8],
+            [9, 12],
+          ],
+        },
+        film.steps[2],
+      ),
+    ).toBeCloseTo(8.7);
+    expect(
+      cueAt(
+        {
+          ...timing,
+          segs: [
+            [0, 8],
+            [8.1, 12],
+          ],
+        },
+        film.steps[2],
+      ),
+    ).toBe(8);
+    expect(cueAt(timing, { ...film.steps[1], cue: "not spoken" })).toBeNull();
+  });
+
+  it.each([
+    ["cache", cacheMotion, cacheArt, cacheTiming, undefined],
+    ["vax", vaxMotion, vaxArt, vaxTiming, undefined],
+    [
+      "deriv",
+      derivMotion,
+      derivArt,
+      derivTiming,
+      derivTex as unknown as FilmTex,
+    ],
+  ] as const)(
+    "mounts the %s fixture",
+    async (_name, source, art, timestamps, tex) => {
+      expect(parseFilm(source).unreadable).toEqual([]);
+      const film = mount(source, art + mascot, timestamps as FilmTiming, tex);
+      await film.ready;
+      expect(
+        film.problems.filter((problem) => !problem.startsWith("unknown part:")),
+      ).toEqual([]);
+      film.draw(5);
+    },
+  );
+
+  it("rejects cue-sheet SVG injection", () => {
+    const film = parseFilm(
+      'line unsafe #FFFFFF "M0 0 L10 10<script>"\nbar unsafe 0 0 10 10 #nonhex',
+    );
+    expect(film.items).toEqual([]);
+    expect(film.unreadable).toHaveLength(2);
+  });
+});
+
+describe("computed film maths", () => {
+  it("evaluates implicit products, right-associative powers, unary minus and functions", () => {
+    expect(mathFn("2x + 3(x-1)")(2)).toBe(7);
+    expect(mathFn("-2^2 + 2**3^2")(0)).toBe(508);
+    expect(mathFn("sin(pi/2) + sqrt(abs(-4)) + ln(e)")(0)).toBe(4);
+  });
+
+  it.each(["alert(1)", "x;2", "x=2", "constructor(x)", "2 + )", "x,2", ""])(
+    "rejects %s",
+    (source) => {
+      expect(() => mathFn(source)).toThrow("cannot read");
+    },
+  );
+
+  it("draws a derivative, secant and integral from the function, then updates them on move and morph", async () => {
+    const film = mount(`
+axes ax 800 800 700 700 0 3 0 10
+plot curve ax "x^2" 0 3
+plot target ax "2x" 0 3
+dot first curve 1
+dot second curve 2
+tangent tangent first 200
+through secant first second 200
+area area curve 0 2
+num result 800 200 50 "{slope tangent} {slope secant} {area area} {x second}"
+STEPS
+1 Start show result
+1 after move second 1 1
+1 then morph curve target
+`);
+    await film.ready;
+    expect(film.problems).toEqual([]);
+    film.draw(0.5);
+    expect(texts.mock.calls[texts.mock.calls.length - 1]?.[0]).toBe(
+      "2.00 3.00 2.67 2.00",
+    );
+    film.draw(2.5);
+    expect(texts.mock.calls[texts.mock.calls.length - 1]?.[0]).toBe(
+      "2.00 2.00 2.67 1.00",
+    );
+    film.draw(5);
+    expect(texts.mock.calls[texts.mock.calls.length - 1]?.[0]).toBe(
+      "2.00 2.00 4.00 1.00",
+    );
+    film.draw(0.5);
+    expect(texts.mock.calls[texts.mock.calls.length - 1]?.[0]).toBe(
+      "2.00 3.00 2.67 2.00",
+    );
+  });
+});
+
+describe("pose and camera", () => {
+  it("shows, puts and hides at the same pose after seeking backwards", async () => {
+    const film = mount(`
+point landing 700 450
+label tile 400 450 60 "tile"
+STEPS
+1 after show tile
+1 that put tile landing
+1 finish hide tile
+`);
+    await film.ready;
+    expect(film.pose("tile", 0)?.opacity).toBe(0);
+    expect(film.pose("tile", 1.25)).toMatchObject({
+      x: 400,
+      y: 450,
+      opacity: 1,
+    });
+    expect(film.pose("tile", 1.9)?.y).toBeLessThan(450);
+    expect(film.pose("tile", 2.5)).toMatchObject({ x: 700, opacity: 1 });
+    expect(film.pose("tile", 4.5)?.opacity).toBe(0);
+    expect(film.pose("tile", 1.25)?.x).toBe(400);
+  });
+
+  it("holds an equation that reaches 10% beyond the frame", async () => {
+    const film = mount(
+      'math eq 1710 450 100 "x"\nSTEPS\n1 Start cam 800 450 1\n1 Start show eq',
+      "",
+      timing,
+      equation,
+      true,
+    );
+    await film.ready;
+    const camera = film.cameraAt(4);
+    expect((1760 - camera.x) * camera.z + 800).toBeLessThan(1600);
+    expect((1660 - camera.x) * camera.z + 800).toBeGreaterThan(0);
+    expect(film.audit().some((problem) => problem.includes("cut off"))).toBe(
+      false,
+    );
+    expect(film.cameraAt(6)).toEqual(camera);
+  });
+
+  it("audits overlap, cut-off labels and small or wide equations", async () => {
+    const film = mount(
+      `
+label left 800 450 60 "hello"
+label right 800 450 60 "world"
+label edge 10 450 60 "cut off"
+math tiny 900 200 50 "x"
+math wide 1500 650 110 "wide"
+STEPS
+1 Start show left right edge tiny wide
+`,
+      "",
+      timing,
+      { ...equation, wide: { vb: [0, 0, 7000, 500], g: [] } },
+    );
+    await film.ready;
+    expect(film.audit()).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("left overlaps right"),
+        expect.stringContaining("edge cut off"),
+        expect.stringContaining("tiny equation too small"),
+        expect.stringContaining("wide cut off"),
+      ]),
+    );
+  });
+
+  it("releases all three chalk variants and the measuring SVG", async () => {
+    const film = mount(
+      "bar tile 800 450 50 50 #FFFFFF\nSTEPS\n1 Start show tile",
+    );
+    await film.ready;
+    expect(document.querySelector("svg[style]")).toBeNull();
+    film.destroy();
+    film.destroy();
+    expect(bitmapClose).toHaveBeenCalledTimes(3);
+  });
+
+  it("removes measuring SVG and settles ready when destroyed during preparation", async () => {
+    const film = mount(
+      "bar tile 800 450 50 50 #FFFFFF\nSTEPS\n1 Start show tile",
+      "",
+      timing,
+      {},
+    );
+    film.destroy();
+    await film.ready;
+    expect(document.querySelector("svg[style]")).toBeNull();
+    expect(bitmapClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("art and LaTeX", () => {
+  it("rebuilds only allowlisted SVG elements and attributes", () => {
+    const art =
+      parseFilmArt(`<svg id="tile" viewBox="0 0 50 40" data-spots="exit:20,35">
+      <script>bad()</script><foreignObject><div>bad</div></foreignObject>
+      <g id="tile-arm" data-pivot="10,20" transform="rotate(2 0 0)">
+        <path d="M0 0 L10 10" onclick="bad()" href="https://example.com" style="fill:red" fill="url(#bad)" stroke="#F5F5F4"/>
+        <rect width="20" height="10" rx="5"/>
+      </g></svg>`);
+    expect(art.tile.spots.exit).toEqual([20, 35]);
+    expect(art.tile.html).toContain('data-pivot="10,20"');
+    expect(art.tile.html).toContain('stroke="#F5F5F4"');
+    expect(art.tile.html).toContain('d="M0 0 L10 10"');
+    expect(art.tile.html).not.toMatch(
+      /script|foreignObject|onclick|href|style=|url\(/,
+    );
+  });
+
+  it("prepares fraction glyphs and returns per-equation errors", async () => {
+    const fraction = String.raw`\frac{[[a|x^2]]}{h}`;
+    const malformed = String.raw`\frac{`;
+    const unsafe = String.raw`\href{https://example.com}{x}`;
+    const cssId = String.raw`\cssId{outside}{x}`;
+    const outlines = await prepareFilmTex([fraction, malformed, unsafe, cssId]);
+    const result = outlines[fraction];
+    expect(result).not.toHaveProperty("error");
+    if ("error" in result) throw new Error(result.error);
+    expect(result.g).toHaveLength(4);
+    expect(result.g.filter((glyph) => glyph.ids.includes("a"))).toHaveLength(2);
+    expect(result.g.some((glyph) => glyph.c === "bar")).toBe(true);
+    for (const bad of [malformed, unsafe, cssId])
+      expect(outlines[bad]).toHaveProperty("error");
+  });
+
+  it("reproduces the saved derivative-film outlines", async () => {
+    expect(await prepareFilmTex(Object.keys(derivTex))).toEqual(derivTex);
+  });
+});

@@ -1,0 +1,135 @@
+<svg id="germ" viewBox="0 0 580 580" data-spots="head:36,290 stalk:110,290 center:290,480">
+  <g transform="translate(-10 -10)">
+    <g id="germ-stalks">
+      <g fill="#C9C9C7">
+        <rect x="292" y="60" width="16" height="90" rx="6"/>
+        <rect x="292" y="60" width="16" height="90" rx="6" transform="rotate(45 300 300)"/>
+        <rect x="292" y="60" width="16" height="90" rx="6" transform="rotate(90 300 300)"/>
+        <rect x="292" y="60" width="16" height="90" rx="6" transform="rotate(135 300 300)"/>
+        <rect x="292" y="60" width="16" height="90" rx="6" transform="rotate(180 300 300)"/>
+        <rect x="292" y="60" width="16" height="90" rx="6" transform="rotate(225 300 300)"/>
+        <rect x="292" y="60" width="16" height="90" rx="6" transform="rotate(270 300 300)"/>
+        <rect x="292" y="60" width="16" height="90" rx="6" transform="rotate(315 300 300)"/>
+      </g>
+      <g fill="#F5F5F4">
+        <path d="M264 22Q264 10 276 10H282L300 36L318 10H324Q336 10 336 22V60Q336 70 326 70H274Q264 70 264 60Z"/>
+        <path transform="rotate(45 300 300)" d="M264 22Q264 10 276 10H282L300 36L318 10H324Q336 10 336 22V60Q336 70 326 70H274Q264 70 264 60Z"/>
+        <path transform="rotate(90 300 300)" d="M264 22Q264 10 276 10H282L300 36L318 10H324Q336 10 336 22V60Q336 70 326 70H274Q264 70 264 60Z"/>
+        <path transform="rotate(135 300 300)" d="M264 22Q264 10 276 10H282L300 36L318 10H324Q336 10 336 22V60Q336 70 326 70H274Q264 70 264 60Z"/>
+        <path transform="rotate(180 300 300)" d="M264 22Q264 10 276 10H282L300 36L318 10H324Q336 10 336 22V60Q336 70 326 70H274Q264 70 264 60Z"/>
+        <path transform="rotate(225 300 300)" d="M264 22Q264 10 276 10H282L300 36L318 10H324Q336 10 336 22V60Q336 70 326 70H274Q264 70 264 60Z"/>
+        <path transform="rotate(315 300 300)" d="M264 22Q264 10 276 10H282L300 36L318 10H324Q336 10 336 22V60Q336 70 326 70H274Q264 70 264 60Z"/>
+      </g>
+    </g>
+    <circle cx="300" cy="300" r="170" fill="#F5F5F4"/>
+    <path d="M394 158C451 192 480 250 470 316C458 406 374 476 278 469C362 446 422 382 432 304C438 250 426 200 394 158Z" fill="#C9C9C7"/>
+    <g id="germ-one_head">
+      <path transform="rotate(270 300 300)" fill="#F5F5F4" d="M264 22Q264 10 276 10H282L300 36L318 10H324Q336 10 336 22V60Q336 70 326 70H274Q264 70 264 60Z"/>
+    </g>
+  </g>
+</svg>
+
+<svg id="antigen" viewBox="0 0 120 170" data-spots="notch:60,43 base:60,170">
+  <rect x="47" y="86" width="26" height="84" rx="9" fill="#C9C9C7"/>
+  <g id="antigen-notch">
+    <path d="M0 20Q0 0 20 0H30L60 43L90 0H100Q120 0 120 20V84Q120 100 104 100H16Q0 100 0 84Z" fill="#F5F5F4"/>
+  </g>
+</svg>
+
+<svg id="bcell" viewBox="0 0 240 360" data-spots="dock:70,0 docktwo:170,0 side:240,300 center:120,360">
+  <g id="bcell-receptor">
+    <path d="M54 23L70 0L86 23V58Q86 72 98 81L120 97L142 81Q154 72 154 58V23L170 0L186 23V62Q186 88 165 104L136 125V150H104V125L75 104Q54 88 54 62Z" fill="#F5F5F4"/>
+  </g>
+  <g id="bcell-body">
+    <circle cx="120" cy="240" r="120" fill="#F5F5F4"/>
+    <path d="M186 140C222 164 240 200 240 240C240 306 186 360 120 360C104 360 89 357 76 352C152 356 214 302 214 228C214 194 204 164 186 140Z" fill="#C9C9C7"/>
+  </g>
+</svg>
+
+<svg id="scout" viewBox="0 0 360 320" data-spots="hold:180,190 center:180,320">
+  <g id="scout-arms" fill="#F5F5F4">
+    <path d="M150 130C105 112 78 72 80 8Q86 0 92 8C104 62 134 88 182 100Z"/>
+    <path d="M205 105C250 92 280 62 290 20Q298 12 304 22C302 82 272 128 225 150Z"/>
+    <path d="M135 140C90 150 45 136 6 100Q0 90 10 88C54 108 94 112 150 110Z"/>
+    <path d="M230 140C272 140 318 160 358 204Q362 216 350 214C310 184 270 176 220 185Z"/>
+    <path d="M140 175C100 200 80 244 36 270Q24 270 30 260C62 232 72 176 125 145Z"/>
+    <path d="M205 190C225 234 260 262 300 302Q300 316 288 312C232 288 190 250 165 195Z"/>
+    <path d="M155 190C158 236 146 278 122 318Q110 324 110 312C124 270 120 222 118 172Z"/>
+  </g>
+  <path d="M123 121C145 92 185 108 208 98C242 88 258 126 242 152C232 172 252 200 220 215C195 227 180 205 154 214C118 222 100 190 116 166C126 150 108 140 123 121Z" fill="#F5F5F4"/>
+  <ellipse cx="164" cy="145" rx="7" ry="11" fill="#0C0C0D"/>
+  <ellipse cx="196" cy="145" rx="7" ry="11" fill="#0C0C0D"/>
+  <g id="scout-glowfragments" fill="#F5F5F4" stroke="#0C0C0D" stroke-width="5" stroke-linejoin="round">
+    <path d="M118 100H126L134 111L142 100H150V126H118Z"/>
+    <path d="M214 89H222L230 100L238 89H246V115H214Z"/>
+    <path d="M222 191H230L238 202L246 191H254V217H222Z"/>
+  </g>
+</svg>
+
+<svg id="node" viewBox="0 0 1100 760" data-spots="entry:70,400 left:260,450 top:520,290 middle:540,520 right:850,480 upper:780,300 bottom:520,670">
+  <g id="node-outline">
+    <path d="M330 14C420 14 476 82 560 86C660 90 710 14 830 20C990 30 1086 190 1086 370C1086 600 874 746 570 746C244 746 14 610 14 370C14 160 156 14 330 14Z" fill="#2A2A2C" stroke="#F5F5F4" stroke-width="28"/>
+  </g>
+  <g fill="none" stroke="#6F6F6D" stroke-width="8" stroke-linecap="round">
+    <path d="M370 40C340 140 390 230 356 320"/>
+    <path d="M756 42C790 130 710 220 746 320"/>
+    <path d="M40 470C140 440 230 500 330 480"/>
+    <path d="M1062 450C960 420 880 370 800 390"/>
+    <path d="M690 730C660 650 710 590 680 540"/>
+  </g>
+  <g id="node-front">
+    <path d="M14 370C14 610 244 746 570 746C874 746 1086 600 1086 370C1060 570 860 704 570 704C270 704 50 574 14 370Z" fill="#F5F5F4"/>
+  </g>
+</svg>
+
+<svg id="helper" viewBox="0 0 220 200" data-spots="tab:0,120 center:128,200">
+  <g id="helper-tab">
+    <rect x="0" y="74" width="70" height="52" rx="16" fill="#F5F5F4"/>
+  </g>
+  <path d="M82 0H174Q190 0 198 14L216 86Q224 100 216 114L198 186Q190 200 174 200H82Q66 200 58 186L40 114Q32 100 40 86L58 14Q66 0 82 0Z" fill="#6F6F6D"/>
+  <ellipse cx="108" cy="80" rx="8" ry="12" fill="#0C0C0D"/>
+  <ellipse cx="148" cy="80" rx="8" ry="12" fill="#0C0C0D"/>
+</svg>
+
+<svg id="plasma" viewBox="0 0 320 230" data-spots="mouth:306,115 center:160,230">
+  <ellipse cx="160" cy="115" rx="160" ry="115" fill="#F5F5F4"/>
+  <path d="M28 180C66 214 112 230 160 230C225 230 280 201 305 161C262 191 214 204 160 204C108 204 62 196 28 180Z" fill="#C9C9C7"/>
+  <g id="plasma-bands" fill="none" stroke="#2A2A2C" stroke-width="12" stroke-linecap="round">
+    <path d="M218 56C150 18 46 48 44 115C46 182 150 212 218 174"/>
+    <path d="M216 85C170 57 88 70 86 115C88 160 170 173 216 145"/>
+    <path d="M212 110C180 92 136 98 134 115C136 132 180 138 212 120"/>
+  </g>
+  <g id="plasma-opening">
+    <path d="M320 80C288 84 254 96 254 115C254 134 288 146 320 150Q326 115 320 80Z" fill="#0C0C0D"/>
+  </g>
+</svg>
+
+<svg id="antibody" viewBox="0 0 132 180" data-spots="left:16,0 right:116,0 base:66,180">
+  <path d="M0 23L16 0L32 23V58Q32 72 44 81L66 97L88 81Q100 72 100 58V23L116 0L132 23V62Q132 88 111 104L82 125V166Q82 180 66 180Q50 180 50 166V125L21 104Q0 88 0 62Z" fill="#F5F5F4"/>
+  <g id="antibody-tips" fill="#F5F5F4">
+    <path d="M0 23L16 0L32 23V44H0Z"/>
+    <path d="M100 23L116 0L132 23V44H100Z"/>
+  </g>
+</svg>
+
+<svg id="body_cell" viewBox="0 0 760 760" data-spots="door:20,500 inside:380,600 center:380,760">
+  <rect x="8" y="8" width="744" height="744" rx="150" fill="#2A2A2C" stroke="#6F6F6D" stroke-width="16"/>
+  <circle cx="500" cy="300" r="90" fill="#6F6F6D"/>
+  <g id="body_cell-doorway">
+    <rect x="0" y="250" width="56" height="270" fill="#0C0C0D"/>
+  </g>
+  <g id="body_cell-front" fill="#C9C9C7">
+    <rect x="0" y="220" width="72" height="44" rx="20"/>
+    <rect x="0" y="506" width="72" height="44" rx="20"/>
+  </g>
+</svg>
+
+<svg id="memory" viewBox="0 0 250 370" data-spots="dock:75,0 docktwo:175,0 center:125,370">
+  <path d="M59 23L75 0L91 23V58Q91 72 103 81L125 97L147 81Q159 72 159 58V23L175 0L191 23V62Q191 88 170 104L141 125V180H109V125L80 104Q59 88 59 62Z" fill="#F5F5F4"/>
+  <circle cx="125" cy="245" r="90" fill="#F5F5F4"/>
+  <path d="M175 170C202 188 215 215 215 245C215 295 175 335 125 335C113 335 101 333 91 329C148 332 195 290 195 235C195 210 188 188 175 170Z" fill="#C9C9C7"/>
+  <g id="memory-double_ring" fill="none" stroke-width="7">
+    <circle cx="125" cy="245" r="104" stroke="#F5F5F4"/>
+    <circle cx="125" cy="245" r="121.5" stroke="#C9C9C7"/>
+  </g>
+</svg>
