@@ -23,7 +23,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 function setup(props: Partial<SourceViewProps> = {}) {
   return render(<SourceView source={{ id: 'book', name: 'Book.pdf', pdfPath: '/book.pdf', pageCount: 3 }} sections={[]} videos={[]}
-    onBack={() => {}} onOpenVideo={() => {}} onGenerate={() => {}} renderPage={renderPage} {...props} />);
+    onOpenVideo={() => {}} onGenerate={() => {}} renderPage={renderPage} {...props} />);
 }
 const openPdf = () => fireEvent.click(screen.getByRole('tab', { name: 'Original PDF' }));
 

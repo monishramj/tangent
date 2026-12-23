@@ -8,6 +8,8 @@
 
 Verbatim dated narrative moved out of `CLAUDE.md` (T1, 2026-11-15). Newest first. Prepend one line per finished task.
 
+- 2026-12-07 Library leads with videos (one row of cards), courses/folders drawn as the old folder art (smaller), folding section outline, colour emoji.
+- 2026-12-07 Desktop library: persistent sidebar (Home, Courses > folders, Settings; not on the player), dense rows, right-click menus, arrow keys, drag files onto courses/folders, drop-anywhere import; folders become courses with one level of sub-folders (`parentId`).
 - 2026-11-18 Source menu: move-to-folder as menu items (select was unusable), Delete source (with its videos, file kept).
 - 2026-11-18 Scanned/handwritten PDFs can be read page by page with Claude vision ("Read with Claude" on the source page).
 - 2026-11-18 Multi-PDF videos start from the folder page (collapsed per-PDF picker); source page is single-PDF.

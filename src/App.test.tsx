@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, act, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, act, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { loadIr } from "./library";
@@ -58,7 +58,7 @@ it("Back from a saved video restores the source and its folder", async () => {
   await screen.findByRole('slider');
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(await screen.findByRole('heading', { name: 'b.pdf' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Course' }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('button', { name: 'Course' }));
   expect(await screen.findByRole('heading', { name: /Course/ })).toBeTruthy();
 });
 

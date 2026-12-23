@@ -1,7 +1,7 @@
 import { plainError } from '../plainError';
 import { isPhotoSource, MAX_TRANSCRIBE_PAGES, readerName, TRANSCRIPTION_LABEL } from "../gen/transcribe";
 import { useEffect, useRef, useState } from 'react';
-import { Add01Icon, ArrowLeft01Icon, File02Icon, Moon02Icon, Sun03Icon } from '@hugeicons/core-free-icons';
+import { Add01Icon, File02Icon, Moon02Icon, Sun03Icon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import ShinyText from '@/components/ShinyText';
 import LoadingCircle from '@/components/LoadingCircle';
@@ -13,13 +13,16 @@ import { preparationLabel, type IngestItem } from './ingestQueue';
 import type { VideoBundle } from '../storage/videos';
 import { isOfficeSource } from '../storage/library';
 import { pdfInfo, pdfPage, topSelected, type SectionRef } from './api';
-import { PreparationOverlay, LibraryShell, VideoList, type SourceSummary } from './LibraryView';
+import { PreparationOverlay, VideoList, kindLabel, type SourceSummary } from './LibraryView';
+import { Toolbar } from './Shell';
 import SectionPicker from './SectionPicker';
 import GenerationPanel from './GenerationPanel';
 
 export type SourceViewProps = {
-  source: SourceSummary; folderName?: string; sections: SectionRef[]; videos: VideoBundle[];
-  onBack: () => void; onHome?: () => void; onSettings?: () => void; onOpenVideo: (video: VideoBundle) => void;
+  source: SourceSummary; sections: SectionRef[]; videos: VideoBundle[];
+  /** Where this file lives (Home, course, folder); each one opens that page. */
+  crumbs?: { label: string; onClick: () => void }[];
+  onOpenVideo: (video: VideoBundle) => void;
   onGenerate: (ids: string[], detail: DetailLevel) => void | Promise<void>;
   /** Open already choosing sections (dev proof page). */
   seedSelection?: string[];
@@ -62,9 +65,9 @@ export default function SourceView(props: SourceViewProps) {
     try { await props.onGenerate(ids, detail); } catch (e) { setError(`Couldn't make the video. ${plainError(e)}`); }
     finally { setGenerating(false); }
   };
-  return <LibraryShell onHome={props.onHome ?? props.onBack} onSettings={props.onSettings} wide>
-    <button className="tl-back" onClick={props.onBack}><Icon icon={ArrowLeft01Icon} size={16} />{props.folderName ?? 'Home'}</button>
-    <div className="tl-heading tl-source-heading"><span className="tl-file-icon">{source.thumbnailUrl ? <img src={source.thumbnailUrl} alt="" /> : <Icon icon={File02Icon} size={21} />}<PreparationOverlay item={props.preparation} /></span><div><p className="tl-eyebrow">READING MATERIAL</p><h1>{source.name}</h1><p>{source.pageCount ? `${source.pageCount} pages · ` : ''}{sections.length} sections{props.preparation && ` · ${preparationLabel(props.preparation)}`}</p></div></div>
+  return <div className="tl-page">
+    <Toolbar crumbs={props.crumbs} />
+    <div className="tl-heading tl-source-heading"><span className="tl-file-icon">{source.thumbnailUrl ? <img src={source.thumbnailUrl} alt="" /> : <Icon icon={File02Icon} size={18} />}<PreparationOverlay item={props.preparation} /></span><div><h1>{source.name}</h1><p>{kindLabel(source)} · {sections.length} {sections.length === 1 ? 'section' : 'sections'}{props.preparation && ` · ${preparationLabel(props.preparation)}`}</p></div></div>
     {(error || props.error) && <p className="tl-error" role="alert">{error || props.error}</p>}
     {isPhotoSource(source.pdfPath) && <p className="tl-empty">{TRANSCRIPTION_LABEL}</p>}
     {props.scan && <ScanOffer {...props.scan} />}
@@ -87,7 +90,7 @@ export default function SourceView(props: SourceViewProps) {
         {textSource ? <>{isPhotoSource(source.pdfPath) && <p>{TRANSCRIPTION_LABEL}</p>}<SourceText passages={props.passages ?? []} /></> : <PdfPages key={source.pdfPath} source={source} renderPage={props.renderPage ?? pdfPage} />}
       </div>}
     </section><aside className="tl-source-videos"><h2>Videos<span>{videos.length}</span></h2><VideoList videos={videos} onOpen={props.onOpenVideo} onDelete={props.onDeleteVideo} label="Videos from this source" /><p>Every video you make from this PDF lives here.</p></aside></div>
-  </LibraryShell>;
+  </div>;
 }
 
 function ScanOffer({ pages, onRead }: { pages: number; onRead: () => void }) {

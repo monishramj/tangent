@@ -4,18 +4,31 @@ import type { VideoBundle } from './videos';
 export const isOfficeSource = (path: string) => /\.(pptx|docx)$/i.test(path);
 export const isSourceFile = (path: string) => /\.(pdf|pptx|docx)$/i.test(path);
 export type LibrarySource = Source & { folderId?: string | null; thumbnailUrl?: string; pageCount?: number };
-export type LibraryFolder = { id: string; name: string; emoji: string; openedAt: number };
+/** A folder without parentId is a course; a course holds folders one level deep (parentId = the course). */
+export type LibraryFolder = { id: string; name: string; emoji: string; openedAt: number; parentId?: string | null };
 export type Library = { folders: LibraryFolder[]; sources: LibrarySource[] };
 export const emptyLibrary = (): Library => ({ folders: [], sources: [] });
 export const readLibrary = async (store: JsonStore): Promise<Library> => (await store.read<Library>('library')) ?? emptyLibrary();
 export const saveLibrary = (store: JsonStore, library: Library) => store.write('library', library);
-export function addFolder(library: Library, name: string, emoji = '📚'): Library {
-  if (!name.trim()) throw new Error('Give the folder a name.');
-  return { ...library, folders: [...library.folders, { id: newId('f'), name: name.trim(), emoji, openedAt: Date.now() }] };
+export function addFolder(library: Library, name: string, emoji = '📚', parentId: string | null = null): Library {
+  if (!name.trim()) throw new Error(parentId ? 'Give the folder a name.' : 'Give the course a name.');
+  if (parentId && !library.folders.some(f => f.id === parentId && !f.parentId)) throw new Error('That course no longer exists.');
+  return { ...library, folders: [...library.folders, { id: newId('f'), name: name.trim(), emoji, openedAt: Date.now(), ...(parentId ? { parentId } : {}) }] };
 }
+/** Deleting a course also deletes its folders; their PDFs go to Home. A folder's PDFs go up to its course. */
 export function deleteFolder(library: Library, id: string): Library {
-  return { folders: library.folders.filter(f => f.id !== id), sources: library.sources.map(s => s.folderId === id ? { ...s, folderId: null } : s) };
+  const gone = library.folders.find(f => f.id === id);
+  const removed = new Set([id, ...library.folders.filter(f => f.parentId === id).map(f => f.id)]);
+  const target = gone?.parentId ?? null;
+  return { folders: library.folders.filter(f => !removed.has(f.id)), sources: library.sources.map(s => s.folderId && removed.has(s.folderId) ? { ...s, folderId: target } : s) };
 }
+/** The course a folder id belongs to (itself for a course). */
+export const courseOf = (library: Pick<Library, 'folders'>, id?: string | null) => {
+  const folder = library.folders.find(f => f.id === id);
+  return folder?.parentId ? library.folders.find(f => f.id === folder.parentId) : folder;
+};
+/** Folder ids inside a course or folder, itself included. */
+export const scopeOf = (library: Pick<Library, 'folders'>, id: string) => new Set([id, ...library.folders.filter(f => f.parentId === id).map(f => f.id)]);
 export function moveSource(library: Library, id: string, folderId: string | null): Library {
   if (folderId && !library.folders.some(f => f.id === folderId)) throw new Error('Folder no longer exists.');
   return { ...library, sources: library.sources.map(s => s.id === id ? { ...s, folderId } : s) };

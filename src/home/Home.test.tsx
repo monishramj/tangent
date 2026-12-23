@@ -48,7 +48,8 @@ it('has folders, a dropzone, empty recents and no demo', async () => {
   expect(screen.getByRole('heading', { name: 'library' })).toBeTruthy();
   expect(screen.getByTestId('dropzone')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /demo/i })).toBeNull();
-  await screen.findByText('No recent videos yet.');
+  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  expect(screen.queryByRole('heading', { name: 'Recent videos' })).toBeNull(); // no empty videos block before the first video
 });
 it('imports once into durable sources and displays sections without generating on click', async () => {
   const { container, jsonStore, onStart } = setup();
@@ -112,28 +113,39 @@ it('delete requires confirmation and removes the stored bundle', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
   await waitFor(() => expect(store.bundles.size).toBe(0));
 });
-it('creates, imports inside, renames and deletes a folder without deleting its PDF', async () => {
+it('creates a course and a folder inside it, imports there, renames and deletes without deleting the PDF', async () => {
   const { container, jsonStore } = setup();
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'New course' }));
+  fireEvent.change(screen.getByLabelText('Course name'), { target: { value: 'CS 251' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create course' }));
+  await screen.findByRole('heading', { name: /CS 251/ });
   fireEvent.click(screen.getByRole('button', { name: 'New folder' }));
-  fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'CS 251' } });
+  fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'Exam 2' } });
   fireEvent.click(screen.getByRole('button', { name: 'Create folder' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'CS 251 folder' }));
-  await screen.findByRole('heading', { name: /CS 251/ });
+  await screen.findByRole('heading', { name: 'Exam 2' });
   await upload(container);
-  const library = jsonStore.data.get('library') as { sources: { folderId: string }[]; folders: { id: string }[] };
-  expect(library.sources[0].folderId).toBe(library.folders[0].id);
-  fireEvent.click(screen.getByRole('button', { name: 'CS 251' }));
-  await screen.findByRole('heading', { name: /CS 251/ });
+  const library = jsonStore.data.get('library') as { sources: { folderId: string }[]; folders: { id: string; parentId?: string }[] };
+  expect(library.folders[1].parentId).toBe(library.folders[0].id);
+  expect(library.sources[0].folderId).toBe(library.folders[1].id);
+  const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+  fireEvent.click(within(crumbs).getByRole('button', { name: 'Exam 2' }));
+  await screen.findByRole('heading', { name: 'Exam 2' });
   fireEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Rename folder' }));
-  fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'Algorithms' } });
+  fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'Midterm' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
-  await screen.findByRole('heading', { name: /Algorithms/ });
+  await screen.findByRole('heading', { name: 'Midterm' });
   fireEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Delete folder' }));
-  fireEvent.click(within(screen.getByRole('region', { name: 'Delete folder' })).getByRole('button', { name: 'Delete folder' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Delete folder…' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete folder' })).getByRole('button', { name: 'Delete folder' }));
+  await screen.findByRole('heading', { name: /CS 251/ });
+  expect((jsonStore.data.get('library') as { sources: { folderId: string }[] }).sources[0].folderId).toBe(library.folders[0].id);
+  fireEvent.click(screen.getByRole('button', { name: 'Course actions' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Delete course…' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete course' })).getByRole('button', { name: 'Delete course' }));
   await screen.findByRole('heading', { name: 'library' });
+  expect(screen.getByRole('button', { name: /^book.pdf/ })).toBeTruthy();
   expect((jsonStore.data.get('library') as { sources: unknown[] }).sources).toHaveLength(1);
 });
 it('falls back to parser titles after cleanup failure and offers retry', async () => {
@@ -192,9 +204,9 @@ it('does not overwrite durable sources when the library read fails', async () =>
   const write = vi.spyOn(store, 'write');
   setup({ jsonStore: store });
   await screen.findByRole('alert');
-  fireEvent.click(screen.getByRole('button', { name: 'New folder' }));
-  fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'New' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Create folder' }));
+  fireEvent.click(screen.getByRole('button', { name: 'New course' }));
+  fireEvent.change(screen.getByLabelText('Course name'), { target: { value: 'New' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Create course' }));
   await screen.findByText(/The library has not loaded/);
   expect(write).not.toHaveBeenCalled();
 });
@@ -295,7 +307,7 @@ it('multi-drops PDFs immediately, skips duplicates and rejects other files while
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [{ name: 'c.pdf', path: '/c.pdf' }, { name: 'b.PDF', path: '/b.PDF' }] } });
   await screen.findByText('c.pdf');
   await waitFor(() => expect(screen.getAllByText(/Queued/).length).toBeGreaterThan(1));
-  expect(screen.getByRole('button', { name: /Choose PDFs/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Add files' })).toBeTruthy();
   expect(screen.getByRole('list', { name: 'Recent videos' })).toBeTruthy();
   await act(async () => { finish(ir); });
   await waitFor(() => expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/b.PDF', '/c.pdf']));
@@ -337,7 +349,7 @@ it('requests native multi-selection and imports every returned PDF', async () =>
   vi.mocked(open).mockResolvedValue(['/a.pdf', '/b.pdf']);
   setup();
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
-  fireEvent.click(screen.getByRole('button', { name: /Choose PDFs/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add files' }));
   await screen.findByText('b.pdf');
   expect(open).toHaveBeenCalledWith({ multiple: true, filters: [{ name: 'Documents and photos', extensions: ['pdf', 'pptx', 'docx', 'jpg', 'jpeg', 'png', 'heic', 'webp'] }] });
   await waitFor(() => expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/b.pdf']));
@@ -390,11 +402,11 @@ it('resumes unfinished library sources at startup without opening them', async (
   expect(screen.getByRole('heading', { name: 'library' })).toBeTruthy();
 });
 
-it('library shortcuts open the existing folder form, file picker and Settings', async () => {
+it('library shortcuts open the new course sheet, file picker and Settings', async () => {
   const { container } = setup();
-  await screen.findByText('No recent videos yet.');
+  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
   fireEvent.keyDown(window, { key: 'n', ctrlKey: true, shiftKey: true });
-  expect(screen.getByRole('region', { name: 'Create folder' })).toBeTruthy();
+  expect(screen.getByRole('dialog', { name: 'Create course' })).toBeTruthy();
   const picker = vi.spyOn(container.querySelector('input[type="file"]') as HTMLInputElement, 'click');
   fireEvent.keyDown(window, { key: 'o', ctrlKey: true });
   expect(picker).toHaveBeenCalledTimes(1);
@@ -418,16 +430,16 @@ it('accepts slides and Word docs and still rejects other files', async () => {
 it('hidden Home ignores library and app shortcuts', async () => {
   const onNavigate = vi.fn();
   setup({ active: false, onNavigate });
-  await screen.findByText('No recent videos yet.');
+  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
   fireEvent.keyDown(window, { key: ',', ctrlKey: true });
   fireEvent.keyDown(window, { key: 'n', ctrlKey: true, shiftKey: true });
   expect(onNavigate).not.toHaveBeenCalled();
-  expect(screen.queryByRole('region', { name: 'Create folder' })).toBeNull();
+  expect(screen.queryByRole('dialog', { name: 'Create course' })).toBeNull();
 });
 
 it('counts unique photos before starting and cancels without saving or reading them', async () => {
   const { container, jsonStore } = setup();
-  await screen.findByText('No recent videos yet.');
+  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
   const input = container.querySelector('input[type="file"]') as HTMLInputElement;
   for (const ext of ['.jpg', '.jpeg', '.png', '.heic', '.webp']) expect(input.accept).toContain(ext);
   fireEvent.change(input, { target: { files: [{ name: 'a.jpg', path: '/a.jpg' }, { name: 'b.png', path: '/b.png' }, { name: 'a.jpg', path: '/a.jpg' }] } });

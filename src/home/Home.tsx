@@ -5,13 +5,14 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import useKeybinds from '@/hooks/useKeybinds';
 import { open } from '@tauri-apps/plugin-dialog';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import LibraryView from './LibraryView';
+import LibraryView, { type LibraryScope, type MoveTarget } from './LibraryView';
+import { FolderDialog, Sidebar, isSourceDrag, type CourseNode, type FolderAction } from './Shell';
 import Settings from './Settings';
 import SourceView from './SourceView';
 import { cachedSectionText, multiTitle, pdfScan, sectionsPassages, type IR } from './api';
 import { chooseTranscription } from '../library';
 import { irCache, tauriJsonStore, type JsonStore } from '../storage/store';
-import { addFolder, addSource, deleteFolder, removeSource, emptyLibrary, isOfficeSource, isSourceFile, moveSource, readLibrary, recentVideos, saveLibrary, type Library } from '../storage/library';
+import { addFolder, addSource, courseOf, deleteFolder, scopeOf, removeSource, emptyLibrary, isOfficeSource, isSourceFile, moveSource, readLibrary, recentVideos, saveLibrary, type Library } from '../storage/library';
 import { tauriVideoStore, type VideoBundle, type VideoStore } from '../storage/videos';
 import { selectedProvider } from '../llm/registry';
 import type { LLMProvider } from '../llm/provider';
@@ -44,6 +45,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   const reserved = useRef(new Set<string>());
   const [photoImport, setPhotoImport] = useState<string[] | null>(null);
   const [over, setOver] = useState(false);
+  const [fileOver, setFileOver] = useState(false);
   // Photo sources restored at launch without an IR: never re-call the cloud until the user asks.
   const [held, setHeld] = useState<string[]>([]);
   const sourceId = route.s === 'source' ? route.sourceId : undefined;
@@ -61,7 +63,8 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     void pdfScan(scanPath).then(info => { if (live) setScan(info.scanned ? { path: scanPath, pages: info.pages } : null); }).catch(() => {});
     return () => { live = false; };
   }, [scanPath]);
-  const folderId = route.s === 'folder' || route.s === 'source' ? route.folderId : undefined;
+  // A source page sits in the source's own folder (where imports go and Back leads), not where it was opened from.
+  const folderId = route.s === 'folder' ? route.folderId : route.s === 'source' ? (source ? source.folderId ?? undefined : route.folderId) : undefined;
   const folder = library.folders.find(f => f.id === folderId);
   // Serialize read/modify/write operations, including background thumbnail updates.
   const writes = useRef<Promise<unknown>>(Promise.resolve());
@@ -114,7 +117,8 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     if (!isTauri()) return;
     const unlisten = getCurrentWebview().onDragDropEvent(event => {
       const value = event.payload;
-      setOver(value.type === 'enter' || value.type === 'over');
+      // Row drags inside the window carry no paths; only files from outside light the overlay.
+      setOver(over => value.type === 'enter' ? value.paths.length > 0 : value.type === 'over' ? over : false);
       if (value.type === 'drop' && value.paths.length) void dropped.current(value.paths);
     });
     void unlisten.catch(e => setError(`Couldn't listen for dropped files. ${plainError(e)}`));
@@ -124,18 +128,36 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     if (active && ready) void store.list().then(bundles => setVideos(recentVideos(bundles))).catch(e => setError(plainError(e)));
   }, [active, ready, store]);
   const home = () => { setError(''); navigate({ s: 'home' }); };
+  const openFolder = (id: string) => { setError(''); navigate({ s: 'folder', folderId: id }); };
+  const fileInput = useRef<HTMLInputElement>(null);
+  const choose = () => {
+    if (!isTauri()) { fileInput.current?.click(); return; }
+    void open({ multiple: true, filters: [{ name: 'Documents and photos', extensions: ['pdf', 'pptx', 'docx', 'jpg', 'jpeg', 'png', 'heic', 'webp'] }] }).then(path => { if (path) return importPaths(typeof path === 'string' ? [path] : path); }).catch(e => setError(plainError(e)));
+  };
+  const [dialog, setDialog] = useState<FolderAction | null>(null);
+  const course = courseOf(library, folderId);
+  /** Up one level: source -> its folder, folder -> its course, course -> Home. */
+  const up = () => { setError(''); navigate(route.s === 'source' && folder ? { s: 'folder', folderId: folder.id } : route.s === 'folder' && folder?.parentId ? { s: 'folder', folderId: folder.parentId } : { s: 'home' }); };
   useKeybinds({
-    home: () => { setError(''); navigate(folder && route.s === 'source' ? { s: 'folder', folderId: folder.id } : { s: 'home' }); },
+    home: up,
     settings: () => navigate({ s: 'settings' }),
+    newFolder: () => setDialog({ kind: 'create', parentId: course?.id ?? null }),
+    choosePdfs: choose,
   }, active);
   const openVideo = async (video: VideoBundle) => {
     try { onOpenVideo(await store.load(video.id)); } catch (e) { setError(`Couldn't open the saved video. ${plainError(e)}`); }
   };
   const removeVideo = async (id: string) => { await store.remove(id); setVideos(current => current.filter(v => v.id !== id)); };
-  const folders = [...library.folders].sort((a, b) => b.openedAt - a.openedAt).map(f => {
-    const sources = library.sources.filter(s => s.folderId === f.id);
-    return { ...f, sourceCount: sources.length, sources };
-  });
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true });
+  const countIn = (ids: Set<string>) => library.sources.filter(s => s.folderId && ids.has(s.folderId)).length;
+  const previews = (ids: Set<string>) => library.sources.filter(s => s.folderId && ids.has(s.folderId)).slice(0, 3);
+  const courses = library.folders.filter(f => !f.parentId).sort(byName).map(c => ({
+    id: c.id, name: c.name, emoji: c.emoji, count: countIn(scopeOf(library, c.id)), previews: previews(scopeOf(library, c.id)),
+    folders: library.folders.filter(f => f.parentId === c.id).sort(byName).map(f => ({ id: f.id, name: f.name, count: countIn(new Set([f.id])), previews: previews(new Set([f.id])) })),
+  })) satisfies CourseNode[];
+  const moveTargets: MoveTarget[] = [{ id: null, name: 'Home (no course)' }, ...courses.flatMap(c => [{ id: c.id, name: c.name }, ...c.folders.map(f => ({ id: f.id, name: f.name, indent: true }))])];
+  const videoCounts = videos.reduce((m, v) => m.set(v.source.pdfPath, (m.get(v.source.pdfPath) ?? 0) + 1), new Map<string, number>());
+  const known = new Set(library.folders.map(f => f.id));
   const contentOf = (sourceId: string) => uploads.find(u => u.path === library.sources.find(s => s.id === sourceId)?.pdfPath)?.value;
   /** One video from sections of one or more sources, played in pick order; the first source owns the video. */
   const startPicks = (picks: { sourceId: string; sectionIds: string[] }[], detail: DetailLevel) => {
@@ -149,46 +171,79 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     const meta = { pdfPath: first.pdfPath, title: multiTitle(titles), detail };
     if (rest.length) onStart(first.sectionIds, first.ir, meta, rest); else onStart(first.sectionIds, first.ir, meta);
   };
-  const folderSources = folder ? library.sources.filter(s => s.folderId === folder.id) : [];
-  if (route.s === 'settings') return <Settings onBack={home} />;
-  if (route.s === 'source' && source) return <SourceView key={source.id} source={source} folderName={folder?.name}
-    sections={content?.sections ?? []} videos={recentVideos(videos, new Set([source.pdfPath]))}
-    initialDetail={detail} onDetailChange={value => { setDetail(value); void jsonStore.write('video-detail', value).catch(e => setError(plainError(e))); }}
-    sectionMarkdown={id => content ? cachedSectionText(content.ir, id) : ""}
-    scan={scan && scan.path === scanPath ? { pages: scan.pages, onRead: () => { const path = scan.path; setScan(null); void chooseTranscription(path, jsonStore).then(() => { queue.enqueue(path, 'force'); }).catch(e => setError(plainError(e))); } } : undefined}
-    loading={loading} progress={progress} error={error || (job?.status === 'failed' ? job.error : '')} cleanupPending={job?.status === 'tidying'} warning={job?.warning} onRetryCleanup={job?.status === 'failed' || job?.warning ? () => { queue.enqueue(source.pdfPath, true); } : undefined} preparation={job}
-    onBack={() => { setError(''); navigate(folder ? { s: 'folder', folderId: folder.id } : { s: 'home' }); }} onHome={home} onSettings={() => navigate({ s: 'settings' })}
-    onOpenVideo={v => void openVideo(v)} onDeleteVideo={removeVideo}
-    passages={content && (isOfficeSource(source.pdfPath) || isPhotoSource(source.pdfPath)) ? sectionsPassages(content.ir, content.sections.map(s => s.id)) : undefined}
-    onGenerate={(ids, detail) => startPicks([{ sourceId: source.id, sectionIds: ids }], detail)} />;
-  return <>{photoImport && <PhotoConfirm count={photoImport.filter(isPhotoSource).length} onCancel={() => setPhotoImport(null)} onConfirm={() => { const paths = photoImport; setPhotoImport(null); void importPaths(paths, true); }} />}<LibraryView shortcutsActive={active} folders={folders} folder={folder ? folders.find(f => f.id === folder.id) : undefined}
-    sources={library.sources.filter(s => folder ? s.folderId === folder.id : !s.folderId)}
-    videos={recentVideos(videos, folder ? new Set(library.sources.filter(s => s.folderId === folder.id).map(s => s.pdfPath)) : undefined)}
-    onBack={home} onHome={home} onSettings={() => navigate({ s: 'settings' })} onOpenFolder={id => { void update(current => ({ ...current, folders: current.folders.map(f => f.id === id ? { ...f, openedAt: Date.now() } : f) })).then(() => navigate({ s: 'folder', folderId: id })).catch(e => setError(plainError(e))); }}
-    onOpenSource={id => { setError(''); navigate({ s: 'source', sourceId: id, folderId: folder?.id }); }} onOpenVideo={v => void openVideo(v)} onDeleteVideo={removeVideo}
-    onChoosePdf={() => { void open({ multiple: true, filters: [{ name: 'Documents and photos', extensions: ['pdf', 'pptx', 'docx', 'jpg', 'jpeg', 'png', 'heic', 'webp'] }] }).then(path => { if (path) return importPaths(typeof path === 'string' ? [path] : path); }).catch(e => setError(plainError(e))); }}
-    onDropFiles={files => { void importPaths(files.map(file => (file as File & { path?: string }).path ?? file.name)); }}
-    compose={folder ? {
-      sources: folderSources.map(s => { const job = uploads.find(u => u.path === s.pdfPath); return { id: s.id, name: s.name, sections: job?.value?.sections, status: job && isPreparing(job) ? preparationLabel(job) : held.includes(s.pdfPath) ? 'Not transcribed yet · open it to transcribe' : job?.status === 'failed' ? 'Couldn\'t read this file' : undefined }; }),
-      detail, onDetailChange: value => { setDetail(value); void jsonStore.write('video-detail', value).catch(e => setError(plainError(e))); },
-      sectionMarkdown: (sourceId, id) => { const ir = contentOf(sourceId)?.ir; return ir ? cachedSectionText(ir, id) : ""; },
-      onGenerate: startPicks,
-    } : undefined}
-    uploads={uploads} onRetryUpload={path => { queue.enqueue(path, true); }}
-    heldPhotos={held} onTranscribe={path => { setHeld(h => h.filter(p => p !== path)); queue.enqueue(path, true); }}
-    onCreateFolder={(name, emoji) => update(current => addFolder(current, name, emoji))}
-    onRenameFolder={(id, name) => update(current => ({ ...current, folders: current.folders.map(f => f.id === id ? { ...f, name } : f) }))}
-    onDeleteFolder={async id => { await update(current => deleteFolder(current, id)); home(); }}
-    onMoveSource={(id, target) => update(current => moveSource(current, id, target))}
-    onDeleteSource={async id => {
-      const gone = library.sources.find(s => s.id === id);
-      if (!gone) return;
-      // Videos belong to their PDF; leaving them would also bring the source back on the next launch (bundle recovery).
-      const owned = (await store.list()).filter(v => v.source.pdfPath === gone.pdfPath);
-      for (const v of owned) await store.remove(v.id);
-      await update(current => removeSource(current, id));
-      await irCache(jsonStore).remove(id).catch(() => {});
-      setVideos(current => current.filter(v => v.source.pdfPath !== gone.pdfPath));
-    }}
-    over={over} loading={!ready && !error ? 'Opening your library…' : ''} error={error} onRetry={error ? () => { setError(''); if (!ready) setLoadAttempt(n => n + 1); } : undefined} /></>;
+  const setDetailSaved = (value: DetailLevel) => { setDetail(value); void jsonStore.write('video-detail', value).catch(e => setError(plainError(e))); };
+  const scopeIds = folder ? scopeOf(library, folder.id) : null;
+  const inScope = (s: { folderId?: string | null }) => scopeIds ? !!s.folderId && scopeIds.has(s.folderId) : !s.folderId || !known.has(s.folderId);
+  const scope: LibraryScope = !folder ? { kind: 'home' } : folder.parentId && course
+    ? { kind: 'folder', id: folder.id, name: folder.name, course: { id: course.id, name: course.name } }
+    : { kind: 'course', id: folder.id, name: folder.name, emoji: folder.emoji };
+  const dialogFolder = dialog && dialog.kind !== 'create' ? library.folders.find(f => f.id === dialog.folderId) : undefined;
+  const deleteSource = async (id: string) => {
+    const gone = library.sources.find(s => s.id === id);
+    if (!gone) return;
+    // Videos belong to their PDF; leaving them would also bring the source back on the next launch (bundle recovery).
+    const owned = (await store.list()).filter(v => v.source.pdfPath === gone.pdfPath);
+    for (const v of owned) await store.remove(v.id);
+    await update(current => removeSource(current, id));
+    await irCache(jsonStore).remove(id).catch(() => {});
+    setVideos(current => current.filter(v => v.source.pdfPath !== gone.pdfPath));
+  };
+  const moveTo = (id: string, target: string | null) => update(current => moveSource(current, id, target)).catch(e => setError(plainError(e)));
+  const page = route.s === 'settings' ? <Settings />
+    : route.s === 'source' && source ? <SourceView key={source.id} source={source}
+      crumbs={[...(!folder ? [{ label: 'Home', onClick: home }] : []), ...(course ? [{ label: course.name, onClick: () => openFolder(course.id) }] : []), ...(folder && folder.parentId ? [{ label: folder.name, onClick: () => openFolder(folder.id) }] : [])]}
+      sections={content?.sections ?? []} videos={recentVideos(videos, new Set([source.pdfPath]))}
+      initialDetail={detail} onDetailChange={setDetailSaved}
+      sectionMarkdown={id => content ? cachedSectionText(content.ir, id) : ""}
+      scan={scan && scan.path === scanPath ? { pages: scan.pages, onRead: () => { const path = scan.path; setScan(null); void chooseTranscription(path, jsonStore).then(() => { queue.enqueue(path, 'force'); }).catch(e => setError(plainError(e))); } } : undefined}
+      loading={loading} progress={progress} error={error || (job?.status === 'failed' ? job.error : '')} cleanupPending={job?.status === 'tidying'} warning={job?.warning} onRetryCleanup={job?.status === 'failed' || job?.warning ? () => { queue.enqueue(source.pdfPath, true); } : undefined} preparation={job}
+      onOpenVideo={v => void openVideo(v)} onDeleteVideo={removeVideo}
+      passages={content && (isOfficeSource(source.pdfPath) || isPhotoSource(source.pdfPath)) ? sectionsPassages(content.ir, content.sections.map(s => s.id)) : undefined}
+      onGenerate={(ids, detail) => startPicks([{ sourceId: source.id, sectionIds: ids }], detail)} />
+    : <LibraryView scope={scope}
+      folders={scope.kind === 'course' ? courses.find(c => c.id === scope.id)?.folders : scope.kind === 'home' ? courses : undefined}
+      sources={library.sources.filter(s => folder ? s.folderId === folder.id : inScope(s))}
+      videos={recentVideos(videos, folder ? new Set(library.sources.filter(inScope).map(s => s.pdfPath)) : undefined)}
+      fileCount={library.sources.filter(inScope).length} videoCounts={videoCounts} moveTargets={moveTargets}
+      onOpenFolder={openFolder} onOpenSource={id => { setError(''); navigate({ s: 'source', sourceId: id, folderId: folder?.id }); }}
+      onOpenVideo={v => void openVideo(v)} onDeleteVideo={removeVideo}
+      onAddFiles={choose} onFolderAction={setDialog}
+      compose={folder ? {
+        sources: library.sources.filter(inScope).map(s => { const job = uploads.find(u => u.path === s.pdfPath); return { id: s.id, name: s.name, sections: job?.value?.sections, status: job && isPreparing(job) ? preparationLabel(job) : held.includes(s.pdfPath) ? 'Not transcribed yet · open it to transcribe' : job?.status === 'failed' ? 'Couldn\'t read this file' : undefined }; }),
+        detail, onDetailChange: setDetailSaved,
+        sectionMarkdown: (sourceId, id) => { const ir = contentOf(sourceId)?.ir; return ir ? cachedSectionText(ir, id) : ""; },
+        onGenerate: startPicks,
+      } : undefined}
+      uploads={uploads} onRetryUpload={path => { queue.enqueue(path, true); }}
+      heldPhotos={held} onTranscribe={path => { setHeld(h => h.filter(p => p !== path)); queue.enqueue(path, true); }}
+      onMoveSource={(id, target) => update(current => moveSource(current, id, target))} onDeleteSource={deleteSource}
+      loading={!ready && !error ? 'Opening your library…' : ''} error={error} onRetry={error ? () => { setError(''); if (!ready) setLoadAttempt(n => n + 1); } : undefined} />;
+  const dropFiles = route.s !== 'settings';
+  return <div className="tl-app">
+    {photoImport && <PhotoConfirm count={photoImport.filter(isPhotoSource).length} onCancel={() => setPhotoImport(null)} onConfirm={() => { const paths = photoImport; setPhotoImport(null); void importPaths(paths, true); }} />}
+    {dialog && (dialog.kind === 'create' || dialogFolder) && <FolderDialog key={JSON.stringify(dialog)} action={dialog} name={dialogFolder?.name} isCourse={dialog.kind === 'create' ? !dialog.parentId : !dialogFolder?.parentId} onClose={() => setDialog(null)}
+      onCreate={async (name, emoji) => {
+        let id = '';
+        await update(current => { const next = addFolder(current, name, emoji, dialog.kind === 'create' ? dialog.parentId : null); id = next.folders[next.folders.length - 1].id; return next; });
+        openFolder(id);
+      }}
+      onRename={name => update(current => ({ ...current, folders: current.folders.map(f => f.id === dialogFolder?.id ? { ...f, name } : f) }))}
+      onDelete={async () => {
+        const gone = dialogFolder!;
+        await update(current => deleteFolder(current, gone.id));
+        if (folder && (folder.id === gone.id || folder.parentId === gone.id)) { if (gone.parentId) openFolder(gone.parentId); else home(); }
+      }} />}
+    <Sidebar courses={courses} active={route.s === 'settings' ? 'settings' : folder ? folder.id : 'home'}
+      preparing={uploads.filter(isPreparing).length}
+      onHome={home} onOpenFolder={openFolder} onSettings={() => navigate({ s: 'settings' })} onFolderAction={setDialog} onDropSource={moveTo} />
+    <main className="tl-main" data-testid={dropFiles ? 'dropzone' : undefined}
+      onDragOver={dropFiles ? e => { if (isSourceDrag(e)) return; e.preventDefault(); setFileOver(true); } : undefined}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFileOver(false); }}
+      onDrop={dropFiles ? e => { e.preventDefault(); setFileOver(false); if (isSourceDrag(e) || !ready) return; const files = Array.from(e.dataTransfer?.files ?? []); if (files.length) void importPaths(files.map(file => (file as File & { path?: string }).path ?? file.name)); } : undefined}>
+      {page}
+      {dropFiles && (over || fileOver) && <div className="tl-drop-overlay" aria-hidden><span>Drop to add to {folder?.name ?? 'Home'}</span></div>}
+    </main>
+    <input ref={fileInput} type="file" multiple accept=".jpg,.jpeg,.png,.heic,.webp,application/pdf,.pdf,.pptx,.docx,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden
+      onChange={e => { void importPaths(Array.from(e.target.files ?? []).map(file => (file as File & { path?: string }).path ?? file.name)); e.target.value = ''; }} />
+  </div>;
 }
