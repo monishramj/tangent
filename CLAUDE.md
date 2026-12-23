@@ -50,7 +50,8 @@ PDF -> Docling IR (cached) -> Outline -> Script (beats) -> math-to-speech -> TTS
 
 ## Decisions (one-liners; full log in docs/history.md)
 - Parser Docling (MIT); voice PocketTTS alba; LLM Claude by default (Haiku/Sonnet), optional Codex (Sol/Astra), Antigravity experimental (tools can't be disabled: sandbox + kill on any tool step), strong tier for scripts. Keep Claude allowlists in `llm.rs` and `claudeCli.ts` in sync.
-- Templates first over raw DSL; picture templates over flowcharts (max 1 diagram/scene).
+- Templates first over raw DSL; picture templates over flowcharts (max 1 diagram/scene). Guarded compose (opt-in, localStorage `tangent.compose`=1): a beat may carry its own objects/actions; checked alone, falls back to its template.
+- Layout is settled from measured bounds; overlap/off-frame fails the beat closed. Repetitive templates merge into umbrellas (steps/checklist -> list, quote -> callout); old names migrate via `ALIASES`.
 - Computed visuals and numeric grounding are deterministic; fail closed per beat, not per video.
 - No API keys stored until needed; secrets are owner-only files, only `giphy` webview-readable.
 - PDF pages render in Rust (PDFium + disk cache); ingest uses Docling `auto` device.

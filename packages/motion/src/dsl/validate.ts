@@ -1,6 +1,7 @@
 import { TREE_OPS } from "./treeOps";
 import { COMPONENT_OPS } from "./components";
 import { expandOp } from "./ops";
+import { checkLayout } from "../stage/settle";
 import { FRACTION_ANCHOR, Scene, parseTarget, type Action, type SceneObject } from "./schema";
 
 export type ErrorCode =
@@ -14,7 +15,8 @@ export type ErrorCode =
   | "conflict"
   | "unknown-op"
   | "slot-out-of-range"
-  | "bad-op-args";
+  | "bad-op-args"
+  | "layout";
 
 // beat is set whenever the error is local to one beat, so the caller can regenerate just that beat.
 export type DslError = { path: string; code: ErrorCode; message: string; beat?: number };
@@ -118,5 +120,7 @@ export function validateScene(json: unknown): DslError[] {
     // Creates with a bad anchor still count, so one broken beat doesn't cascade into later beats.
     for (const act of beat.actions) if (act.do === "create" && act.target) created.add(parseTarget(act.target)?.id ?? "");
   });
+  // Siblings on screen together must not overlap, and content stays inside the frame (estimated metrics, deterministic).
+  if (!errs.length) for (const i of checkLayout(scene)) errs.push({ path: `beats[${i.beat}]`, code: "layout", message: i.message, beat: i.beat });
   return errs;
 }

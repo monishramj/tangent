@@ -31,7 +31,8 @@ export function contentBoxes(objects: SceneObject[]): Box[] {
     }
     const size = Number(o.size ?? .38);
     if (["icon", "emoji", "person", "counter"].includes(o.type)) {
-      const w = o.type === "counter" ? .9 : size * 9 / 16;
+      const chars = o.type === "counter" ? `${o.prefix ?? ""}${Number(o.to).toFixed(Number(o.decimals ?? 0))}${o.suffix ?? ""}`.length : 0;
+      const w = o.type === "counter" ? chars * size * .65 * 9 / 16 : size * 9 / 16; // a counter is as wide as its final value
       return [{ x, y, w: w + .025, h: size + .08 }];
     }
     if (typeof o.width === "number" && typeof o.height === "number") return [{ x, y, w: o.width + .025, h: o.height + .04 }];
@@ -39,31 +40,38 @@ export function contentBoxes(objects: SceneObject[]): Box[] {
   });
 }
 
-export type Presenter = { id: string; x: number };
+export type Presenter = { id: string; x: number; spot: number };
+/** Where the presenter stands: big and well inside the frame first, then a compact corner spot when content crowds it. */
+const SPOTS = [{ dx: .11, y: .8, size: .3 }, { dx: .07, y: .85, size: .22 }];
+/** The space the presenter takes up (its figure and gesturing arms), for overlap checks. */
+export const presenterBox = (obj: object): Box => { const o = obj as Record<string, unknown>; return { x: Number(o.x), y: Number(o.y), w: Number(o.size) * .32 + .03, h: Number(o.size) + .02 }; };
 export function addTangenter(c: C, d: z.infer<typeof Tangenter>, content: SceneObject[], previous?: Presenter): Presenter | undefined {
   const boxes = contentBoxes(content);
-  const band = (x: number): Box => ({ x, y: .835, w: .09, h: .3 });
-  const score = (x: number) => boxes.filter(b => overlaps(band(x), b)).length;
-  const sides = previous ? [previous.x] : [.06, .94].sort((a, b) => score(a) - score(b));
-  const x = sides.find(x => score(x) === 0);
-  if (x === undefined) return;
+  const band = (x: number, s: number): Box => presenterBox({ x, ...SPOTS[s] });
+  const score = (x: number, s: number) => boxes.filter(b => overlaps(band(x, s), b)).length;
+  const tries = previous ? [[previous.x, previous.spot]] : SPOTS.flatMap((sp, s) => [sp.dx, 1 - sp.dx].sort((a, b) => score(a, s) - score(b, s)).map(x => [x, s]));
+  const found = tries.find(([x, s]) => score(x, s) === 0);
+  if (!found) return;
+  const [x, spot] = found, sp = SPOTS[spot];
   const key = content.find(o => o.id === c.keyId) ?? content.find(o => !["text", "texture", "mark", "arrow", "line"].includes(o.type)) ?? content[0];
   const aim = key && [Number(key.x ?? .5), Number(key.y ?? .5)];
   const when = c.anchor(.55, d.at);
   const immediate = when.startsWith("@") ? Math.floor(Number(when.slice(1)) * c.say.split(/\s+/).length) === 0 : c.say.toLowerCase().startsWith(when.toLowerCase());
   const pose = immediate ? d.poseTo ?? d.pose : d.pose;
-  const id = previous?.id ?? c.add({ id: c.id("tangenter"), type: "person", tangenter: true, pose, aim, facing: x < .5 ? "right" : "left", x, y: .85, size: .22 }, "@0", { style: "pop", duration: .45 });
+  const id = previous?.id ?? c.add({ id: c.id("tangenter"), type: "person", tangenter: true, pose, aim, facing: x < .5 ? "right" : "left", x, y: sp.y, size: sp.size }, "@0", { style: "pop", duration: .45 });
   if (previous) c.act({ at: "@0", do: "pose", target: id, to: pose, aim, duration: .35 });
   if (d.poseTo && !immediate) c.act({ at: when, do: "pose", target: id, to: d.poseTo, aim, duration: .45 });
   const text = d.says ?? d.thinks;
   if (text) {
-    const words = { id: "words", type: "text", text, x: x < .5 ? .17 : .83, y: .64, size: .027, maxW: .24 } as SceneObject;
-    const height = Math.max(.1, contentBoxes([words])[0].h + .025);
-    const bubble = { x: Number(words.x), y: .69 - height / 2, w: .28, h: height + .035 };
-    if (!boxes.some(b => overlaps(bubble, b))) {
+    const words = { id: "words", type: "text", text, x: .5, y: .5, size: .03, maxW: .24 } as SceneObject;
+    const height = Math.max(.1, contentBoxes([words])[0].h + .025), headTop = sp.y - sp.size * .47, side = x < .5 ? 1 : -1;
+    // beside the head first, then above it: the first spot clear of the content wins, else no bubble
+    const bubble = [[.17, .04], [.13, -.04], [.1, -.12]].map(([dx, dy]) => ({ x: x + side * dx, y: headTop + dy - height / 2, w: .28, h: height + .035 }))
+      .find(b => b.y - b.h / 2 > .04 && !boxes.some(o => overlaps(b, o)));
+    if (bubble) {
       c.add({ id: c.id("tangenter_bubble"), type: "shape", shape: d.says ? "bubble" : "thought", x: bubble.x, y: bubble.y, width: bubble.w, height, tail: d.says ? x < .5 ? "left" : "right" : undefined }, when, { style: "draw", duration: .25 });
-      c.add({ id: c.id("tangenter_words"), type: "text", text, x: bubble.x, y: bubble.y, size: .027, maxW: .24, opacity: 1 }, when, { style: "type", duration: .8 });
+      c.add({ id: c.id("tangenter_words"), type: "text", text, x: bubble.x, y: bubble.y, size: .03, maxW: .24, opacity: 1 }, when, { style: "type", duration: .8 });
     }
   }
-  return { id, x };
+  return { id, x, spot };
 }

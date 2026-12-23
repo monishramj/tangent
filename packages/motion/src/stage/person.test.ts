@@ -35,10 +35,16 @@ describe("person", () => {
     const ys = r.parts.flat().map(p => p[1]);
     expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(H * .9); // head ring is in parts, so this is the full height
     expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(H * 1.06);
-    expect(r.body.length).toBeGreaterThan(12); // the filled bean body
+    expect(r.body.length).toBeGreaterThan(12); // the torso capsule
     expect(l.parts[2][2][0]).toBeCloseTo(-r.parts[2][2][0]);
     expect(r.parts).toHaveLength(6);
   });
+});
+it("soft limbs pass exactly through the joint and end on the limb's ends", async () => {
+  const { softLimb } = await import("./person");
+  const pts = softLimb([[0, 0], [10, 5], [20, 0]]);
+  expect(pts[0]).toEqual([0, 0]); expect(pts[pts.length - 1]).toEqual([20, 0]);
+  expect(pts[5][0]).toBeCloseTo(10); expect(pts[5][1]).toBeCloseTo(5);
 });
 it("gesture winds up, overshoots a little and lands exactly", async () => {
   const { gesture } = await import("./person");

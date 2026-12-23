@@ -3,6 +3,7 @@ import { parseTarget, type Scene } from "../dsl/schema";
 import type { Timeline, TimelineEvent } from "../dsl/compile";
 import { seqItems, type SeqSnap } from "../dsl/components";
 import { gesture } from "./person";
+import { prefersReducedMotion } from "../reducedMotion";
 import { ease, progress, defaultStyle, pathPoint, type Style, type Ease, type Point, focusAt, type Focus, MOTION, clamp01, window01 } from "./motion";
 
 export type Slot = { value: number | string; hl: number; to?: number; p: number; ring?: number }; // to/p: mid-move toward slot `to`
@@ -56,7 +57,7 @@ export const DEFAULT_POS: Record<string, [number, number]> = {
   KineticText: [0.5, 0.3], text: [0.5, 0.8], Math: [0.5, 0.5], Array: [0.5, 0.6], Tree: [0.5, 0.55],
 };
 
-function rawEventsAt(scene: Scene, tl: Timeline, t: number): SceneState {
+function rawEventsAt(scene: Scene, tl: Timeline, t: number, reduced = false): SceneState {
   const objects = new Map<string, ObjState>();
   for (const o of scene.objects) {
     const [dx, dy] = DEFAULT_POS[o.type] ?? [0.5, 0.5];
@@ -79,6 +80,8 @@ function rawEventsAt(scene: Scene, tl: Timeline, t: number): SceneState {
     const p = progress(t, e.start, e.end);
     if (e.verb === "camera") {
       const camera = st.camera!, k = ease(p, e.args.easing as Ease ?? "inOutCubic");
+      // reduced motion: pans that reveal content still happen (gently); zoom punches, drift and shake don't
+      if (reduced && e.args.x === undefined && e.args.y === undefined) continue;
       camera.x = lerp(camera.x, num(e.args.x, camera.x), k);
       camera.y = lerp(camera.y, num(e.args.y, camera.y), k);
       camera.zoom = lerp(camera.zoom, num(e.args.zoom, camera.zoom), k);
@@ -106,10 +109,10 @@ function rawEventsAt(scene: Scene, tl: Timeline, t: number): SceneState {
       if (o.valHl && (e.verb === "highlight" || e.verb === "indicate")) o.valHl[k] = Math.max(o.valHl[k] ?? 0, pulse);
     } else {
       if (e.verb === "fade" && exiting.has(o.id) && o.exitFrom === undefined) o.exitFrom = o.opacity;
-      applyObject(o, e, p, pulse, kind.get(o.id)!, objects, t);
+      applyObject(o, e, p, pulse, kind.get(o.id)!, objects, t, reduced);
     }
   }
-  if (tr) applyTransition(st, String(tr.args.type), progress(t, tr.start, tr.end), tr.start, exiting);
+  if (tr) applyTransition(st, String(tr.args.type), progress(t, tr.start, tr.end), tr.start, exiting, reduced);
   for (const o of objects.values()) {
     const def = kind.get(o.id)!;
     if (o.visible && def.type === "figure") o.focus = focusAt(def.focus, progress(o.age ?? 0, 0, def.duration ?? 8));
@@ -121,13 +124,16 @@ function rawEventsAt(scene: Scene, tl: Timeline, t: number): SceneState {
   return st;
 }
 
-// Keep future narration targets until their final action finishes; even a sub-target protects its parent.
+// Keep future narration targets until their final action finishes; even a sub-target protects its parent. Objects born in
+// the current beat never retire (a single templated frame can hold more than MAX_VISIBLE parts).
 export const MAX_VISIBLE = 8;
 export const RETIRE_SEC = .3;
 type Retirement = { id: string; born: number; start: number };
 const retirements = new WeakMap<Timeline, WeakMap<Scene, Retirement[]>>();
 
-export function applyEventsAt(scene: Scene, tl: Timeline, t: number): SceneState {
+/** reduced (default: the OS preference): entrances fade instead of travelling or scaling, transitions crossfade, the
+ * camera holds still. Timing is unchanged: everything still lands on its narration word. */
+export function applyEventsAt(scene: Scene, tl: Timeline, t: number, reduced = prefersReducedMotion()): SceneState {
   let byScene = retirements.get(tl);
   if (!byScene) { byScene = new WeakMap(); retirements.set(tl, byScene); }
   let plan = byScene.get(scene);
@@ -135,6 +141,7 @@ export function applyEventsAt(scene: Scene, tl: Timeline, t: number): SceneState
     plan = [];
     const lastUse = new Map<string, number>();
     const beatEnd = new Map(tl.events.filter(e => e.verb === "say").map(e => [e.beat, e.end]));
+    const sayStarts = tl.events.filter(e => e.verb === "say").map(e => e.start);
     for (const e of tl.events) if (e.target) {
       const id = parseTarget(e.target)?.id;
       // Older saved timelines lack word ends: preserve their targets through the whole spoken beat.
@@ -146,7 +153,9 @@ export function applyEventsAt(scene: Scene, tl: Timeline, t: number): SceneState
       const state = rawEventsAt(scene, tl, time);
       const visible = [...state.objects.values()].filter(o => o.visible && o.opacity > 0 &&
         !plan!.some(r => r.id === o.id && r.born === o.born));
-      const candidates = visible.filter(o => !o.tangenter && (lastUse.get(o.id) ?? 0) <= time)
+      // Only clutter built up over earlier beats retires: a template's own frame (everything born this beat) stays whole.
+      const beatStart = Math.max(0, ...sayStarts.filter(st => st <= time + 1e-6));
+      const candidates = visible.filter(o => !o.tangenter && (lastUse.get(o.id) ?? 0) <= time && (o.born ?? 0) < beatStart - 1e-6)
         .sort((a, b) => (a.born ?? 0) - (b.born ?? 0));
       let excess = visible.length - MAX_VISIBLE;
       for (const o of candidates) {
@@ -156,17 +165,17 @@ export function applyEventsAt(scene: Scene, tl: Timeline, t: number): SceneState
     }
     byScene.set(scene, plan);
   }
-  const state = rawEventsAt(scene, tl, t);
+  const state = rawEventsAt(scene, tl, t, reduced);
   for (const r of plan) {
     const o = state.objects.get(r.id)!;
     if (o.born !== r.born || t < r.start) continue;
-    o.opacity *= 1 - progress(t, r.start, r.start + RETIRE_SEC);
+    o.opacity *= 1 - ease(progress(t, r.start, r.start + RETIRE_SEC), "inOutSine");
     if (o.opacity === 0) o.visible = false;
   }
   return state;
 }
 
-function applyObject(o: ObjState, e: TimelineEvent, p: number, pulse: number, def: Scene["objects"][number], all: Map<string, ObjState>, t: number) {
+function applyObject(o: ObjState, e: TimelineEvent, p: number, pulse: number, def: Scene["objects"][number], all: Map<string, ObjState>, t: number, reduced = false) {
   const easing = (e.args.easing ?? (e.verb === "create" ? def.easing : undefined)) as Ease | undefined;
   const k = ease(p, easing);
   switch (e.verb) {
@@ -177,7 +186,7 @@ function applyObject(o: ObjState, e: TimelineEvent, p: number, pulse: number, de
       o.reveal = (style === "type" || style === "stagger") && !easing ? p : style === "draw" && !easing ? ease(p, "inOutSine") : clamp01(k);
       // Entrance transforms (fade, scale, slide) run for a fixed MOTION.in however long the reveal (count-up, trace) takes.
       const q = progress(t, e.start, Math.min(e.end, e.start + MOTION.in)), isText = def.type === "text" || def.type === "KineticText";
-      o.visible = true; o.opacity = clamp01(q * 3);
+      o.visible = true; o.opacity = ease(clamp01(q * 1.5), "outCubic"); // a soft fade, not a pop
       const variant = def.type === "KineticText" && e.args.style === undefined && def.style === undefined ? def.variant : undefined;
       if (variant === "slam") { o.scale = 1 + .6 * (1 - ease(p, "outExpo")); o.opacity = clamp01(p * 6); } // big -> 1x, no bounce
       else if (variant === "punch") { o.scale = 1 + .45 * (1 - ease(p, "outExpo")); o.opacity = clamp01(p * 6); } // hits and sits still: text never overshoots
@@ -189,16 +198,17 @@ function applyObject(o: ObjState, e: TimelineEvent, p: number, pulse: number, de
       else if (style === "flip") { o.opacity = p < .5 ? 0 : 1; o.sx = ease(window01(p, .5, 1), "outCubic"); } // the old face shrinks first
       else if (style === "grow") { o.opacity = 1; if ((def as { pivot?: string }).pivot === "left") o.sx = k; else o.sy = k; }
       // pop / bounce: the house landing. Objects settle with the soft overshoot; text only eases in. No tilt, no squash.
-      else if (style === "pop" || style === "bounce") { if (!o.tangenter) o.scale = (style === "pop" ? .82 : .6) + (style === "pop" ? .18 : .4) * ease(q, easing ?? (isText ? "outQuart" : "outBack")); }
-      else if (style === "slide") {
+      else if ((style === "pop" || style === "bounce") && !reduced) { if (!o.tangenter) o.scale = (style === "pop" ? .82 : .6) + (style === "pop" ? .18 : .4) * ease(q, easing ?? (isText ? "outQuart" : "outBack")); }
+      else if (style === "slide" && !reduced) {
         const edge = e.args.edge ?? "left", d = MOTION.slide * (1 - ease(q, easing ?? "outQuart"));
         if (edge === "left" || edge === "right") o.x += edge === "left" ? -d : d;
         else o.y += edge === "top" ? -d : d;
       }
+      if (reduced && (variant === "slam" || variant === "punch" || style === "stamp")) { o.scale = 1; o.opacity = ease(clamp01(q * 1.5), "outCubic"); } // impact without the zoom
       break;
     }
-    case "fade":
-      o.opacity = lerp(o.opacity, num(e.args.to, 0), k);
+    case "fade": // exits accelerate away (EASE.exit); partial fades ease out
+      o.opacity = lerp(o.opacity, num(e.args.to, 0), e.args.easing ? k : ease(p, num(e.args.to, 0) === 0 ? "inCubic" : "outCubic"));
       break;
     case "move": {
       const to = e.args.to;
@@ -235,7 +245,7 @@ function applyObject(o: ObjState, e: TimelineEvent, p: number, pulse: number, de
         if (Array.isArray(e.args.range)) o.range = e.args.range as [number, number];
       }
       // one scale punch when the highlight lands (whole-object highlights only), then hold: no looping wobble
-      if (!part) o.scale *= 1 + MOTION.punch * Math.sin(Math.PI * ease((t - e.start) / MOTION.punchSec));
+      if (!part && !reduced) o.scale *= 1 + MOTION.punch * Math.sin(Math.PI * ease((t - e.start) / MOTION.punchSec));
       break;
     }
     case "pulse": if (p < 1) o.pulse = p; break;
@@ -267,8 +277,16 @@ function applySlot(o: ObjState, i: number, e: TimelineEvent, p: number, pulse: n
 }
 
 /** whip/push: the cleared frame leaves while the new one arrives. Offsets are stage widths, added to x (and kept in dx). */
-function applyTransition(st: SceneState, type: string, p: number, start: number, exiting: Set<string>) {
+function applyTransition(st: SceneState, type: string, p: number, start: number, exiting: Set<string>, reduced = false) {
   const whip = type !== "push", e = ease(p, whip ? "inOutCubic" : "outQuart");
+  if (reduced) { // a crossfade in the same time
+    for (const o of st.objects.values()) {
+      if (o.tangenter) continue;
+      if (exiting.has(o.id)) { if (o.exitFrom !== undefined) o.opacity = o.exitFrom * (1 - e); }
+      else if (o.visible && o.born !== undefined && o.born >= start - 1e-6) o.opacity *= e;
+    }
+    return;
+  }
   const out = -e, inc = 1 - e;
   if (whip) st.camera!.stretch = 1 + .5 * Math.sin(Math.PI * p) ** 2; // a horizontal smear that peaks with the speed
   for (const o of st.objects.values()) {

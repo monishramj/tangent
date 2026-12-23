@@ -6,9 +6,8 @@ import type { ObjState } from "./scene";
 import { FONT, strokePath } from "./visuals";
 import { counterValue, formatCount } from "./geometry";
 import { iconSvg, resolveIcon, type IconDef } from "./icons";
-import { PERSON_PARTS, WALK_IN, jointsAt, personParts, tangenterJoints } from "./person";
-import { body as drawBody } from "./look";
-import { ease, STROKE, staggerProgress, strokeW, type Point } from "./motion";
+import { PERSON_PARTS, WALK_IN, blink, jointsAt, personParts, softLimb, tangenterJoints } from "./person";
+import { ease, seedOf, staggerProgress, strokeW, type Point } from "./motion";
 
 type Cell = { cw?: number; ch?: number } | undefined;
 type O<T extends string> = Extract<SceneObject, { type: T }>;
@@ -115,31 +114,34 @@ export function buildCounter(o: O<"counter">, fg: string, cell: () => Cell) {
 }
 
 export function buildPerson(o: O<"person">, fg: string, cell: () => Cell) {
-  const node = new Container(), g = new Graphics(), q = txt(node, "?", fg, true), label = txt(node, o.label ?? "", fg);
+  const node = new Container(), g = new Graphics(), q = txt(node, "?", fg, true), label = txt(node, o.label ?? "", fg), seed = seedOf(o.id) % 7;
   node.addChildAt(g, 0);
   return { node, draw(s: ObjState, w: number, h: number): Ext {
     const H = cap((o.size ?? .38) * h, cell(), .9, o.label ? .85 : .95), dir = o.facing === "left" ? -1 : 1, age = s.age ?? 0, k = s.poseP ?? 1;
     const aim: [number, number] | undefined = s.aim && [(s.aim[0] - s.x) * w * dir, (s.aim[1] - s.y) * h + H * .25];
     const since = s.poseAge ?? age, joints = o.tangenter ? tangenterJoints(s.pose, s.poseFrom, k, age, aim, since) : jointsAt(s.pose, s.poseFrom, k, age, since);
-    const { parts, head, headR, body } = personParts(joints, H, o.facing);
+    const { parts, head, headR } = personParts(joints, H, o.facing);
     if (o.tangenter) node.x += -dir * ((dir > 0 ? s.x : 1 - s.x) * w + H * .4) * (1 - ease(age / WALK_IN, "inOutSine"));
     const kc = Math.max(0, Math.min(1, k)), has = (name: string) => Math.min(1, (s.pose === name ? kc : 0) + (s.poseFrom === name ? 1 - kc : 0));
-    const draw = s.style === "draw", lw = Math.min(h * STROKE.bold, Math.max(h * STROKE.line, H * .026)); // figure weight: 2.6% of H, between line and bold
+    const draw = s.style === "draw", lw = H * .034; // one even weight for every stroke: the polish is in the consistency
     g.clear(); g.y = Math.sin(age * 2) * H * .004;
-    // The character: far limbs, then a filled bean body and head (greys, lit from the top-left), then the near limbs.
-    const rv = (i: number) => draw ? staggerProgress(s.reveal ?? 1, i, PERSON_PARTS, .12) : 1, [ring, , arm1, arm2, leg1, leg2] = parts;
-    // a filled part (head, body): drawn on, then solid; lit rim on the up-left side, no drop shadow (the figure has a ground shadow)
-    const solid = (pts: Point[], tone: number, p: number) => {
-      const c = pts.reduce((a, q) => [a[0] + q[0] / pts.length, a[1] + q[1] / pts.length], [0, 0]);
-      drawBody(g, [...pts, pts[0]].map(([x, y]) => [x - c[0], y - c[1]] as Point), c[0], c[1], h, fg, 0x000000, { p, sw: lw * .75, face: tone, shadow: false });
-    };
+    // The stickman: far limbs a little dimmer, torso, near limbs, then the head ring (filled with the background so the
+    // torso never shows through) and two dot eyes that blink. Limbs bend softly through elbows and knees.
+    const rv = (i: number) => draw ? staggerProgress(s.reveal ?? 1, i, PERSON_PARTS, .12) : 1, [ring, torso, arm1, arm2, leg1, leg2] = parts;
     const feet = Math.max(leg1[2][1], leg2[2][1]);
-    g.ellipse(0, feet + lw * .5, H * .15, H * .015).fill({ color: 0x000000, alpha: .5 * rv(4) }); // ground shadow: .3 H x .03 H
-    strokePath(g, arm2, rv(3), fg, lw, .7, true); strokePath(g, leg2, rv(5), fg, lw, .7, true); strokePath(g, leg1, rv(4), fg, lw, 1, true);
-    solid(body, .23, rv(1)); // TONE.high
-    strokePath(g, arm1, rv(2), fg, lw, 1, true);
-    solid(ring.slice(0, -1), .14, rv(0)); // TONE.mid
-    if (!draw || (s.reveal ?? 1) >= 1) g.circle(head[0] + dir * headR * .35, head[1] - headR * .1, H * .012).fill({ color: fg });
+    g.ellipse(0, feet + lw * .6, H * .13, H * .014).fill({ color: 0x000000, alpha: .45 * rv(4) }); // ground shadow
+    strokePath(g, softLimb(arm2), rv(3), fg, lw, .6, true); strokePath(g, softLimb(leg2), rv(5), fg, lw, .6, true);
+    strokePath(g, torso, rv(1), fg, lw, 1, true);
+    strokePath(g, softLimb(leg1), rv(4), fg, lw, 1, true); strokePath(g, softLimb(arm1), rv(2), fg, lw, 1, true);
+    const ha = rv(0);
+    if (ha > 0) {
+      if (ha >= 1) g.circle(head[0], head[1], headR).fill({ color: 0x000000 });
+      strokePath(g, ring, ha, fg, lw, 1, true);
+    }
+    if (ha >= 1) { // two dot eyes toward the facing side
+      const lid = blink(age, seed), ey = head[1] - headR * .08;
+      for (const ex of [head[0] + dir * headR * .12, head[0] + dir * headR * .5]) g.ellipse(ex, ey, H * .011, H * .015 * lid).fill({ color: fg });
+    }
     const think = has("think");
     if (think > 0) [[1.5, -1.5, .14], [2.1, -2.2, .22], [2.9, -3.1, .4]].forEach(([dx, dy, r]) =>
       g.circle(head[0] + dir * headR * dx, head[1] + headR * dy, headR * r).stroke({ color: fg, width: lw * .6, alpha: think }));

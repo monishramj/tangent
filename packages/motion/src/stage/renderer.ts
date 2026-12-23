@@ -1,6 +1,6 @@
 // Pixi v8 drawing of SceneState. Display objects are built once per scene object and mutated per frame; no clocks here.
 import { CanvasTextMetrics, Container, Graphics, Sprite, Text, TextStyle, type Application } from "pixi.js";
-import { backdropTexture, body, BODY, circleLoop, leaderTick, litRuns, overlayTexture, rectLoop, SHADOW } from "./look";
+import { backdropTexture, body, BODY, circleLoop, leaderTick, litRuns, overlayTexture, rectLoop, rimAlpha, softShadow, surface } from "./look";
 import katex from "katex";
 import type { Scene, SceneObject, TreeNode } from "../dsl/schema";
 import { fromLevel } from "../dsl/trees/shared";
@@ -9,11 +9,12 @@ import { annotationShapes, type Pt } from "./annotate";
 import type { SceneFrame } from "./transition";
 import { DEFAULT_POS, type ObjState, type SceneState } from "./scene";
 import { layoutScene, type Placed } from "./layout";
+import { estimateTex, settleScene } from "./settle";
 import { buildVisual, fitText } from "./visuals";
 import { buildCounter, buildEmoji, buildGif, buildIcon, buildPerson } from "./extras";
 import { buildDistribution, buildGraph, buildMatrix, buildNumberline, buildSeq, buildTexture } from "./vocab";
-import { clipBelow, handPath, LABEL_BOX, dashPolylines, partialPath, pathDir, pathLength, routePoints, smoothOutline, symmetricTrace, trimPath, wordPlacements } from "./geometry";
-import { ease, pathPoint, RADIUS, seedOf, STROKE, staggerProgress, strokeW, window01, type Point } from "./motion";
+import { clipBelow, LABEL_BOX, dashPolylines, partialPath, pathDir, pathLength, routePoints, smoothOutline, symmetricTrace, trimPath, wordPlacements } from "./geometry";
+import { ease, pathPoint, RADIUS, STROKE, staggerProgress, strokeW, window01, type Point } from "./motion";
 
 const FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -41,10 +42,27 @@ export class SceneRenderer {
   private placedObjects = new Map<string, ObjState>();
   private rings = new Graphics();
   private ext = new Map<string, [number, number]>(); // drawn half-extents (px) so arrows can stop at box edges
+  private mathSize = new Map<string, number>(); // settled equation font sizes (fractions of h)
+  private texSizes = new Map<string, [number, number]>();
+  /** Real KaTeX size (em) of an equation, measured once off its rendered element; the estimate when not laid out (tests). */
+  private texMeasure = (tex: string): [number, number] => {
+    const hit = this.texSizes.get(tex);
+    if (hit) return hit;
+    const el = document.createElement("div");
+    el.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font-size:100px;left:0;top:0";
+    el.innerHTML = katex.renderToString(tex, { throwOnError: false, displayMode: true });
+    this.mathLayer.appendChild(el);
+    const k = el.querySelector(".katex") as HTMLElement | null, size: [number, number] = k?.offsetWidth ? [k.offsetWidth / 100, k.offsetHeight / 100] : estimateTex(tex);
+    el.remove();
+    this.texSizes.set(tex, size);
+    return size;
+  };
   private measure = (s: string, size: number, bold: boolean) => CanvasTextMetrics.measureText(s, new TextStyle({ fontSize: size, fontWeight: bold ? "bold" : "normal", fontFamily: FONT, letterSpacing: bold ? -size * 0.03 : 0 })).width;
 
   constructor(private app: Application, private scene: Scene, private mathLayer: HTMLElement, css: (n: string) => string) {
     app.stage.addChild(this.frame);
+    // KaTeX fonts arrive after the first layout: measure equations again once they're in (fallback glyphs run ~12% narrow)
+    void document.fonts?.ready.then(() => { if (!this.texSizes.size) return; this.texSizes.clear(); this.laidFor = ""; if (this.lastState) this.draw(this.lastState); });
     this.fg = css("--fg");
     this.bg = css("--bg");
     const back = backdropTexture(), over = overlayTexture();
@@ -171,8 +189,6 @@ export class SceneRenderer {
           if (width !== bw || height !== bh) {
             bw = width; bh = height;
             out = smoothOutline(o.shape, bw, bh, o.tail, o.radius !== undefined ? o.radius * h : h * RADIUS, o.radius !== undefined);
-            // the hand: a fixed slight wobble on outlines big enough to show it (small marks, pivots and computed polygons stay exact)
-            if (out.sym && !o.pivot && !o.points && Math.min(bw, bh) > h * .07) { const pts = handPath(out.pts, strokeW(h) * .4, h * .3, seedOf(o.id)); out = { ...out, pts, fill: pts.slice(0, -1) }; }
             const [fw, fh, dx, dy] = LABEL_BOX[o.shape] ?? LABEL_BOX.rect, cy = bh * dy;
             fitText(label, o.label ?? "", bw * fw, bh * fh * (o.sublabel ? .62 : 1), h * .045);
             sub.visible = !!o.sublabel;
@@ -196,19 +212,20 @@ export class SceneRenderer {
           const stroke = { width: sw, color: this.fg, alpha: .9 + .1 * s.hl, cap: "round", join: "round" } as const;
           const tick = o.shape === "check" || o.shape === "cross" ? { ...stroke, width: sw * 2.2 } : stroke;
           g.clear();
-          // A body: flat hard shadow down-right, a grey surface, a dim rim with the lit (top-left) side picked out in white.
+          // A body: soft shadow, a sheen surface, then the rim: pen-bright while drawing, quiet once the fill has landed.
           const solid = !out.open && !o.ghost && !o.pivot && !o.rotation && Math.min(bw, bh) > h * .07;
           if (fillA > 0 && !out.open) {
-            const d = h * SHADOW;
-            if (solid) g.poly(out.fill.flatMap(([x, y]) => [x + d * .75, y + d])).fill({ color: 0x000000, alpha: BODY.shadow * fillA });
-            if (!o.ghost) g.poly(out.fill.flat()).fill({ color: this.bg, alpha: fillA });
-            g.poly(out.fill.flat()).fill(o.filled ? { color: this.fg, alpha: .92 * fillA } : { color: this.fg, alpha: ((o.ghost ? .1 : solid ? BODY.fill : .04) + .15 * s.hl) * fillA });
+            const flat = out.fill.flat();
+            if (solid) softShadow(g, flat, h, fillA);
+            if (o.filled) g.poly(flat).fill({ color: this.fg, alpha: .92 * fillA });
+            else if (solid) surface(g, flat, this.fg, this.bg, fillA, s.hl * .6);
+            else { if (!o.ghost) g.poly(flat).fill({ color: this.bg, alpha: fillA }); g.poly(flat).fill({ color: this.fg, alpha: ((o.ghost ? .1 : .04) + .15 * s.hl) * fillA }); }
           }
-          const rim = solid && !o.filled, edge = rim ? { ...stroke, alpha: BODY.rimDark + (1 - BODY.rimDark) * s.hl } : stroke;
+          const rim = solid && !o.filled, edge = rim ? { ...stroke, alpha: rimAlpha(fillA, s.hl, BODY.edge) } : stroke;
           const part = r >= 1 && out.sym ? out.pts : r > 0 ? out.sym ? symmetricTrace(out.pts, r) : partialPath(out.pts, out.open && out.extra ? Math.min(1, r * 2) : r) : [];
-          if (part.length > 1) {
+          if (part.length > 1 && !(o.filled && solid && fillA >= 1)) {
             if (r >= 1 && out.sym) g.poly(out.pts.slice(0, -1).flat(), true).stroke(edge); else g.poly(part.flat(), false).stroke(out.sym ? edge : tick);
-            if (rim) for (const run of litRuns(part, bw / 2, bh / 2)) g.poly(run.flat(), false).stroke(stroke);
+            if (rim) for (const run of litRuns(part, bw / 2, bh / 2)) g.poly(run.flat(), false).stroke({ ...stroke, cap: "butt", alpha: rimAlpha(fillA, s.hl, BODY.lit) });
           }
           const xr = out.open ? window01(r, .5, 1) : window01(r, .55, 1);
           if (xr > 0) for (const x of o.shape === "gear" && o.label ? [] : out.extra ?? []) { const part = partialPath(x, xr); if (part.length > 1) g.poly(part.flat(), false).stroke(o.filled ? { ...tick, color: this.bg } : tick); }
@@ -247,16 +264,14 @@ export class SceneRenderer {
           if (ta + tb >= len - 4) return; // boxes overlap: no room for a connector
           const cut = trimPath(full, ta, tb);
           if (cut.length < 2) return;
-          // long free lines get the hand wobble (tapered to zero at both ends); lines joining objects (beams, needles) stay exact
-          const free = Array.isArray(o.from) && Array.isArray(o.to) && pathLength(cut) > h * .2;
-          const path = free ? handPath(cut, strokeW(h) * .4, h * .3, seedOf(o.id)) : cut;
-          const hair = o.type === "line" && o.weight === "hair", p = s.style === "draw" ? s.reveal ?? 1 : 1, sw = hair ? Math.max(1, h * STROKE.hair) : strokeW(h, 1), head = o.type === "arrow" ? sw * 3.2 : 0;
+          const path = cut;
+          const hair = o.type === "line" && o.weight === "hair", p = s.style === "draw" ? s.reveal ?? 1 : 1, sw = hair ? Math.max(1, h * STROKE.hair) : strokeW(h, o.type === "line" && o.weight === "bold" ? 1.9 : 1), head = o.type === "arrow" ? sw * 3.2 : 0;
           // the shaft stops short of the tip so the filled head stays sharp; the head rides the drawing front
           const part = partialPath(path, p), tip = part[part.length - 1], dir = part.length > 1 ? pathDir(part, true) : [1, 0];
           const shaft = head && p > 0 ? trimPath(part, 0, Math.min(head * .8, pathLength(part))) : part;
           if (shaft.length > 1) {
             for (const d of o.dashed ? dashPolylines(shaft, sw * 4, sw * 2.6) : [shaft]) g.poly(d.flat(), false);
-            g.stroke({ width: sw, color: this.fg, alpha: hair ? .7 : .9, cap: "round", join: "round" });
+            g.stroke({ width: sw, color: this.fg, alpha: hair ? .7 : o.type === "line" && o.weight === "bold" ? 1 : .9, cap: "round", join: "round" });
           }
           if (head && p > 0 && part.length > 1) {
             const k = head * Math.min(1, p * 4), [ux, uy] = dir, [x2, y2] = tip;
@@ -285,7 +300,7 @@ export class SceneRenderer {
         return { node: el, draw: (s, w, h) => {
           el.style.display = s.visible ? "block" : "none";
           el.style.opacity = String(s.opacity);
-          el.style.fontSize = `${(o.size ?? 0.06) * h}px`;
+          el.style.fontSize = `${(this.mathSize.get(o.id) ?? o.size ?? 0.06) * h}px`;
           el.style.left = `${s.x * w}px`; el.style.top = `${s.y * h}px`;
           el.style.transform = `translate(-50%,-50%) scale(${s.scale}) rotate(${s.rotation ?? 0}rad)`;
           el.style.color = `#${(s.color ?? 0xffffff).toString(16).padStart(6, "0")}`;
@@ -420,7 +435,19 @@ export class SceneRenderer {
     const key = `${w}x${h}`;
     if (key === this.laidFor) return;
     this.laidFor = key;
-    this.lay = layoutScene(this.scene.objects, w, h, this.measure);
+    // Settle with this machine's real metrics: wrapped text pushes what's under it, equations shrink to their slot. Scenes
+    // settled at generation mostly don't move; older saved scenes get the same no-overlap guarantee when they play.
+    const fit = settleScene(this.scene, this.measure, this.texMeasure, w, h, false);
+    this.mathSize = fit.size;
+    const objects = fit.dy.size || fit.size.size ? this.scene.objects.map(o => {
+      const dy = fit.dy.get(o.id), size = fit.size.get(o.id);
+      return dy === undefined && size === undefined ? o : { ...o, ...(dy !== undefined && typeof o.y === "number" ? { y: o.y + dy } : {}), ...(size !== undefined ? { size } : {}) } as SceneObject;
+    }) : this.scene.objects;
+    this.lay = layoutScene(objects, w, h, this.measure);
+    for (const o of this.scene.objects) { // a moved non-text object gets a placement entry carrying its new spot
+      const dy = fit.dy.get(o.id);
+      if (dy && !this.lay.has(o.id) && typeof o.x === "number" && typeof o.y === "number") this.lay.set(o.id, { x: o.x, y: o.y + dy, auto: false });
+    }
   }
 
   /** Scene state positions are defaults/explicit + animation; swap the default for the laid-out spot, keep the animated delta. */

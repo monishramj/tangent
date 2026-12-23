@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { expandTemplates, TEMPLATE_GUIDE, type TemplateName } from "./templates";
-import { contentBoxes, overlaps } from "./tangenter";
+import { contentBoxes, overlaps, presenterBox } from "./tangenter";
 import { SAMPLE_SAY as say, TEMPLATE_SAMPLES } from "./fixtures/samples";
 import { Scene } from "./schema";
 import { validateScene } from "./validate";
@@ -12,7 +12,7 @@ const beat = (template: TemplateName) => ({ say, template, data: TEMPLATE_SAMPLE
 
 describe("Tangenter", () => {
   for (const template of ["title", "stat", "versus", "list", "diagram", "chart", "code"] as const) it(`${template}: keeps presenter and bubble clear of content, validates and compiles`, () => {
-    const result = expandTemplates({ beats: [beat(template)] });
+    const result = expandTemplates({ beats: [template === "versus" ? { ...beat(template), variant: "split" } : beat(template)] });
     expect(result.errors).toEqual([]);
     expect(validateScene(result.scene)).toEqual([]);
     const scene = Scene.parse(result.scene), presenter = scene.objects.find(o => o.type === "person" && o.tangenter);
@@ -20,7 +20,7 @@ describe("Tangenter", () => {
     if (template === "versus") { expect(presenter).toBeUndefined(); return; }
     expect(presenter).toBeDefined();
     const boxes = contentBoxes(scene.objects.filter(o => !o.id.startsWith("tangenter")));
-    for (const box of boxes) expect(overlaps({ x: Number(presenter!.x), y: .835, w: .09, h: .3 }, box)).toBe(false);
+    for (const box of boxes) expect(overlaps(presenterBox(presenter!), box)).toBe(false);
     const bubble = scene.objects.find(o => o.id === "tangenter_bubble");
     if (bubble) for (const box of boxes) expect(overlaps({ x: Number(bubble.x), y: Number(bubble.y), w: .28, h: Number(bubble.height) + .035 }, box)).toBe(false);
     expect(compileOps(scene, [audio()], 0).events.length).toBeGreaterThan(0);
@@ -37,13 +37,13 @@ describe("Tangenter", () => {
     const state = applyEventsAt(scene, tl, start + .1).objects.get(id)!;
     expect(state.opacity).toBe(1);
     expect(state.age).toBeCloseTo(start + .1);
-    expect(state.x).toBe(.06);
+    expect([.11, .07]).toContain(state.x); // the big spot when free, else the compact corner
     expect(applyEventsAt(scene, tl, start * 2 + .2).objects.get(id)!.opacity).toBe(0);
   });
   it("uses the free side, and skips crowded layouts and media beats", () => {
     const occupied = { id: "obstacle", type: "shape", shape: "rect", x: .09, y: .85, width: .2, height: .3 };
     const right = expandTemplates({ beats: [{ ...beat("title"), objects: [occupied] }] }).scene!;
-    expect(right.objects.find(o => o.type === "person")?.x).toBe(.94);
+    expect(Number(right.objects.find(o => o.type === "person")?.x)).toBeGreaterThan(.85); // the right side, big or compact
     const crowded = expandTemplates({ beats: [{ ...beat("title"), objects: [{ ...occupied, x: .5, width: 1 }] }] }).scene!;
     expect(crowded.objects.some(o => o.type === "person")).toBe(false);
     for (const template of ["gif", "figure"] as const) expect(expandTemplates({ beats: [beat(template)] }).scene!.objects.some(o => o.type === "person")).toBe(false);

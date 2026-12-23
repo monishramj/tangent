@@ -4,6 +4,7 @@ import { compileOps } from "./ops";
 import { Scene } from "./schema";
 import { validateScene } from "./validate";
 import { SAMPLE_SAY, TEMPLATE_SAMPLES } from "./fixtures/samples";
+import { ACCENT } from "../stage/motion";
 
 const say = SAMPLE_SAY, DATA = TEMPLATE_SAMPLES;
 
@@ -90,7 +91,8 @@ describe("templates", () => {
     expect(validateScene(scene)).toEqual([]);
     expect(scene!.objects[0]).toMatchObject({ type: "texture", pattern: "dots" });
     expect(scene!.objects.filter(o => o.type === "mark").map(o => (o as { target: string }).target)).toEqual(["callout", "callout_sub"]);
-    expect(scene!.objects.filter(o => o.color).map(o => o.id)).toEqual(["callout"]);
+    expect(scene!.objects.find(o => o.id === "callout")?.color).toBe(ACCENT); // the key element; accent bars stay structural
+    expect(scene!.objects.filter(o => o.color && o.type !== "line").map(o => o.id)).toEqual(["callout"]);
     const acts = (scene!.beats[0] as { actions: { do: string; duration?: number }[] }).actions;
     expect(acts.filter(a => a.do === "camera")).toHaveLength(2);
     expect(acts.find(a => a.do === "create")!.duration).toBeLessThan(.4);

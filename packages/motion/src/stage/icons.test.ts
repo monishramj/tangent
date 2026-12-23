@@ -4,7 +4,7 @@ import { applyEventsAt } from "./scene";
 import { Scene } from "../dsl/schema";
 import { compile } from "../dsl/compile";
 import { ctx, visualAt } from "../dsl/tplkit";
-import { FALLBACK, ICON_GUIDE, ICON_NAMES, SYNONYMS, iconSvg, resolveIcon } from "./icons";
+import { FALLBACK, ICON_GUIDE, ICON_NAMES, SYNONYMS, iconSvg, inferIcon, resolveIcon } from "./icons";
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const exact = new Set(Object.keys(all).filter(k => k.endsWith("Icon")).map(k => norm(k.slice(0, -4))));
@@ -136,5 +136,21 @@ describe("visual entrances", () => {
       expect(state(8, id)).toMatchObject({ y: .5, scale: 1, rotation: 0, opacity: 1 });
     }
     expect(state(.2, "emoji")).toEqual(mid);
+  });
+});
+
+describe("inferIcon", () => {
+  it("picks the most specific curated noun in a label, and resolves it to a real Hugeicons glyph", () => {
+    expect(inferIcon("Heap rules")).toBe("heap");
+    expect(inferIcon("Store it in the database")).toBe("database");
+    expect(inferIcon("cache misses")).toBe("cache");
+    expect(inferIcon("a complete binary tree")).toBe("hierarchy"); // the CS sense, and the head noun
+    expect(inferIcon("Always swap with the bigger child")).toBe("swap");
+    expect(resolveIcon(inferIcon("Store it in the database")!)).not.toBe(FALLBACK);
+  });
+  it("leaves labels without a literal noun alone (no UI glyphs, feelings or figurative words)", () => {
+    for (const t of ["The key idea", "a bit faster", "Stop at root of the problem? no", "happy path", "more or less"]) expect(String(inferIcon(t))).not.toMatch(/^(key|bit|stop|happy|path|more)$/);
+    expect(inferIcon("Swap up")).toBe("swap");
+    expect(inferIcon("so it goes")).toBeUndefined();
   });
 });

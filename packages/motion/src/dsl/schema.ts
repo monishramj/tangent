@@ -65,7 +65,7 @@ export const SceneObject = z.discriminatedUnion("type", [
   // size: font size as a fraction of stage height; weight/mono/align/maxW only matter for explicitly placed text.
   obj("text", { text: z.string(), size, weight: z.enum(["normal", "bold"]).optional(), mono: z.boolean().optional(), align: z.enum(["left", "center", "right"]).optional(), maxW: unit.optional(), maxH: unit.optional(), opacity: unit.optional() }), // maxH: explicitly placed text shrinks to fit this height
   obj("KineticText", { text: z.string(), variant: z.string().optional(), size, maxW: unit.optional() }), // variant: slam | punch | words | stack
-  obj("Math", { tex: z.string(), size }), // KaTeX
+  obj("Math", { tex: z.string(), size, maxW: unit.optional() }), // KaTeX; maxW: slot width (stage fraction) the equation scales down to fit
   obj("shape", { shape: z.enum(SHAPES), points: z.array(num2).min(3).max(128).optional(), label: z.string().optional(), sublabel: z.string().optional(), width: z.number().positive().optional(), height: z.number().positive().optional(), filled: z.boolean().optional(), ghost: z.boolean().optional(), pivot: z.enum(["bottom", "top", "left", "corner"]).optional(), tail: z.enum(["left", "right"]).optional(), radius: unit.optional(), typing: z.boolean().optional() }), // pivot: rotate/grow about the bottom/top edge, left edge, or bottom-right corner (a domino tipping right); radius: corner radius (fraction of stage height, capped at half the short side); typing: three bouncing dots inside (chat typing indicator); tail: speech-bubble pointer under the shape; ghost: translucent fill (overlaps show, e.g. venn)
   obj("icon", { name: z.string().min(1), size, label: z.string().optional() }), // Hugeicons name, e.g. "laptop", "database", "user"
   obj("emoji", { char: z.string().min(1).max(16), size, label: z.string().optional() }),
@@ -96,7 +96,7 @@ export const SceneObject = z.discriminatedUnion("type", [
   }),
   obj("stack", { frames: z.array(z.object({ label: z.string(), items: z.array(z.string()) })).min(1) }),
   obj("arrow", { from: point, to: point, label: z.string().optional(), route: z.enum(["straight", "elbow", "curve"]).optional(), dashed: z.boolean().optional() }),
-  obj("line", { from: point, to: point, points: z.array(num2).min(2).max(128).optional(), label: z.string().optional(), route: z.enum(["straight", "elbow", "curve"]).optional(), dashed: z.boolean().optional(), weight: z.enum(["hair"]).optional() }), // hair: leader ticks, guides
+  obj("line", { from: point, to: point, points: z.array(num2).min(2).max(128).optional(), label: z.string().optional(), route: z.enum(["straight", "elbow", "curve"]).optional(), dashed: z.boolean().optional(), weight: z.enum(["hair", "bold"]).optional() }), // hair: leader ticks, guides; bold: accent bars and rules
   obj("axes", { x: num2, y: num2 }),
   obj("numberline", { min: z.number(), max: z.number(), step: z.number().positive().optional(), width: unit.optional() }).superRefine((o, ctx) => {
     if (!(o.min < o.max) || (o.max - o.min) / (o.step ?? 1) > 24) ctx.addIssue({ code: "custom", message: "numberline needs min < max and at most 24 ticks" });

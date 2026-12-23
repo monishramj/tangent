@@ -34,6 +34,26 @@ describe("generateGroupScene", () => {
     for (const t of ["Code Report", "versus", "diagram", "datapath", "verbatim", "siftDown"]) expect(p).toContain(t);
   });
 
+  it("composes bespoke beats only when enabled, falls back per beat, and grounds composed numbers", async () => {
+    const composed = structuredClone(good) as { beats: Record<string, unknown>[] };
+    composed.beats[2].compose = { objects: [
+      { id: "root", type: "shape", shape: "circle", label: "max", x: .5, y: .3, width: .1, height: .18, accent: true },
+      { id: "kid", type: "shape", shape: "circle", label: "smaller", x: .5, y: .7, width: .1, height: .18 },
+      { id: "e", type: "arrow", from: "kid", to: "root" },
+    ], actions: [{ at: "root", do: "create", target: "root", style: "pop" }, { at: "max", do: "create", target: "kid" }, { at: "max", do: "create", target: "e", style: "draw" }] };
+    const on = mockProvider(JSON.stringify(composed));
+    const r = await generateGroupScene({ beats, plan, provider: on, compose: true });
+    expect(validateScene(r.scene)).toEqual([]);
+    expect(r.scene!.objects.some(o => o.id === "c2_root")).toBe(true);
+    expect(on.complete.mock.calls[0][0]).toContain("Compose (bespoke pictures)");
+    const off = mockProvider(JSON.stringify(composed));
+    const r2 = await generateGroupScene({ beats, plan, provider: off, compose: false });
+    expect(r2.scene!.objects.some(o => o.id.startsWith("c2_"))).toBe(false); // the template is used
+    expect(off.complete.mock.calls[0][0]).not.toContain("Compose (bespoke pictures)");
+    const invented = structuredClone(composed); (invented.beats[2].compose as { objects: Record<string, unknown>[] }).objects.push({ id: "n", type: "counter", to: 97, suffix: "%", x: .8, y: .5, size: .08 });
+    expect(checkTemplateScene(TemplateScene.parse(invented), beats, [], [], "Heaps keep the max at the root.").map(e => e.message).join(" ")).toContain('composed number "97');
+  });
+
   it("retries once with the previous answer and errors", async () => {
     const bad = structuredClone(good); bad.beats[1].say = "changed";
     const provider = mockProvider(JSON.stringify(bad), JSON.stringify(good));
@@ -51,10 +71,8 @@ describe("generateGroupScene", () => {
 
   it("keeps the recurring presenter occasional", () => {
     const crowded = TemplateScene.parse({ beats: good.beats.map(b => ({ ...b, tangenter: { pose: "point" } })) });
-    expect(checkTemplateScene(crowded, beats).map(e => e.message).join(" ")).toContain("tangenter on at most half");
-    crowded.beats[1].tangenter = undefined;
-    expect(checkTemplateScene(crowded, beats).some(e => e.message.includes("tangenter"))).toBe(true);
-    crowded.beats[2].tangenter = undefined;
+    expect(checkTemplateScene(crowded, beats).map(e => e.message).join(" ")).toContain("tangenter on at most two thirds");
+    crowded.beats[1].tangenter = undefined; // every other beat is fine
     expect(checkTemplateScene(crowded, beats)).toEqual([]);
   });
 
