@@ -1,3 +1,4 @@
+import { readWatchProgress, saveWatchProgress, WATCHED_FRACTION } from "../storage/watchProgress";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ArrowLeft02Icon, BookOpen01Icon, BubbleChatIcon, CheckListIcon, ClosedCaptionIcon, FullScreenIcon, GoBackward10SecIcon, GoForward10SecIcon, PauseIcon, PlayIcon, TextAlignLeftIcon, Tick02Icon } from "@hugeicons/core-free-icons";
@@ -68,12 +69,13 @@ export type PlayerProps = {
   onBack?: () => void;
   autoPlay?: boolean;
   initialError?: string;
+  trackWatch?: boolean;
   textbook?: TextbookSource;
   /** More than one source: the textbook panel follows the beat's source. */
   followSources?: FollowSource[];
 };
 
-export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, progress, onRetry, onBack, autoPlay = false, initialError, textbook, followSources }: PlayerProps) {
+export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, progress, onRetry, onBack, autoPlay = false, initialError, textbook, followSources, trackWatch = false }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const [time, setTime] = useState(0);
@@ -142,6 +144,8 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     const items = rawCps.current.filter(c => !skipped.includes(c.afterScene)).map(c => ({ ...c, afterScene: c.afterScene + skipped.filter(i => i < c.afterScene).length }));
     cpsRef.current = items; setCheckpoints(items);
   };
+  const recordPosition = useRef<(flush?: boolean) => void>(() => {});
+  const back = onBack && (() => { recordPosition.current(true); onBack(); });
   const [queue] = useState(() => new SceneQueue<StreamedScene>({
     // Web Audio, not <audio>: per-element audio-session churn deadlocks WKWebView. <audio> only where there's no AudioContext (jsdom).
     createAudio: path => typeof AudioContext === "undefined" ? new Audio(audioSrc(path)) : bufferClock(audioSrc(path)),
@@ -159,6 +163,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
       if (i >= 0 && queue.playing && queue.time >= beats[i].offset + data.timeline.totalSec - 1e-6) queueMicrotask(() => showCheckpointAfter(i));
     },
     onChange: () => {
+      recordPosition.current();
       setTime(p => Math.abs(p - queue.time) < 0.1 ? p : queue.time);
       setDuration(queue.duration);
       setPlaying(queue.playing);
@@ -175,21 +180,56 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     let live = true;
     let it: AsyncIterator<PipelineEvent> | undefined;
     let played = false;
+    let finished = false;
+    let clean = true;
+    const saved = trackWatch && videoId ? readWatchProgress(videoId) : undefined;
+    const startAt = saved?.watched ? 0 : saved?.position ?? 0;
+    let waitingToResume = startAt > 0;
+    let lastPosition = startAt;
+    let lastDuration = saved?.duration;
+    let watched = saved?.watched ?? false;
+    let lastSave = 0;
+    const record = (flush = false) => {
+      if (!videoId || !trackWatch || waitingToResume || !queue.duration) return;
+      const position = queue.time;
+      const now = Date.now();
+      const atWatched = finished && clean && position >= queue.duration * WATCHED_FRACTION && !watched;
+      const changed = position !== lastPosition || (position > 0 && queue.duration !== lastDuration);
+      if (!atWatched && (!changed || (!flush && now - lastSave < 2000))) return;
+      const value = saveWatchProgress(videoId, position, queue.duration, finished && clean);
+      watched = value.watched;
+      lastPosition = position;
+      lastDuration = queue.duration;
+      lastSave = now;
+    };
+    const flush = () => record(true);
+    window.addEventListener('pagehide', flush);
+    recordPosition.current = record;
+    // Delay autoplay only until the scene containing the saved time arrives.
+    const resumeSaved = (position: number) => {
+      queue.seek(position);
+      waitingToResume = false;
+      lastPosition = queue.time;
+      if (autoPlay) queue.play();
+    };
     void Promise.resolve().then(async () => { // deferred so StrictMode's discarded effect can't abort the live stream
       if (!live) return;
       it = stream[Symbol.asyncIterator]();
       setScenes([]); rawCps.current = []; skippedAt.current = []; setDone(false); setError(initialError ?? null); // a re-run (Fast Refresh, new stream) starts from an empty queue
-      if (autoPlay) queue.play();
+      if (autoPlay && !waitingToResume) queue.play();
       try {
         while (live) {
           const next = await it.next();
           if (!live) return;
           if (next.done) break;
           const ev = next.value;
-          if (ev.type === "scene") { queue.enqueue(ev); setScenes(s => [...s, ev]); played = true; }
-          else if (ev.type === "checkpoints") { rawCps.current = [...ev.items].sort((a, b) => a.afterScene - b.afterScene); applyCps(); }
-          else if (ev.scope === "script") { devlog(`script failed ${ev.sceneId}: ${ev.error.message}`); if (!played) setError(plainError(ev.error)); }
+          if (ev.type === "scene") {
+            queue.enqueue(ev); setScenes(s => [...s, ev]); played = true;
+            if (waitingToResume && queue.duration > startAt) resumeSaved(startAt);
+          } else if (ev.type === "checkpoints") { rawCps.current = [...ev.items].sort((a, b) => a.afterScene - b.afterScene); applyCps(); }
+          else if (ev.scope === "script") { clean = false; devlog(`script failed ${ev.sceneId}: ${ev.error.message}`); if (!played) setError(plainError(ev.error)); }
           else {
+            clean = false;
             // Failed its retry too: a 2 s card takes the scene's place in the queue, so order and the audio clock stay consistent.
             devlog(`scene skipped ${ev.sceneId}: ${ev.error.message}`);
             skippedAt.current.push(Number(ev.sceneId.replace("scene-", "")) - 1);
@@ -197,11 +237,25 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
             queue.enqueue(card); setScenes(s => [...s, card]); applyCps();
           }
         }
+        finished = true;
       } catch (e) { if (live) setError(plainError(e)); }
-      finally { if (live) { queue.finish(); setDone(true); if (!played) setError(s => s ?? "Couldn't build this video."); } }
+      finally {
+        if (live) {
+          if (waitingToResume && played) resumeSaved(Math.min(startAt, Math.max(0, queue.duration - .1)));
+          queue.finish(); setDone(true);
+          if (!played) setError(s => s ?? "Couldn't build this video.");
+        }
+      }
     });
-    return () => { live = false; queue.dispose(); void it?.return?.().catch(() => {}); };
-  }, [stream, queue, autoPlay]);
+    return () => {
+      live = false;
+      window.removeEventListener('pagehide', flush);
+      flush();
+      recordPosition.current = () => {};
+      queue.dispose();
+      void it?.return?.().catch(() => {});
+    };
+  }, [stream, queue, autoPlay, videoId, trackWatch]);
 
   useEffect(() => { queue.setRate(speed); }, [queue, speed]);
 
@@ -379,7 +433,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
       else { setSpeedOpen(false); setTab(null); }
     },
     fullscreen: () => { void fullscreen(); },
-    home: onBack,
+    home: back,
   }, true, true);
   useEffect(() => { syncMenu({ player: true, blocked, textbook: !!textbook, checks: checkpoints.length > 0 }); },
     [blocked, textbook, checkpoints.length]);
@@ -429,7 +483,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
 
       <header data-hidden={!chrome || undefined} {...chromeHover}
         className="chrome scrim-top pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start gap-1 px-2 pt-2 pb-8 sm:px-3">
-        <button type="button" aria-label="Back" title="Back" onClick={onBack} className={`${iconBtn} pointer-events-auto`}><Icon icon={ArrowLeft02Icon} /></button>
+        <button type="button" aria-label="Back" title="Back" onClick={back} className={`${iconBtn} pointer-events-auto`}><Icon icon={ArrowLeft02Icon} /></button>
         <div className="min-w-0 flex-1 pt-0.5 [text-shadow:0_1px_8px_rgba(0,0,0,.6)]">
           <p className="truncate text-xs text-fg/60">{kicker}</p>
           <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">{title}</h1>

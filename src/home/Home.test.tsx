@@ -43,13 +43,13 @@ async function upload(container: HTMLElement, path = '/book.pdf') {
   await screen.findByText('Heaps');
   await waitFor(() => expect(screen.queryByText('Tidying section titles…')).toBeNull());
 }
-it('has folders, a dropzone, empty recents and no demo', async () => {
+it('has a dropzone, an empty study desk and no demo', async () => {
   setup();
-  expect(screen.getByRole('heading', { name: 'library' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'All videos' })).toBeTruthy();
   expect(screen.getByTestId('dropzone')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /demo/i })).toBeNull();
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
-  expect(screen.queryByRole('heading', { name: 'Recent videos' })).toBeNull(); // no empty videos block before the first video
+  expect(screen.getByText('No videos yet.')).toBeTruthy();
 });
 it('imports once into durable sources and displays sections without generating on click', async () => {
   const { container, jsonStore, onStart } = setup();
@@ -100,7 +100,7 @@ it('drag selects a contiguous range and pointerup ends it', async () => {
 it('lists saved bundles only and opens the full saved bundle without generating', async () => {
   localStorage.setItem('tangent.recent', JSON.stringify([{ title: 'Ghost' }]));
   const { onOpenVideo, onStart } = setup({ store: fakeVideoStore([video]) });
-  const list = await screen.findByRole('list', { name: 'Recent videos' });
+  const list = await screen.findByRole('list', { name: 'All videos' });
   fireEvent.click(within(list).getByText('Saved heaps'));
   await waitFor(() => expect(onOpenVideo).toHaveBeenCalledWith(expect.objectContaining({ id: 'v1' })));
   expect(onStart).not.toHaveBeenCalled(); expect(screen.queryByText('Ghost')).toBeNull();
@@ -144,7 +144,7 @@ it('creates a course and a folder inside it, imports there, renames and deletes 
   fireEvent.click(screen.getByRole('button', { name: 'Course actions' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Delete course…' }));
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete course' })).getByRole('button', { name: 'Delete course' }));
-  await screen.findByRole('heading', { name: 'library' });
+  await screen.findByRole('heading', { name: 'All videos' });
   expect(screen.getByRole('button', { name: /^book.pdf/ })).toBeTruthy();
   expect((jsonStore.data.get('library') as { sources: unknown[] }).sources).toHaveLength(1);
 });
@@ -239,8 +239,8 @@ it('shows honest progress while ingest is pending', async () => {
   const { container } = setup();
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
   fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [{ name: 'book.pdf', path: '/book.pdf' }] } });
-  expect((await screen.findByRole('status')).textContent).toContain('Reading 12 pages · ~8 s');
-  expect((screen.getByRole('progressbar') as HTMLProgressElement).value).toBe(.4);
+  expect(await screen.findByText('Reading 12 pages · ~8 s')).toBeTruthy();
+  expect((screen.getByRole('progressbar', { name: 'Reading book.pdf' }) as HTMLProgressElement).value).toBe(.4);
 });
 
 it('shows parser titles while tidying, retains partial success and retries only missing titles', async () => {
@@ -279,7 +279,7 @@ it('opens a Settings screen, persists playback defaults, and returns to the libr
   expect(screen.getByText(/^Version /)).toBeTruthy();
   expect(screen.getByText('Updates are available in the installed app')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Home' }));
-  expect(screen.getByRole('heading', { name: 'library' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'All videos' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   expect((screen.getByLabelText(/^Speed/) as HTMLSelectElement).value).toBe('1.5');
 });
@@ -308,7 +308,7 @@ it('multi-drops PDFs immediately, skips duplicates and rejects other files while
   await screen.findByText('c.pdf');
   await waitFor(() => expect(screen.getAllByText(/Queued/).length).toBeGreaterThan(1));
   expect(screen.getByRole('button', { name: 'Add files' })).toBeTruthy();
-  expect(screen.getByRole('list', { name: 'Recent videos' })).toBeTruthy();
+  expect(screen.getByRole('list', { name: 'All videos' })).toBeTruthy();
   await act(async () => { finish(ir); });
   await waitFor(() => expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/b.PDF', '/c.pdf']));
   expect((preparedStore.data.get('library') as { sources: unknown[] }).sources).toHaveLength(4);
@@ -322,6 +322,7 @@ it('multi-selects into the current folder and failure leaves the next file usabl
   const input = container.querySelector('input[type="file"]') as HTMLInputElement;
   expect(input.multiple).toBe(true);
   fireEvent.change(input, { target: { files: [{ name: 'a.pdf', path: '/a.pdf' }, { name: 'b.pdf', path: '/b.pdf' }] } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sources' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Retry a.pdf' }));
   await waitFor(() => expect(vi.mocked(loadIr)).toHaveBeenCalledTimes(3));
   expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/b.pdf', '/a.pdf']);
@@ -399,7 +400,7 @@ it('resumes unfinished library sources at startup without opening them', async (
   await screen.findByText(/Ready/);
   expect(loadIr).toHaveBeenCalledTimes(1);
   expect(pdfPreview).toHaveBeenCalledWith('/unfinished.pdf');
-  expect(screen.getByRole('heading', { name: 'library' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'All videos' })).toBeTruthy();
 });
 
 it('library shortcuts open the new course sheet, file picker and Settings', async () => {
@@ -413,7 +414,7 @@ it('library shortcuts open the new course sheet, file picker and Settings', asyn
   fireEvent.keyDown(window, { key: ',', ctrlKey: true });
   expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
   fireEvent.keyDown(window, { key: '[', ctrlKey: true });
-  expect(screen.getByRole('heading', { name: 'library' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'All videos' })).toBeTruthy();
 });
 it('accepts slides and Word docs and still rejects other files', async () => {
   setup();
@@ -465,4 +466,42 @@ it('does not re-transcribe a restored photo on launch; Transcribe again does it 
   fireEvent.click(again);
   await waitFor(() => expect(vi.mocked(loadIr).mock.calls.map(c => c[0])).toEqual(['/notes.jpg']));
   expect(screen.queryByRole('button', { name: 'Transcribe notes.jpg again' })).toBeNull();
+});
+
+it('defaults to the course map, opens a preselected section, and switches to the playlist in Settings', async () => {
+  const source = { ...sourceFor('/book.pdf'), folderId: 'stat' };
+  const jsonStore = memoryJsonStore({
+    library: { folders: [{ id: 'stat', name: 'Statistics', emoji: '', openedAt: 1 }], sources: [source] },
+    [`ir-${source.id}`]: { ...ir, outline_version: 1 },
+    [`titles-${source.id}`]: { signature: JSON.stringify(flat.map(s => [s.id, s.title])), titles: flat.map(s => s.title) },
+  });
+  setup({ jsonStore, store: fakeVideoStore([video]) });
+  const sidebar = within(screen.getByRole('navigation', { name: 'Library' }));
+  fireEvent.click(await sidebar.findByRole('button', { name: 'Statistics' }));
+  expect(await screen.findByText('1 of 2 sections made · 0 watched')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Make Heapify' }));
+  expect((screen.getByRole('treeitem', { name: /Heapify/ })).getAttribute('aria-selected')).toBe('true');
+  expect(provider.complete).not.toHaveBeenCalled();
+  fireEvent.click(sidebar.getByRole('button', { name: 'Settings' }));
+  const choice = screen.getByLabelText('Course page') as HTMLSelectElement;
+  expect(choice.value).toBe('map');
+  fireEvent.change(choice, { target: { value: 'playlist' } });
+  fireEvent.click(sidebar.getByRole('button', { name: 'Statistics' }));
+  expect(within(screen.getByRole('list', { name: 'Lessons' })).getByText('Saved heaps')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Resume lesson 1' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Sources' }));
+  expect(screen.getByRole('button', { name: /^book.pdf/ })).toBeTruthy();
+  fireEvent.click(sidebar.getByRole('button', { name: 'Settings' }));
+  expect((screen.getByLabelText('Course page') as HTMLSelectElement).value).toBe('playlist');
+  fireEvent.change(screen.getByLabelText('Course page'), { target: { value: 'map' } });
+  fireEvent.click(sidebar.getByRole('button', { name: 'Statistics' }));
+  expect(screen.getByRole('region', { name: 'Course map' })).toBeTruthy();
+});
+
+it('shows failed uploads in a course on Home', async () => {
+  const source = { ...sourceFor('/book.pdf'), folderId: 'stat' };
+  vi.mocked(loadIr).mockRejectedValueOnce(new Error('bad PDF'));
+  setup({ jsonStore: memoryJsonStore({ library: { folders: [{ id: 'stat', name: 'Statistics', emoji: '', openedAt: 1 }], sources: [source] } }) });
+  const uploads = await screen.findByRole('region', { name: 'Uploads' });
+  expect(await within(uploads).findByRole('button', { name: 'Retry book.pdf' })).toBeTruthy();
 });

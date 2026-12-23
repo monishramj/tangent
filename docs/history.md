@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-23 Ported the chalk film engine into the motion package with SVG sanitisation, lazy LaTeX glyphs and deterministic audio-time playback.
 - 2026-11-18 Antigravity selectable as experimental: sandboxed, tool calls killed on sight, warning in setup. Released as v0.2.1.
 - 2026-11-18 Checkpoints get a 300 s timeout so long multi-PDF videos still get them.
 - 2026-11-18 Skip cards play again (CSP allowed `data:` audio); each video gets a fresh AudioContext after a silent-playback report.
@@ -8,6 +9,7 @@
 
 Verbatim dated narrative moved out of `CLAUDE.md` (T1, 2026-11-15). Newest first. Prepend one line per finished task.
 
+- 2026-12-23 Library: searchable study desk, default Course map with an optional Playlist, cached outlines, and local watch progress.
 - 2026-12-07 Library leads with videos (one row of cards), courses/folders drawn as the old folder art (smaller), folding section outline, colour emoji.
 - 2026-12-07 Desktop library: persistent sidebar (Home, Courses > folders, Settings; not on the player), dense rows, right-click menus, arrow keys, drag files onto courses/folders, drop-anywhere import; folders become courses with one level of sub-folders (`parentId`).
 - 2026-11-18 Source menu: move-to-folder as menu items (select was unusable), Delete source (with its videos, file kept).
