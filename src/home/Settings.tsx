@@ -1,11 +1,9 @@
 import { plainError } from '../plainError';
 import { useEffect, useState } from "react";
-import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
-import Icon from "@/components/Icon";
 import TextField from "@/components/ui/TextField";
 import Select from "@/components/ui/Select";
 import { hasGiphyKey, saveGiphyKey } from "@/media/giphy";
-import { LibraryShell } from "./LibraryView";
+import { Toolbar } from "./Shell";
 import { getVersion } from "@tauri-apps/api/app";
 import { checkForUpdate, installUpdate } from "@/update";
 import { version } from "../../package.json";
@@ -24,7 +22,7 @@ function read(key: string, fallback: string) {
   try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
 }
 
-export default function Settings({ onBack }: { onBack: () => void }) {
+export default function Settings() {
   const [section, setSection] = useState<typeof sections[number]>("General");
   const [speed, setSpeed] = useState(() => { const value = read('tangent.speed', '1'); return speeds.includes(Number(value)) ? value : '1'; });
   const [cc, setCc] = useState(() => read('tangent.cc', 'on') !== 'off');
@@ -33,9 +31,9 @@ export default function Settings({ onBack }: { onBack: () => void }) {
     try { localStorage.setItem(key, value); setError(''); return true; }
     catch { setError("Couldn't save playback defaults on this computer."); return false; }
   };
-  return <LibraryShell onHome={onBack} wide>
-    <button className="tl-back" onClick={onBack}><Icon icon={ArrowLeft01Icon} size={16} />Home</button>
-    <div className="tl-heading"><div><h1>Settings</h1><p>Make yourself at home.</p></div></div>
+  return <div className="tl-page">
+    <Toolbar />
+    <div className="tl-heading"><h1>Settings</h1><p>Make yourself at home.</p></div>
     <div className="tl-settings-layout">
       <nav className="tl-settings-nav" aria-label="Settings sections">{sections.map(name => <button type="button" key={name} aria-current={section === name ? 'page' : undefined} aria-controls={`settings-${sections.indexOf(name)}`} onClick={() => setSection(name)}>{name}</button>)}</nav>
       <div className="tl-settings">
@@ -51,7 +49,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
       <div id="settings-5" hidden={section !== 'Developer'}><DeveloperSetting /></div>
       </div>
     </div>
-  </LibraryShell>;
+  </div>;
 }
 
 function ProviderSetting() {

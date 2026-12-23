@@ -55,6 +55,8 @@ export interface FolderProps {
   closeOnOutsideClick?: boolean;
   theme?: 'dark' | 'light';
   className?: string;
+  /** Tangent: the caption next to it is the control; the art stays clickable but out of the tab order and accessibility tree. */
+  decorative?: boolean;
   style?: CSSProperties;
   children?: ReactNode;
 }
@@ -1201,6 +1203,7 @@ const Folder = ({
   closeOnOutsideClick = true,
   theme = 'dark',
   className = '',
+  decorative = false,
   style,
   children
 }: FolderProps) => {
@@ -2266,10 +2269,11 @@ const Folder = ({
           perspective: 'var(--folder-depth)',
           perspectiveOrigin: 'calc(var(--folder-w) / 2) calc(var(--folder-tab-h) + var(--folder-h) / 2)'
         }}
-        role="button"
-        tabIndex={0}
-        aria-expanded={isOpen}
-        aria-label={label ? `${label} folder` : 'Folder'}
+        role={decorative ? undefined : 'button'}
+        tabIndex={decorative ? -1 : 0}
+        aria-hidden={decorative || undefined}
+        aria-expanded={decorative ? undefined : isOpen}
+        aria-label={decorative ? undefined : label ? `${label} folder` : 'Folder'}
         onClick={toggle}
         onKeyDown={event => {
           if (event.target !== event.currentTarget) return;
