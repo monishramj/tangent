@@ -1,0 +1,50 @@
+LAYOUT
+col
+  title head "Where can a block go?"
+  text kind "two-way set associative"
+  row
+    cache c 4 "0 8 0 6 8"
+    col
+      text s0 "set 0"
+      text s1 "set 1"
+  text note "0, 8, 6 all pick the top pair"
+
+STEPS
+1 "cache has four slots" show head
+1 "cache has four slots" show c
+1 "four slots" ways c 1
+1 "zero" next c
+1 "eight" next c
+1 "zero, six" next c
+1 "six" next c
+1 "then eight" next c
+2 "two slots never hold" pulse c.1
+2 "two slots never hold" pulse c.3
+2 "stuck in one place" pulse c.0
+3 "same cache and requests" pulse c
+3 "choice of two slots" ways c 2
+3 "belong to the top" show note
+3 "top pair" pulse c.0
+3 "top pair" pulse c.1
+4 "Now" next c
+4 "eight can sit beside" next c
+4 "zero is still there" next c
+5 "six arrives" hide note
+5 "six arrives" next c
+5 "unused longest" pulse c.1
+5 "ask for it" next c
+6 "two-way set associative cache" show kind
+6 "each pair" show s0
+6 "each pair" show s1
+6 "picks the set" pulse s0
+6 "either place" pulse c.0
+6 "either place" pulse c.1
+7 "merge the pairs" hide s0
+7 "merge the pairs" hide s1
+7 "merge the pairs" set kind "fully associative: one set of four"
+7 "merge the pairs" ways c 4
+7 "any block" next c
+7 "go anywhere" next c
+7 "This time" next c
+7 "six simply takes" next c
+7 "eight is still waiting" next c

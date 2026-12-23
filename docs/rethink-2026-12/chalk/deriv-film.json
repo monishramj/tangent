@@ -1,0 +1,114 @@
+{
+ "title": "Steepness at a single point",
+ "drawings": [
+  {
+   "id": "curve",
+   "what": "A thick white bowl-shaped curve, y = x squared, on two thin grey axes.",
+   "parts": [
+    "bowl",
+    "axes"
+   ]
+  },
+  {
+   "id": "points",
+   "what": "A solid round dot fixed on the curve at x = 1, and a hollow ring, the neighbour, that slides along the curve.",
+   "parts": [
+    "dot",
+    "ring"
+   ]
+  },
+  {
+   "id": "secant",
+   "what": "A long thin straight stick through the dot and the ring, with a flat foot and an upright riser forming a step triangle beneath it.",
+   "parts": [
+    "stick",
+    "run",
+    "rise",
+    "slope_readout"
+   ]
+  },
+  {
+   "id": "tangent",
+   "what": "The same long stick resting against the outside of the bowl, touching it only at the solid dot.",
+   "parts": [
+    "stick",
+    "touch_point"
+   ]
+  },
+  {
+   "id": "slope_line",
+   "what": "A second pair of axes below the bowl, holding a straight slanted line that passes through the middle.",
+   "parts": [
+    "tracer",
+    "line",
+    "guide"
+   ]
+  },
+  {
+   "id": "tangenter",
+   "what": "A white stick figure with a big round head, large beside the curve.",
+   "parts": [
+    "arms",
+    "legs"
+   ]
+  }
+ ],
+ "beats": [
+  {
+   "say": "One point has no climb and no run, yet a curve has an exact steepness right there.",
+   "treatment": "drawing",
+   "see": "The bowl draws itself on the axes. The solid dot lands on its right side and pulses in the accent colour. The view eases in until the dot sits large, with the curve sweeping through it.",
+   "breath": 1.0,
+   "during_breath": "The dot sits alone on the curve while a small stick tries several tilts through it, unable to settle."
+  },
+  {
+   "say": "Slope takes two points, so borrow a neighbour, draw a line through both, and divide climb by run.",
+   "treatment": "drawing",
+   "see": "The hollow ring pops onto the curve further right, at x = 2. The stick passes through dot and ring. The flat foot labelled 'run' grows first, then the upright labelled 'climb', each in the accent colour as it is named. A live readout shows slope 3.",
+   "breath": 0.6,
+   "during_breath": "The climb tips over and lines up against the run, showing it is three times as long."
+  },
+  {
+   "say": "That's only the average across the gap, so push the neighbour closer.",
+   "treatment": "mascot",
+   "see": "The Tangenter leans his shoulder into the accent-coloured ring and shoves it down the curve toward the dot. The stick swings and the step triangle shrinks. The readout falls from 3 to 2.1, and he pauses there.",
+   "breath": 2.5,
+   "during_breath": "He pushes again, slowly. The view zooms in on the tiny triangle as the readout ticks from 2.1 to 2.01."
+  },
+  {
+   "say": "The slope isn't drifting just anywhere; it's homing in on two.",
+   "treatment": "graph",
+   "see": "Beside the zoomed curve, a short number track holds three marks at 3, 2.1 and 2.01, landing one after another and crowding toward an empty accent-coloured notch labelled 2.",
+   "breath": 1.5,
+   "during_breath": "The stick eases through its last small swing while the marks bunch up against the notch."
+  },
+  {
+   "say": "The line it's settling into is the tangent, and its steepness, the limit of all those slopes, is called the derivative.",
+   "treatment": "math",
+   "see": "The view pulls back. The ring merges toward the dot and the stick comes to rest as the tangent, grazing the bowl, in the accent colour. Below it the single equation appears: f′(x) = lim(h→0) [f(x+h) − f(x)] / h, with a brace under the gap h.",
+   "breath": 1.0,
+   "during_breath": "The gap h in the equation glows as a faint ghost ring glides into the dot on the curve."
+  },
+  {
+   "say": "But you can't slam the gap shut, or you're dividing nothing by nothing, so for x squared, keep it open, tidy the top, and cancel first.",
+   "treatment": "math",
+   "see": "The ring jumps onto the dot, the triangle collapses, the stick goes loose and the readout shows 0/0. The ring springs back out. One equation, ((x+h)² − x²) / h, turns into (2xh + h²) / h as the x² terms cancel. Then one h, in the accent colour, lifts from each top term and from the bottom and strikes out, leaving 2x + h.",
+   "breath": 1.5,
+   "during_breath": "The remaining terms slide together and settle as 2x + h, beside the curve with its gap still open."
+  },
+  {
+   "say": "Now the gap can safely vanish, leaving twice x.",
+   "treatment": "math",
+   "see": "The ring glides into the dot. In step with it, the lone h in 2x + h, marked in the accent colour, shrinks away to leave 2x. The stick settles as the tangent and the readout reads 2.",
+   "breath": 1.0,
+   "during_breath": "The finished 2x holds still next to the tangent."
+  },
+  {
+   "say": "That answers every point at once, and the steepness turns out to be a straight line of its own.",
+   "treatment": "mascot",
+   "see": "The second axes open below the bowl. The Tangenter carries the tangent stick along the curve from left to right, tilting it to fit. Directly below, an accent-coloured tracer plots its slope, under the axis on the left, on it at the bottom, above it on the right, drawing the straight line labelled f′(x) = 2x.",
+   "breath": 2.0,
+   "during_breath": "He finishes the walk, and faint guides link three spots on the bowl (x = 0, 1, 2) to heights 0, 2 and 4 on the straight line."
+  }
+ ]
+}

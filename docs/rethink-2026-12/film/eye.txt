@@ -1,0 +1,11 @@
+Read the image sheet.png : 24 frames of an animated explainer, each with its time above it. Bottom strip of every frame is left empty on purpose for captions.
+Narration by time:
+0.0-3.4 s: You probably already own a cell shaped to grab a germ you've never met.
+3.8-11.0 s: A vaccine finds that cell using a harmless piece of the germ, or instructions for making one, that can't cause disease.
+11.4-15.8 s: Near the jab, a sentinel cell swallows it and carries it to a lymph node to show around.
+16.2-21.8 s: You have billions of B cells, each with one randomly shaped receptor, and a few just happen to fit.
+22.2-29.3 s: If a helper T cell confirms the match, that B cell divides and divides, and most copies pump out loose versions of its receptor.
+29.7-35.0 s: These antibodies cling to the germ, keeping it out of your cells and marking it for destruction.
+35.4-44.0 s: The first time, all that takes a week or two. Afterwards most of those cells die, but some stay, remembering.
+44.4-51.3 s: So when the real germ arrives, they respond within days, with more and better antibody, often before you feel ill.
+You are the last check before release. List only mistakes a viewer would notice: a thing in the wrong place for what is being said, a frame that is nearly empty or whose subject is tiny, a subject cropped awkwardly, a label on top of something, leftovers from an earlier idea. Be concrete. At most 8 lines, worst first, each: TIME | what is wrong | what it should look like. If a frame is fine say nothing about it.

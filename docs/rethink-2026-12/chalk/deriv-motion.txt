@@ -1,0 +1,160 @@
+**PLACE**
+```
+axes ax 0 800 800 800 -2.3 2.7 -0.4 4.6
+plot crv ax "x^2" -2.1 2.13
+dot d crv 1
+dot r crv 2 ring
+dot g crv 1.6 ring
+through sec d r 600
+tangent tn d 600
+step tri d r "run" "climb"
+line s1 #F5F5F4 "M 58 576 L 198 576"
+line s2 #F5F5F4 "M 88 646 L 168 506"
+line loose #F5F5F4 "M 58 606 L 198 546"
+line thrice #F5F5F4 "M 128 656 L 280 656 M 296 656 L 440 656 M 456 656 L 600 656"
+num nsl 620 240 56 "slope {slope sec 2}"
+num nt 620 240 56 "slope {slope tn}"
+label z0 620 240 56 "0 / 0"
+point gnd 490 736
+piece mascot mascot 490 736 1.4
+
+line track #6F6F6D "M 380 600 L 1230 600"
+line m3 #F5F5F4 "M 1200 560 L 1200 600"
+line m21 #F5F5F4 "M 480 560 L 480 600"
+line m201 #F5F5F4 "M 408 560 L 408 600"
+line notch #F5F5F4 "M 388 606 L 388 630 L 412 630 L 412 606"
+label l3 1200 510 56 "3"
+label l21 510 510 56 "2.1"
+label l201 400 420 56 "2.01"
+label l2 400 700 56 "2"
+
+math eq 1000 400 90 "f'(x)=\lim_{h\to 0}\frac{f(x+h)-f(x)}{\underbrace{[[gap|h]]}}"
+math e1 1000 420 100 "\frac{(x+h)^2-x^2}{h}"
+math e2 1000 420 100 "\frac{2x[[a|h]]+[[b|h]]\cdot h}{[[c|h]]}"
+math e3 1000 420 110 "2x+[[last|h]]"
+math e4 1000 420 110 "2x"
+
+axes axb 2500 500 1200 500 -2.3 2.3 -0.3 4.6
+plot bowl axb "x^2" -2 2.13
+dot m bowl -1.8
+tangent tm m 320
+axes ax2 2500 940 1200 400 -2.3 2.3 -4.2 4.6
+plot dp ax2 "2x" -1.8 2 with tr
+dot tr dp -1.8
+piece mc mascot 2030 139 1.3
+math fl 3370 740 100 "f'(x)=2x"
+line q0 #F5F5F4 "M 2500 469 L 2500 749"
+line q1 #F5F5F4 "M 2761 367 L 2761 658"
+line q2 #F5F5F4 "M 3022 61 L 3022 567"
+```
+
+**STEPS**
+```
+1 One point cam 0 420 0.95
+1 One point show ax
+1 point has no show crv
+1 climb and no show d
+1 yet a curve light d
+1 an exact steepness cam 128 540 1.7
+1 right there pulse d
+1 end+0.1 show s1
+1 end+0.7 hide s1
+1 end+0.7 show s2
+
+2 Slope takes hide s2
+2 Slope takes dim d
+2 Slope takes cam 250 450 0.95
+2 borrow a neighbour show r
+2 borrow a neighbour light r
+2 draw a line show sec
+2 through both show tri
+2 through both on tri.run
+2 through both dim r
+2 and divide on tri.rise
+2 and divide light tri.rise
+2 by run dim tri.rise
+2 by run light tri.run
+2 end+0.1 show nsl
+2 end+0.5 show thrice
+
+3 That's only hide thrice
+3 That's only dim tri.run
+3 That's only cam 250 320 0.85
+3 That's only show mascot at gnd
+3 the average light sec
+3 across the gap look mascot r
+3 so push dim sec
+3 so push light r
+3 so push mood mascot carry
+3 the neighbour closer move r 1.1 2.2
+3 the neighbour closer slide mascot -70 0
+3 end+0.2 cam 180 420 1.1
+3 end+1.0 move r 1.01 1.4
+
+4 The slope hide mascot
+4 The slope dim r
+4 The slope cam 420 440 0.95
+4 drifting show track m3 l3
+4 just anywhere show m21 l21
+4 it's homing show m201 l201
+4 on two show notch l2
+4 on two light notch
+4 end+0.3 move r 1.004 1.0
+
+5 The line dim notch
+5 The line hide track m3 m21 m201 notch l3 l21 l201 l2 nsl
+5 The line cam 550 430 0.8
+5 settling into move r 1.001 1.0
+5 is the tangent show tn
+5 is the tangent hide sec r tri
+5 is the tangent light tn
+5 the limit of all show eq
+5 end+0.1 dim tn
+5 end+0.1 light eq.gap
+5 end+0.1 show g
+5 end+0.3 move g 1.0 0.7
+
+6 But you hide eq g tn
+6 But you off tri.run
+6 But you off tri.rise
+6 But you move r 1.7 0.5
+6 can't slam show r sec tri
+6 the gap shut move r 1.0 0.7
+6 dividing nothing hide sec r tri
+6 dividing nothing show loose
+6 dividing nothing show z0
+6 by nothing shake loose
+6 for x squared hide loose z0
+6 for x squared show r e1
+6 for x squared move r 1.7 0.8
+6 keep it open show sec tri nsl
+6 tidy the top morph e1 e2
+6 and cancel light e1.a
+6 cancel first dim e1.a
+6 cancel first light e1.c
+6 end+0.2 morph e1 e3
+6 end+1.0 light e1.last
+
+7 Now the gap light e1.last
+7 can safely move r 1.0 1.4
+7 leaving twice morph e1 e4
+7 leaving twice hide nsl
+7 leaving twice show nt
+7 twice x hide sec r tri
+7 twice x show tn
+
+8 That answers hide e1 nt tn d crv ax
+8 That answers cam 2500 435 0.7
+8 That answers show axb bowl
+8 every point show m tm
+8 every point show mc at m
+8 every point mood mc carry
+8 at once show ax2
+8 at once put mc m
+8 and the steepness show tr dp
+8 and the steepness light tr
+8 turns out move m 2 3.0
+8 turns out move tr 2 3.0
+8 of its own show fl
+8 end+0.5 show q0 q1 q2
+```

@@ -1,0 +1,174 @@
+PLACE
+piece hero bcell 480 950 1.4
+piece germ germ 1103 612 0.8
+line f1 #6F6F6D "M-240 100 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M-220 80 v-14 l-10 -12 m10 12 l10 -12 M0 100 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M20 80 v-24 h-12 h24 M240 100 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M260 80 v-14 h-10 v-12 m10 12 h10 v-12 M480 100 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M500 80 v-14 q-14 0 -10 -14 m10 14 q14 0 10 -14 M720 100 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M740 80 v-14 l-12 -4 m12 4 l8 -16 M960 100 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M980 80 v-18 l-10 -10 l10 -10 l10 10 l-10 10 M1200 100 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1220 80 v-24 h-12 h24 M1440 100 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1460 80 v-14 l-10 -12 m10 12 l10 -12 M1680 100 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1700 80 v-14 h-10 v-12 m10 12 h10 v-12"
+line f2 #6F6F6D "M-120 310 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M-100 290 v-14 h-10 v-12 m10 12 h10 v-12 M120 310 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M140 290 v-14 q-14 0 -10 -14 m10 14 q14 0 10 -14 M360 310 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M380 290 v-24 h-12 h24 M600 310 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M620 290 v-18 l-10 -10 l10 -10 l10 10 l-10 10 M840 310 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M860 290 v-14 l-10 -12 m10 12 l10 -12 M1080 310 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1100 290 v-14 l-12 -4 m12 4 l8 -16 M1320 310 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1340 290 v-14 h-10 v-12 m10 12 h10 v-12 M1560 310 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1580 290 v-14 q-14 0 -10 -14 m10 14 q14 0 10 -14 M1800 310 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1820 290 v-24 h-12 h24"
+line f3 #6F6F6D "M-240 520 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M-220 500 v-14 q-14 0 -10 -14 m10 14 q14 0 10 -14 M0 520 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M20 500 v-14 l-12 -4 m12 4 l8 -16 M240 520 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M260 500 v-18 l-10 -10 l10 -10 l10 10 l-10 10 M480 520 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M500 500 v-14 h-10 v-12 m10 12 h10 v-12 M720 520 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M740 500 v-24 h-12 h24 M960 520 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M980 500 v-14 q-14 0 -10 -14 m10 14 q14 0 10 -14 M1200 520 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1220 500 v-14 l-10 -12 m10 12 l10 -12 M1440 520 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1460 500 v-18 l-10 -10 l10 -10 l10 10 l-10 10 M1680 520 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1700 500 v-14 l-12 -4 m12 4 l8 -16"
+line f4 #6F6F6D "M-120 730 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M-100 710 v-24 h-12 h24 M120 730 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M140 710 v-14 l-10 -12 m10 12 l10 -12 M360 730 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M380 710 v-14 l-12 -4 m12 4 l8 -16 M840 730 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M860 710 v-14 h-10 v-12 m10 12 h10 v-12 M1080 730 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1100 710 v-18 l-10 -10 l10 -10 l10 10 l-10 10 M1320 730 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1340 710 v-14 q-14 0 -10 -14 m10 14 q14 0 10 -14 M1560 730 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1580 710 v-24 h-12 h24 M1800 730 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1820 710 v-14 l-10 -12 m10 12 l10 -12"
+line f5 #6F6F6D "M-240 940 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M-220 920 v-18 l-10 -10 l10 -10 l10 10 l-10 10 M0 940 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M20 920 v-14 h-10 v-12 m10 12 h10 v-12 M240 940 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M260 920 v-24 h-12 h24 M480 940 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M500 920 v-14 l-10 -12 m10 12 l10 -12 M720 940 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M740 920 v-14 q-14 0 -10 -14 m10 14 q14 0 10 -14 M960 940 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M980 920 v-14 l-12 -4 m12 4 l8 -16 M1200 940 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1220 920 v-14 h-10 v-12 m10 12 h10 v-12 M1440 940 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1460 920 v-24 h-12 h24 M1680 940 a20 20 0 1 0 40 0 a20 20 0 1 0 -40 0 M1700 920 v-18 l-10 -10 l10 -10 l10 10 l-10 10"
+piece tiny bcell 740 765 0.25
+piece bg germ 3500 800 0.9
+piece ag antigen 3130 650 1.5
+line needle #F5F5F4 "M3020 360 H3240 V680 H3150 L3130 770 L3110 680 H3020 Z M3130 360 V290 M3080 290 H3180"
+piece sc scout 2760 780 1.2
+piece node node 4800 950 1
+piece sc2 scout 4600 780 0.9
+piece b2 bcell 4700 800 0.9
+piece ag2 antigen 4655 360 0.8
+point seat 4655 540
+piece helper helper 5060 826 1
+piece c1 bcell 4750 660 0.5
+piece c2 bcell 4830 660 0.5
+piece c3 bcell 4700 860 0.5
+piece c4 bcell 4880 860 0.5
+piece c5 bcell 4520 660 0.5
+piece c6 bcell 5060 660 0.5
+piece c7 bcell 4700 460 0.5
+piece c8 bcell 4880 460 0.5
+piece c9 bcell 4520 460 0.5
+piece c10 bcell 5060 460 0.5
+piece c11 bcell 4520 860 0.5
+piece c12 bcell 5060 860 0.5
+piece pl plasma 6300 440 1
+piece g3 germ 6800 880 0.5
+piece ab1 antibody 6500 540 0.6
+piece ab2 antibody 6500 540 0.6
+piece ab3 antibody 6500 540 0.6
+piece ab4 antibody 6500 540 0.6
+point t1 6750 640
+point t2 6870 620
+point t3 6950 735
+point t4 6945 855
+piece body body_cell 7400 900 0.8
+piece m mascot 6500 880 2
+point sit 6300 880
+line wrap #F5F5F4 "M6700 735 a230 230 0 1 0 460 0 a230 230 0 1 0 -460 0"
+line axes #6F6F6D "M8550 200 V600 H10000"
+line flat #F5F5F4 "M8560 597 H8800"
+line hump #F5F5F4 "M8800 597 C8920 597 8950 500 9050 500 C9150 500 9180 597 9300 597"
+label first 9050 645 38 "first meeting"
+piece k1 bcell 8790 850 0.25
+piece k2 bcell 8900 850 0.25
+piece k3 bcell 9010 850 0.25
+piece k4 bcell 9120 850 0.25
+piece k5 bcell 9230 850 0.25
+piece k6 bcell 9340 850 0.25
+piece mm1 memory 8870 890 0.5
+piece mm2 memory 9030 890 0.5
+piece mm3 memory 9190 890 0.5
+label memo 9030 940 36 "memory cells"
+piece g4 germ 9500 597 0.35
+point high 9500 370
+point land 9500 597
+line rise #F5F5F4 "M9300 597 H9560 C9680 597 9700 240 9920 220"
+piece a5 antibody 9420 460 0.45
+piece a6 antibody 9580 460 0.45
+piece a7 antibody 9400 590 0.45
+piece a8 antibody 9600 590 0.45
+
+STEPS
+1 "You probably" cam 800 600 1.05
+1 "You probably" show hero
+1 "cell that fits" light hero.receptor
+1 "germ you've never" show germ
+1 end+0.1 slide germ -240 10
+1 end+0.9 pulse hero
+2 "But it's" hide germ
+2 "very few" hide hero
+2 "very few" show tiny
+2 "very few" light tiny.receptor
+2 "among billions" cam 800 600 0.7
+2 "among billions" show f1 f2 f3 f4 f5
+3 "So a vaccine" cam 3100 580 1
+3 "So a vaccine" show bg
+3 "harmless piece" light ag
+3 "harmless piece" show ag
+3 "of the germ" hide bg
+3 "instructions for building" show needle
+3 end+0.1 hide needle
+4 "A scout cell" show sc
+4 "swallows that piece" put ag sc.hold
+4 "carries it" hide ag sc
+4 "carries it" cam 4800 620 1
+4 "carries it" show node sc2
+4 "a lymph node" put sc2 node.middle
+4 "holds bits" on sc2.glowfragments
+4 "holds bits" light sc2.glowfragments
+4 end+0.8 pulse sc2
+5 "When the right" dim sc2.glowfragments
+5 "When the right" hide sc2
+5 "When the right" show b2 ag2
+5 "cell fits" put ag2 seat
+5 "cell fits" light b2.receptor
+5 "a helper" show helper
+5 "helper agrees" slide helper -124 0
+5 "helper agrees" dim b2.receptor
+5 "helper agrees" light helper.tab
+5 "copies itself" dim helper.tab
+5 "copies itself" light b2
+5 "into a crowd" hide helper ag2 b2
+5 "into a crowd" show c1 c2
+5 "into a crowd" light c1
+5 "into a crowd" slide c1 -50 0
+5 "into a crowd" slide c2 50 0
+5 end+0.2 show c3 c4
+5 end+0.8 show c5 c6 c7 c8
+5 end+1.3 show c9 c10 c11 c12
+6 "Most of them" cam 6900 600 0.95
+6 "Most of them" show pl g3 body
+6 "pour out" dim c1
+6 "loose copies" show ab1 ab2 ab3 ab4
+6 "loose copies" light ab1
+6 "loose copies" light ab2
+6 "loose copies" light ab3
+6 "loose copies" light ab4
+6 "called antibodies" put ab1 t1
+6 "called antibodies" put ab2 t2
+6 "which stick" put ab3 t3
+6 "which stick" put ab4 t4
+6 "to a germ" show m
+6 "to a germ" look m g3
+6 "to a germ" mood m point
+6 "keep it out" slide m 130 0
+6 "keep it out" slide g3 130 0
+6 "keep it out" slide ab1 130 0
+6 "keep it out" slide ab2 130 0
+6 "keep it out" slide ab3 130 0
+6 "keep it out" slide ab4 130 0
+6 end+0.1 slide m -90 0
+6 end+0.8 slide m 90 0
+6 end+1.1 shake g3
+6 end+1.4 put m sit
+6 end+1.4 mood m shock
+6 end+1.7 hide body
+6 end+1.9 show wrap
+7 "The first time" cam 9250 600 1
+7 "The first time" show axes flat k1 k2 k3 k4 k5 k6
+7 "this takes" show hump
+7 "this takes" light hump
+7 "week or two" show first
+7 end+0.6 hide k1 k5 k6
+8 "A few" hide k2 k3 k4
+8 "A few" show mm1 mm2 mm3
+8 "A few" dim hump
+8 "stick around" light mm1.double_ring
+8 "stick around" light mm2.double_ring
+8 "stick around" light mm3.double_ring
+8 "sometimes for life" show memo
+8 "so when the" show g4 at high
+8 "real germ arrives" put g4 land
+8 "answer within days" dim mm1
+8 "answer within days" dim mm2
+8 "answer within days" dim mm3
+8 "answer within days" show rise
+8 "answer within days" light rise
+8 end+0.7 dim rise
+8 end+0.7 show a5 a6 a7 a8
+8 end+0.7 light a5
+8 end+0.7 light a6
+8 end+0.7 light a7
+8 end+0.7 light a8
+8 end+1.4 shake g4
+8 end+1.7 off g4.stalks
+8 end+1.8 kick g4 right
+8 end+1.8 hide a5 a6 a7 a8

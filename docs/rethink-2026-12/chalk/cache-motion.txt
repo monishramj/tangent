@@ -1,0 +1,157 @@
+PLACE
+piece cache cache 800 720 1
+piece q queue 800 295 1
+piece m1 tick 580 385 1
+piece m2 tick 690 385 1
+piece m3 tick 800 385 1
+piece m4 tick 910 385 1
+piece m5 tick 1020 385 1
+piece rail rail 395 422 0.75
+piece c circle 395 330 0.95
+piece t triangle 395 330 0.95
+piece d diamond 935 658 0.9
+piece r triangle 800 392 0.8
+piece p1 probe 395 868 1
+piece p2 probe 665 868 1
+piece p3 probe 935 868 1
+piece p4 probe 1205 868 1
+piece tg mascot 1235 436 1.4
+piece big mascot 800 1246 1.9
+piece hop mascot 2460 350 1.15
+point top 395 330
+label l1 800 790 54 "cache"
+label l2 800 790 54 "direct mapped"
+label l3 800 790 54 "fully associative"
+label l4 800 790 54 "set associative"
+label l5 2800 70 54 "miss rate"
+label n1 2460 748 42 "1 slot"
+label n2 2800 748 42 "2 slots"
+label n3 3140 748 42 "4 slots"
+line beam #F5F5F4 "M340 868 L1260 868"
+line axis #6F6F6D "M2300 692 L3300 692"
+bar b1 2460 690 170 340 #6F6F6D
+bar b2 2800 690 170 289 #F5F5F4
+bar b3 3140 690 170 279 #6F6F6D
+line br #F5F5F4 "M2562 352 L2632 352 L2632 401 L2702 401"
+STEPS
+1 "This cache" cam 800 505 1.1
+1 "This cache" show cache
+1 "cache" show l1
+1 "room to spare" on cache.glowa cache.glowb cache.glowc cache.glowd
+1 "room to spare" light cache.glowa cache.glowb cache.glowc cache.glowd
+1 "yet it's" show tg
+1 "about to" off cache.glowa cache.glowb cache.glowc cache.glowd
+1 "about to" show q
+1 "five times" mood tg shock
+1 end+0.2 show m1 m2 m3 m4 m5
+1 end+0.8 mood tg happy
+2 "Each block" hide l1
+2 "Each block" show rail
+2 "Each block" show c at top
+2 "is allowed" on q.glowone
+2 "exactly one slot" slide c 0 328
+2 "exactly one slot" look tg c
+2 "so when" on m1.glowmiss
+2 "triangle wants" show t at top
+2 "triangle wants" on q.glowtwo
+2 "wants the" light c
+2 "circle's spot" slide t 0 328
+2 "out goes" slide c 0 215
+2 "out goes" mood tg shock
+2 end+0.3 hide c
+2 end+0.6 on m2.glowmiss
+3 "The circle" dim c
+3 "The circle" show c at top
+3 "The circle" on q.glowthree
+3 "wants it" slide c 0 328
+3 "it back" kick t left
+3 "they keep" on m3.glowmiss
+3 "fighting" show d
+3 "fighting" on q.glowfour
+3 "while half" on m4.glowmiss
+3 "cache sits" on cache.glowb cache.glowd
+3 "cache sits" light cache.glowb cache.glowd
+3 "cache sits" mood tg wince
+3 "direct mapped" show l2
+3 end+0.1 show t at top
+3 end+0.1 on q.glowfive
+3 end+0.4 slide t 0 328
+3 end+0.75 kick c left
+3 end+1.3 on m5.glowmiss
+4 "Now let" hide l2 t d rail
+4 "Now let" off cache.glowb cache.glowd
+4 "any block" off cache.walls
+4 "sit anywhere" on cache.glowopen
+4 "sit anywhere" light cache.glowopen
+4 "sit anywhere" mood tg happy
+4 "and replay" off m1.glowmiss m2.glowmiss m3.glowmiss m4.glowmiss m5.glowmiss
+4 "and replay" off q.glowone q.glowtwo q.glowthree q.glowfour q.glowfive
+4 end+0.0 show c at cache.slota
+4 end+0.0 on q.glowone
+4 end+0.4 show t at cache.slotb
+4 end+0.4 on q.glowtwo
+5 "Each shape" off cache.glowopen
+5 "misses on" on m1.glowmiss m2.glowmiss
+5 "first visit" light c
+5 "first visit" pulse c
+5 "first visit" on q.glowthree
+5 "and then" on m3.glowhit
+5 "stays put" show d at cache.slotc
+5 "stays put" on q.glowfour
+5 "which is" on m4.glowmiss
+5 "fully associative" show l3
+5 end+0.2 dim c
+5 end+0.3 light t
+5 end+0.3 pulse t
+5 end+0.3 on q.glowfive
+5 end+0.9 on m5.glowhit
+6 "The catch" hide l3 tg q m1 m2 m3 m4 m5
+6 "The catch" dim t
+6 "The catch" cam 800 745 0.86
+6 "finding anything" show r
+6 "means checking" show p1 p2 p3 p4
+6 "every slot" show big
+6 "every slot" mood big carry
+6 "every slot" show beam
+6 "with hardware" light p1 p2 p3 p4
+6 end+0.1 pulse p1 p2 p3 p4
+6 end+0.3 mood big wince
+6 end+0.4 shake big
+7 "The middle way" hide big beam r p1 p2 p3 p4 c t d
+7 "The middle way" cam 800 505 1.1
+7 "gives each" on cache.glowdivider
+7 "each block" show tg
+7 "a small set" on cache.glowpair
+7 "a small set" light cache.glowpair
+7 "slots to" show q m1 m2 m3 m4 m5
+7 "slots to" off m1.glowmiss m2.glowmiss m3.glowhit m4.glowmiss m5.glowhit
+7 "slots to" off q.glowone q.glowtwo q.glowthree q.glowfour q.glowfive
+7 "choose between" show c at cache.slota
+7 "choose between" on q.glowone
+7 "choose between" on m1.glowmiss
+7 "called" show t at cache.slotb
+7 "called" on q.glowtwo
+7 "called" on m2.glowmiss
+7 "set associative" show l4
+7 end+0.1 pulse c
+7 end+0.1 on q.glowthree
+7 end+0.2 on m3.glowhit
+7 end+0.8 kick t right
+7 end+0.9 show d at cache.slotb
+7 end+0.9 on q.glowfour
+7 end+1.0 on m4.glowmiss
+7 end+1.6 kick c left
+7 end+1.7 show t at cache.slota
+7 end+1.7 on q.glowfive
+7 end+1.8 on m5.glowmiss
+8 "Even a little" hide cache q m1 m2 m3 m4 m5 d t l4 tg c
+8 "Even a little" cam 2800 440 1
+8 "choice pays" show axis l5
+8 "bigger cache" show b1 n1
+8 "allowing" show hop
+8 "second slot" show b2 n2
+8 "cut misses" put hop b2
+8 "fifteen percent" show br
+8 "fifteen percent" light br
+8 "going further" show b3 n3
+8 "barely helped" put hop b3

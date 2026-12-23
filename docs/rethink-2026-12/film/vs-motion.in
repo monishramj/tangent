@@ -1,0 +1,59 @@
+You animate a narrated explainer. The art is drawn and an engine does the acting: every move already has anticipation, arcs, overshoot, squash and follow-through, things breathe and blink by themselves, and dust drifts. You decide staging, timing and camera.
+
+THE WORLD is a big open canvas; y grows downward. At zoom 1 the camera frame is 1600 wide and 900 tall. Leave the bottom 90 units of any frame empty (captions). Different ideas may live in different areas of the world, and the camera travels between them.
+
+PIECES (natural size, scaled when placed; x,y is always the bottom centre). Parts named glow... are hidden until on.
+germ 240x240. spots (from its top left, unscaled): tip:120,14 tag:198,62 centre:120,160. parts: spikes body loose_spike destroy_tag glowtag.
+arm 1100x700. spots (from its top left, unscaled): syringe:170,190 needle:390,398 tissue:420,500 channelstart:470,470 channelmid:650,500 node:850,520. parts: tissue channel lymph_node syringe.
+sentinel 260x220. spots (from its top left, unscaled): belly:130,165 standleft:82,52 standmid:130,38 standright:178,52 reach:240,110. parts: arms belly display_stands violet_fragments.
+bcells 1200x700. spots (from its top left, unscaled): blue:600,430 notch:600,246 helper:735,430 peek:455,520 bump:330,230. parts: grey_crowd blue_cell blue_receptor clones plasma_cells memory_cells.
+antibody 120x130. spots (from its top left, unscaled): left:26,30 right:94,30.
+helper 200x180. spots (from its top left, unscaled): dock:28,140 face:52,96. parts: signal_glow glowsignal body docking_face.
+bodycell 520x440. spots (from its top left, unscaled): dockleft:70,170 docktop:222,72 dockupper:112,100 centre:270,300. parts: membrane docking_spots.
+curve 1300x600. spots (from its top left, unscaled): start:80,550 delayend:220,550 peak1:390,405 memory1:600,550 memory2:680,550 drop:800,550 peak2:1110,70. parts: time_axis first_hump memory_dots exposure_marker second_surge.
+mascot 180x200, Tango.
+
+Output two blocks of plain text, nothing else.
+
+PLACE (one per line)
+ID PIECE x y scale              an actor; a piece can be placed many times under different IDs, for example a crowd
+point ID x y                    a named spot
+bar ID x y w h #colour          chart bar standing on x,y
+line ID #colour "svg path"      a pencil line in world units, drawn on when shown
+label ID x y size "text"        cream text centred on x,y; size 34-60, at most 3 words
+Everything is hidden until shown. No two things may overlap unless one sits in the other.
+
+STEPS (one per line, in order)
+BEAT "cue" VERB ...
+BEAT is a bare number; cue is 1-4 consecutive words copied exactly from that beat, and the move starts as they are spoken.
+cam x y zoom                    glide so that x,y is the centre of the frame (first step of the scene sets the opening frame; zoom 0.7-1.8)
+show ID [at ID|point]           arrives with a pop, bars grow, lines and labels are drawn on
+hide ID...                      leaves quietly
+put ID TARGET                   hops in an arc and lands with weight; TARGET is a point, a spot written ACTOR.spot, or another actor to stand on
+kick ID left|right              gets knocked up and out, tumbling away; to use it again: show ID at ...
+on ID.part | off ID.part        light or part appears / disappears; also fades things away and back
+slide ID dx dy                  glides by this much
+pulse ID...  | shake ID         draw the eye | a shudder
+mood ID happy|shock|flat|wince  mascot acting; flat = squashed
+look ID TARGET                  mascot's eyes follow
+2-5 steps per beat for calm beats, more where a process plays out. Spread them over the words, act out exactly what is said when it is said, and keep the frame well filled: the subject of the beat takes at least half the frame width. The camera moves at most once or twice per beat. Everything that is on screen must agree with the narration at every moment: when a run is replayed, clear the old state first.
+
+<narration>
+1. You probably already own a cell shaped to grab a germ you've never met.
+   (drawing) A huge grey crowd of B cells jostles, each receptor a different shape. One blue cell's notch glints as a violet germ silhouette hovers far off, its spike the exact mirror shape. Tango peers between them and points his pencil from notch to spike. The camera slides to the germ.
+2. A vaccine finds that cell using a harmless piece of the germ, or instructions for making one, that can't cause disease.
+   (drawing) One violet spike lifts cleanly off the germ while the rest fades away. Beside it, a small violet-marked instruction strand builds an identical spike. The spike slips into a syringe, labelled 'antigen' only as a tiny tag. The camera follows the needle into the cutaway arm.
+3. Near the jab, a sentinel cell swallows it and carries it to a lymph node to show around.
+   (process) The teal sentinel reaches out, engulfs the violet spike into its belly, then crawls along the channel into the lymph node. Violet fragments rise onto stands on its surface. Label: 'lymph node'. The camera pushes into the node, where the grey crowd from the opening is packed.
+4. You have billions of B cells, each with one randomly shaped receptor, and a few just happen to fit.
+   (process) The camera pulls back to show grey cells stretching past the frame, receptors flickering through odd shapes. They bump the violet antigen and bounce off, one of them flattening Tango against the edge. Then the blue receptor clicks on and holds. The camera pushes in on that click.
+5. If a helper T cell confirms the match, that B cell divides and divides, and most copies pump out loose versions of its receptor.
+   (process) The golden helper docks against the blue cell and a gold glow passes across. The blue cell pinches in two, then again and again until the frame fills with blue. Most swell into plasma cells that stream out free Y shapes carrying the same blue notch. The camera rides one Y outward.
+6. These antibodies cling to the germ, keeping it out of your cells and marking it for destruction.
+   (drawing) A whole violet germ approaches a pink body cell. Blue antibodies clamp onto its spikes, so it bumps the docking spots and cannot attach. A destroy tag appears over the coated germ. Labels: 'antibodies', 'blocked'. The germ shrinks to a dot that becomes the tip of a drawing line.
+7. The first time, all that takes a week or two. Afterwards most of those cells die, but some stay, remembering.
+   (graph) The dot draws a low, slow blue hump against time, with the delay before it bracketed '1–2 weeks'. As the line falls, little blue cells along it pop away, while a few turn deep blue and settle on the baseline, labelled 'memory cells'. The camera slides right along the time axis.
+8. So when the real germ arrives, they respond within days, with more and better antibody, often before you feel ill.
+   (graph) A whole violet germ drops onto the axis. The deep blue memory cells spring up and the line shoots far above the first hump, climbing sooner and faster, with snugger-fitting blue Ys riding it. Tango, clinging to his pencil, is carried up the curve and points back down at the tiny first hump.
+</narration>
+Output PLACE then STEPS.

@@ -1,0 +1,12 @@
+.bd{--b-hot:#f5c451;--b-tok:#26262a;position:relative;background:#0b0b0d;color:#f4f4f5;border-radius:12px;padding:22px 18px 14px;font-family:-apple-system,system-ui,"Segoe UI",sans-serif;overflow:hidden;height:430px;display:flex;flex-direction:column;box-sizing:border-box}
+.bd .stage{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden}.bd .stage>*{flex:none;max-width:100%}.b-col{display:flex;flex-direction:column;align-items:center;gap:12px}.b-row{display:flex;gap:28px;align-items:center;justify-content:center;flex-wrap:wrap}
+.b-item{opacity:0;text-align:center}.b-swap{display:grid;justify-items:center}.b-swap>*{grid-area:1/1}.b-swap>*+*{opacity:0}.b-title{font-size:24px;font-weight:700;letter-spacing:-.02em}.b-text,.b-cap{font-size:13px;color:#a1a1aa}.b-cap{margin-top:6px}
+.b-line{display:flex;gap:10px;justify-content:center}.b-tokwrap{display:flex;flex-direction:column;align-items:center;gap:5px}.b-tok{width:36px;height:36px;border-radius:50%;background:var(--b-tok);display:grid;place-items:center;font-weight:650;font-size:16px}
+.b-marklane{height:17px;width:46px;position:relative}.b-mark{position:absolute;inset:0;font-size:12px;font-weight:650;white-space:nowrap;text-align:center}.b-good{color:#5fd49a}.b-bad{color:#ff8a7a}
+.b-cell{width:66px;height:52px;border:2px solid #52525b;border-radius:9px;position:relative}.b-fly{position:absolute;inset:3px;border-radius:6px;background:#f4f4f5;color:#0b0b0d;display:grid;place-items:center;font-size:21px;font-weight:750}
+.b-lane{height:26px;position:relative}.b-group{position:absolute;top:0;height:22px;border:2px solid #f5c451;border-bottom:0;border-radius:7px 7px 0 0;box-sizing:border-box}.b-group>div{font-size:11px;color:#f5c451;position:absolute;left:0;right:0;top:2px;text-align:center}
+.b-num{font-size:30px;font-weight:750}.bd .cap{flex:none;margin-top:12px;min-height:40px;font-size:13px;line-height:1.45;color:#71717a;text-align:center;padding:0 8px}.bd .cap b{color:#f4f4f5;font-weight:500}
+@media(max-width:480px){.b-cell{width:52px;height:44px}.b-title{font-size:19px}}
+.b-ring{position:absolute;inset:-2px;border:3px solid currentColor;border-radius:9px}
+
+@media(max-width:480px){.bd .cap{min-height:78px}.bd{height:460px}}

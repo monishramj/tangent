@@ -1,0 +1,199 @@
+PLACE
+B1 bcells 800 800 1
+T mascot 655 690 0.7
+G1 germ 1850 650 2
+G2 germ 2450 650 2
+RNA line #9b6bd6 "M 1900 710 q 50 -70 100 0 t 100 0 t 100 0 t 100 0 t 100 0 M 1950 675 L 1950 750 M 2050 745 L 2050 755 M 2150 675 L 2150 750 M 2250 745 L 2250 755 M 2350 675 L 2350 750"
+AG label 1850 150 40 "antigen"
+A arm 3300 900 1
+S sentinel 3170 770 0.8
+LN label 3600 500 44 "lymph node"
+B2 bcells 3600 810 0.25
+B3 bcells 5200 800 1.3
+G3 germ 4850 290 0.6
+H helper 5650 300 1
+p_hs point 5650 300
+p_bump point 4850 290
+p_b1 point 5050 200
+p_b2 point 5350 230
+Y1 antibody 5330 420 0.8
+Y2 antibody 5070 400 0.8
+Y3 antibody 5400 580 0.8
+Y4 antibody 5000 600 0.8
+C bodycell 7800 780 1
+G5 germ 7050 650 1.2
+K1 antibody 6920 500 0.6
+K2 antibody 7180 500 0.6
+K3 antibody 6930 650 0.6
+K4 antibody 7175 650 0.6
+AB label 7150 290 44 "antibodies"
+BL label 7420 300 48 "blocked"
+S2 sentinel 6830 800 1
+CU curve 9600 800 1
+BR line #f2e8d0 "M 9030 768 L 9030 784 L 9170 784 L 9170 768"
+WK label 9110 830 34 "1–2 weeks"
+BR2 line #f2e8d0 "M 9750 768 L 9750 784 L 9840 784 L 9840 768"
+DY label 9795 830 34 "days"
+AX label 9110 300 34 "antibody"
+TM label 10200 715 34 "time"
+D1 line #6fb4ff "M 9400 640 a 14 14 0 1 0 28 0 a 14 14 0 1 0 -28 0"
+D2 line #6fb4ff "M 9445 685 a 14 14 0 1 0 28 0 a 14 14 0 1 0 -28 0"
+D3 line #6fb4ff "M 9490 720 a 14 14 0 1 0 28 0 a 14 14 0 1 0 -28 0"
+MC label 9600 690 36 "memory cells"
+G6 germ 9750 420 0.7
+p_drop point 9750 750
+Y5 antibody 9880 560 0.6
+Y6 antibody 9970 420 0.6
+Y7 antibody 10140 350 0.6
+p_w point 9620 520
+p_t3 point 9820 400
+p_first point 9340 605
+
+STEPS
+1 "You probably already" cam 1130 440 0.8
+1 "You probably already" off B1.clones
+1 "You probably already" off B1.plasma_cells
+1 "You probably already" off B1.memory_cells
+1 "You probably already" show B1
+1 "a cell shaped" pulse B1
+1 "to grab" show G1
+1 "germ you've never" show T
+1 "germ you've never" look T G1
+1 "never met" pulse G1 B1.blue_receptor
+1 "never met" cam 1140 430 0.82
+2 "A vaccine finds" hide T
+2 "A vaccine finds" cam 2150 460 1.2
+2 "harmless piece" pulse G1.loose_spike
+2 "of the germ" off G1.body
+2 "of the germ" off G1.spikes
+2 "or instructions for" off G2.body
+2 "or instructions for" off G2.spikes
+2 "or instructions for" off G2.destroy_tag
+2 "or instructions for" off G2.glowtag
+2 "or instructions for" show RNA
+2 "making one" show G2
+2 "that can't cause" show AG
+2 "cause disease" hide G2 RNA AG
+2 "cause disease" show A
+2 "cause disease" put G1 A.syringe
+2 "cause disease" cam 3300 580 1.05
+3 "Near the jab" put G1 A.needle
+3 "Near the jab" off S.violet_fragments
+3 "Near the jab" off S.display_stands
+3 "Near the jab" show S
+3 "sentinel cell swallows" put G1 S.belly
+3 "swallows it" shake S
+3 "swallows it" hide G1
+3 "swallows it" on S.violet_fragments
+3 "carries it" put S A.channelstart
+3 "carries it" cam 3300 600 1.05
+3 "to a lymph" put S A.channelmid
+3 "lymph node" put S A.node
+3 "lymph node" show LN
+3 "to show around" on S.display_stands
+3 "to show around" off B2.clones
+3 "to show around" off B2.plasma_cells
+3 "to show around" off B2.memory_cells
+3 "to show around" show B2
+3 "show around" cam 3600 730 1.8
+4 "You have billions" off B3.clones
+4 "You have billions" off B3.plasma_cells
+4 "You have billions" off B3.memory_cells
+4 "You have billions" show B3
+4 "You have billions" cam 5200 420 1.15
+4 "billions of B" pulse B3.grey_crowd
+4 "each with one" show G3
+4 "each with one" off G3.body
+4 "each with one" off G3.spikes
+4 "each with one" off G3.destroy_tag
+4 "each with one" off G3.glowtag
+4 "randomly shaped receptor" put G3 p_b1
+4 "randomly shaped receptor" shake B3.grey_crowd
+4 "and a few" put G3 p_b2
+4 "a few just" kick G3 left
+4 "happen to fit" pulse B3.blue_receptor
+4 "happen to fit" show G3 at p_bump
+4 "happen to fit" put G3 B3.notch
+4 "to fit" cam 5200 320 1.6
+5 "If a helper" show H at p_hs
+5 "helper T cell" put H B3.helper
+5 "confirms the match" on H.glowsignal
+5 "confirms the match" on H.signal_glow
+5 "that B cell" hide H G3
+5 "that B cell" cam 5200 440 1.25
+5 "divides and divides" on B3.clones
+5 "divides and divides" off B3.grey_crowd
+5 "most copies pump" on B3.plasma_cells
+5 "pump out loose" show Y1
+5 "pump out loose" show Y2
+5 "pump out loose" show Y3
+5 "pump out loose" show Y4
+5 "versions of its" slide Y2 -250 -120
+5 "versions of its" slide Y3 260 80
+5 "versions of its" slide Y4 -270 60
+5 "its receptor" slide Y1 800 -40
+5 "its receptor" cam 5900 400 1.3
+6 "These antibodies cling" off G5.destroy_tag
+6 "These antibodies cling" off G5.glowtag
+6 "These antibodies cling" show G5
+6 "These antibodies cling" show C
+6 "These antibodies cling" cam 7400 500 1.15
+6 "cling to the" show K1
+6 "cling to the" show K2
+6 "to the germ" show K3
+6 "to the germ" show K4
+6 "to the germ" show AB
+6 "keeping it out" slide G5 340 0
+6 "keeping it out" slide K1 340 0
+6 "keeping it out" slide K2 340 0
+6 "keeping it out" slide K3 340 0
+6 "keeping it out" slide K4 340 0
+6 "of your cells" shake C.docking_spots
+6 "of your cells" slide G5 -140 0
+6 "of your cells" slide K1 -140 0
+6 "of your cells" slide K2 -140 0
+6 "of your cells" slide K3 -140 0
+6 "of your cells" slide K4 -140 0
+6 "of your cells" show BL
+6 "marking it for" on G5.destroy_tag
+6 "marking it for" on G5.glowtag
+6 "for destruction" show S2
+6 "destruction" slide S2 70 0
+7 "The first time" hide G5 K1 K2 K3 K4 AB BL C S2
+7 "The first time" off CU.first_hump
+7 "The first time" off CU.second_surge
+7 "The first time" off CU.memory_dots
+7 "The first time" off CU.exposure_marker
+7 "The first time" show CU
+7 "The first time" cam 9380 600 1.3
+7 "The first time" show AX
+7 "The first time" show TM
+7 "The first time" show BR
+7 "The first time" show WK
+7 "all that takes" on CU.first_hump
+7 "a week or" pulse WK
+7 "Afterwards most of" show D1
+7 "Afterwards most of" show D2
+7 "Afterwards most of" show D3
+7 "those cells die" hide D1 D2 D3
+7 "but some stay" on CU.memory_dots
+7 "but some stay" cam 9560 600 1.3
+7 "remembering" show MC
+7 "remembering" pulse CU.memory_dots
+8 "So when the" hide MC
+8 "So when the" cam 9620 520 1.1
+8 "real germ arrives" show G6
+8 "real germ arrives" put G6 p_drop
+8 "germ arrives" on CU.exposure_marker
+8 "they respond within" pulse CU.memory_dots
+8 "respond within days" on CU.second_surge
+8 "respond within days" show BR2
+8 "respond within days" show DY
+8 "with more and" show T at p_w
+8 "more and better" show Y5
+8 "better antibody" show Y6
+8 "better antibody" show Y7
+8 "often before you" put T p_t3
+8 "before you feel" look T p_first
+8 "before you feel" mood T happy
+8 "feel ill" pulse CU.first_hump

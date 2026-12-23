@@ -1,0 +1,121 @@
+{
+ "title": "Room to Spare",
+ "drawings": [
+  {
+   "id": "cache",
+   "what": "A long open tray, seen from the front, divided by thin walls into four equal square slots, which can be regrouped by moving or removing a heavier divider.",
+   "parts": [
+    "slot_a",
+    "slot_b",
+    "slot_c",
+    "slot_d",
+    "middle_divider",
+    "thin_walls"
+   ]
+  },
+  {
+   "id": "blocks",
+   "what": "Memory blocks as solid flat tokens told apart by outline: a circle, a triangle and a diamond, each with a tiny address label (0, 8, 6).",
+   "parts": [
+    "circle",
+    "triangle",
+    "diamond"
+   ]
+  },
+  {
+   "id": "queue",
+   "what": "A short row of small outline tokens above the tray showing the request order: circle, triangle, circle, diamond, triangle.",
+   "parts": [
+    "next_token",
+    "miss_ticks"
+   ]
+  },
+  {
+   "id": "comparators",
+   "what": "Under each slot, a small fork-shaped probe with two prongs that touches the slot from below to check what is inside.",
+   "parts": [
+    "probe_a",
+    "probe_b",
+    "probe_c",
+    "probe_d"
+   ]
+  },
+  {
+   "id": "tangenter",
+   "what": "The Tangenter, a white stick figure with a big round head, drawn large beside the tray.",
+   "parts": [
+    "arms",
+    "legs",
+    "head"
+   ]
+  },
+  {
+   "id": "bars",
+   "what": "Three plain upright bars for miss rate, standing on a single baseline, with tiny slot-group icons beneath them showing increasing choice.",
+   "parts": [
+    "bar_single",
+    "bar_pair",
+    "bar_more",
+    "drop_bracket"
+   ]
+  }
+ ],
+ "beats": [
+  {
+   "say": "This cache has room to spare, yet it's about to miss five times straight.",
+   "treatment": "drawing",
+   "see": "The empty four-slot tray sits low in wide black space. The request queue of five shapes slides in above it. The empty slots are marked in the accent colour. Label: 'cache'.",
+   "breath": 1.2,
+   "during_breath": "Five small empty tick marks appear under the queue, waiting to be filled."
+  },
+  {
+   "say": "Each block is allowed exactly one slot, so when the triangle wants the circle's spot, out goes the circle.",
+   "treatment": "process",
+   "see": "The circle drops slowly down a faint guide rail into the leftmost slot, and a miss tick fills. The triangle descends the same rail and pushes the circle out of the bottom. The circle, as it is ejected, is in the accent colour.",
+   "breath": 1.0,
+   "during_breath": "The ejected circle falls away and fades. A second miss tick fills."
+  },
+  {
+   "say": "The circle wants it back, and they keep fighting while half the cache sits untouched. That's direct mapped.",
+   "treatment": "process",
+   "see": "The circle knocks the triangle out. The diamond drops quietly into the third slot. The triangle returns and knocks the circle out again. The second and fourth slots, still empty, take the accent colour. Label: 'direct mapped'.",
+   "breath": 2.0,
+   "during_breath": "The last tick fills, making five solid ticks in a row. The two untouched slots stay lit."
+  },
+  {
+   "say": "Now let any block sit anywhere, and replay it.",
+   "treatment": "drawing",
+   "see": "The same tray empties. The guide rails vanish and the thin walls turn faint, leaving one open space. The queue and blank ticks reset. The opened tray is outlined in the accent colour.",
+   "breath": 0.6,
+   "during_breath": "The circle and then the triangle settle side by side in different slots."
+  },
+  {
+   "say": "Each shape misses on its first visit and then stays put, which is fully associative.",
+   "treatment": "process",
+   "see": "The circle is requested again and simply pulses where it sits, in the accent colour, with a hollow hit mark. The diamond takes a free slot, then the triangle is requested and pulses in place. Label: 'fully associative'.",
+   "breath": 1.8,
+   "during_breath": "The tick row completes with three solid misses and two hollow hits, all three shapes resting in the tray."
+  },
+  {
+   "say": "The catch is that finding anything means checking every slot at once, with hardware on each.",
+   "treatment": "mascot",
+   "see": "A probe unfolds beneath every slot. The large Tangenter crouches under the tray, straining to hold all four probes up at once with both hands and both feet. A requested shape appears above, and the probes, in the accent colour, strike together.",
+   "breath": 1.2,
+   "during_breath": "All probes tap in unison and the Tangenter wobbles under the load."
+  },
+  {
+   "say": "The middle way gives each block a small set of slots to choose between, called set associative.",
+   "treatment": "process",
+   "see": "Two probes fold away with the Tangenter gone. A heavy divider slides into the middle of the tray, making two pairs. The circle and triangle settle together in the left pair, which is marked in the accent colour. Label: 'set associative'.",
+   "breath": 2.5,
+   "during_breath": "The requests replay: circle hits, diamond pushes out the triangle, triangle returns and pushes out the circle. The ticks end with four misses and one hit."
+  },
+  {
+   "say": "Even a little choice pays. In tests on a bigger cache, allowing a second slot cut misses about fifteen percent, and going further barely helped.",
+   "treatment": "graph",
+   "see": "The tray shrinks into the icon under the middle bar. The single-slot bar rises, then the pair bar about 15% shorter, then a third bar only barely shorter still. The drop from the first bar to the second is bracketed in the accent colour. Label: 'miss rate'.",
+   "breath": 2.0,
+   "during_breath": "The bracket holds on the first drop while the nearly level tops of the last two bars are traced with a thin white line."
+  }
+ ]
+}

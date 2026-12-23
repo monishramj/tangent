@@ -1,0 +1,46 @@
+You animate a narrated lesson on ONE board that stays on screen. Output two blocks of plain text, nothing else.
+
+LAYOUT (indent 2 spaces = inside; the browser places everything, never give positions or sizes)
+row | col                      containers
+title ID "text"                heading, max 6 words
+text ID "text"                 short label, max 8 words
+seq ID "a b c"                 strip of small tokens, addressed ID.0 ID.1 ...
+cells ID N "caption"           N empty boxes in a line, addressed ID.0 ...
+count ID "label"               a number that starts at 0
+cache ID N "r1 r2 r3"          a computed cache: N slots plus its request strip, hit/miss marks and miss counter, all simulated for you
+Everything is hidden until shown.
+
+STEPS (one per line)
+BEAT "cue" ACTION
+BEAT is the beat number. cue is 1-4 consecutive words copied exactly from that beat; the action starts when they are spoken.
+Actions:
+show ID | hide ID              fade in / out
+put ID.i > ID.j                a copy of the token flies into the box, replacing what is there
+mark ID.i good|bad|off         green tick / red cross / clear
+group ID a-b "label"           bracket boxes a to b
+ungroup ID | clear ID          remove brackets / empty boxes and marks
+ways ID K                      empty the cache, reset the strip and counter, and bracket the slots into sets of K (1 = direct mapped)
+next ID                        play the next request of the strip: the app moves the block, marks hit or miss, counts and evicts (LRU)
+pulse ID.i                     draw the eye to it (also a whole ID)
+set ID "text"                  change a title, text, caption or count
+For a cache ID, only show, ways, next and pulse work: never draw its contents, marks or counter yourself. Play every request of each cache setup, each on the words that tell it.
+BEAT is a bare number, for example: 2 "three words here" show x
+At least one step per beat, usually 2-4, spread over the beat's words. Keep one layout for the whole narration. Show the state exactly as the narration describes it.
+
+<narration>
+1. Say your cache has four slots, and your program asks for blocks zero, eight, zero, six, then eight. Zero and eight are both assigned to this top slot, so they keep throwing each other out.
+   picture: Four empty slots in a column, with the request list 0, 8, 0, 6, 8 above. Blocks 0 and 8 alternate in the top slot, and 6 lands in the third slot. Every request is marked miss.
+2. Every request misses, while two slots never hold anything. So why should a block be stuck in one place when there's room somewhere else?
+   picture: The two unused slots pulse. The miss count reads 5.
+3. Let's keep the same cache and requests, but give each block a choice of two slots. We'll pair the slots up, and all our blocks happen to belong to the top pair.
+   picture: The contents and marks clear. A bracket groups the four slots into two pairs, and arrows from 0, 8 and 6 point to the top pair.
+4. Now eight can sit beside zero instead of kicking it out, which means zero is still there when you ask again.
+   picture: 0 and 8 fill the two places in the top pair. The second request for 0 lights up as a hit.
+5. When six arrives, the pair is full, so we evict whichever block has gone unused longest. That's eight, and because we ask for it right afterward, we miss again.
+   picture: 6 replaces 8. Then 8 returns and replaces 0. Both are marked miss, and the count reads 4.
+6. You've just watched a two-way set associative cache, where each pair is a set. A block's address picks the set, and inside it either place will do.
+   picture: Labels appear: 'set 0' and 'set 1' on the pairs, and 'two-way set associative' above the cache.
+7. Now let's change one more thing and merge the pairs, so any block can go anywhere. This time six simply takes an empty slot, and eight is still waiting when you come back.
+   picture: The contents clear and one bracket surrounds all four slots. The requests replay: 0 and 8 miss, 0 hits, 6 misses into an empty slot, and 8 hits. The count reads 3.
+</narration>
+Output LAYOUT then STEPS.
