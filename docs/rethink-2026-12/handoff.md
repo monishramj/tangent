@@ -10,3 +10,6 @@ Done 2026-12-23: item 2 (all five commits, ff03267). Item 1 is ported and commit
 4. App generation: `src/gen/film.ts` (prompts from `chalk/script-prompt.txt` and `chalk/pipe.py`; repair from `chalk/repair.py` and `applyfix.py`), a film branch in `streamVideo.ts`, `effort` in `CompleteOpts` + `claudeCli.ts` + `llm.rs` (keep in sync), optional `film` field on the scene event and `StoredScene`, a canvas `FilmStage` in `PlayerScreen.tsx`, Settings quality (default Haiku, Best Sonnet). Keep grounding and fact checks. Keep `scene.beats[].say` and the timeline so captions and the tutor work.
 5. First scene now takes over 2 minutes: run art and audio in parallel, play scene 1 before its visual check.
 6. Colab notebook for the distilled voice (speed test first), then replace Pocket and the aligner.
+
+## Decision: model choice (2026-12-23)
+Settings lets people pick any model their provider offers (Haiku, Sonnet, Opus, Codex models). One picker for the whole video by default (Haiku), with an optional "Advanced" part that sets a model per step: script, drawings, animation, visual check, repairs. Show a rough cost per minute only for models we measured. Extend the allowlists in `llm.rs` and `claudeCli.ts` together. Never switch models silently.
