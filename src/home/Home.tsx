@@ -21,7 +21,7 @@ import { isDetailLevel, type DetailLevel } from '../gen/script';
 
 export type StartMeta = { pdfPath: string; title: string; detail: DetailLevel };
 export type ExtraSource = { pdfPath: string; sectionIds: string[]; ir: IR; name: string };
-export type LibraryRoute = { s: 'settings' } | { s: 'home' } | { s: 'folder'; folderId: string } | { s: 'source'; sourceId: string; folderId?: string };
+export type LibraryRoute = { s: 'settings' } | { s: 'home' } | { s: 'folder'; folderId: string } | { s: 'source'; sourceId: string; folderId?: string; seedSelection?: string[] };
 const isTauri = () => '__TAURI_INTERNALS__' in window;
 
 export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store = tauriVideoStore, jsonStore = tauriJsonStore, provider = selectedProvider, route: controlledRoute, onNavigate, active = true }: {
@@ -152,7 +152,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   const countIn = (ids: Set<string>) => library.sources.filter(s => s.folderId && ids.has(s.folderId)).length;
   const previews = (ids: Set<string>) => library.sources.filter(s => s.folderId && ids.has(s.folderId)).slice(0, 3);
   const courses = library.folders.filter(f => !f.parentId).sort(byName).map(c => ({
-    id: c.id, name: c.name, emoji: c.emoji, count: countIn(scopeOf(library, c.id)), previews: previews(scopeOf(library, c.id)),
+    id: c.id, name: c.name, emoji: c.emoji, count: countIn(scopeOf(library, c.id)),
     folders: library.folders.filter(f => f.parentId === c.id).sort(byName).map(f => ({ id: f.id, name: f.name, count: countIn(new Set([f.id])), previews: previews(new Set([f.id])) })),
   })) satisfies CourseNode[];
   const moveTargets: MoveTarget[] = [{ id: null, name: 'Home (no course)' }, ...courses.flatMap(c => [{ id: c.id, name: c.name }, ...c.folders.map(f => ({ id: f.id, name: f.name, indent: true }))])];
@@ -174,6 +174,14 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   const setDetailSaved = (value: DetailLevel) => { setDetail(value); void jsonStore.write('video-detail', value).catch(e => setError(plainError(e))); };
   const scopeIds = folder ? scopeOf(library, folder.id) : null;
   const inScope = (s: { folderId?: string | null }) => scopeIds ? !!s.folderId && scopeIds.has(s.folderId) : !s.folderId || !known.has(s.folderId);
+  const pendingSources = library.sources.filter(s => {
+    const item = uploads.find(u => u.path === s.pdfPath);
+    return isPreparing(item) || item?.status === 'failed';
+  });
+  const appearances = new Map(library.sources.map(s => [s.pdfPath, {
+    thumbnailUrl: s.thumbnailUrl,
+    course: courses.find(c => c.id === courseOf(library, s.folderId)?.id),
+  }]));
   const scope: LibraryScope = !folder ? { kind: 'home' } : folder.parentId && course
     ? { kind: 'folder', id: folder.id, name: folder.name, course: { id: course.id, name: course.name } }
     : { kind: 'course', id: folder.id, name: folder.name, emoji: folder.emoji };
@@ -190,7 +198,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   };
   const moveTo = (id: string, target: string | null) => update(current => moveSource(current, id, target)).catch(e => setError(plainError(e)));
   const page = route.s === 'settings' ? <Settings />
-    : route.s === 'source' && source ? <SourceView key={source.id} source={source}
+    : route.s === 'source' && source ? <SourceView key={source.id} source={source} seedSelection={route.seedSelection}
       crumbs={[...(!folder ? [{ label: 'Home', onClick: home }] : []), ...(course ? [{ label: course.name, onClick: () => openFolder(course.id) }] : []), ...(folder && folder.parentId ? [{ label: folder.name, onClick: () => openFolder(folder.id) }] : [])]}
       sections={content?.sections ?? []} videos={recentVideos(videos, new Set([source.pdfPath]))}
       initialDetail={detail} onDetailChange={setDetailSaved}
@@ -201,8 +209,11 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       passages={content && (isOfficeSource(source.pdfPath) || isPhotoSource(source.pdfPath)) ? sectionsPassages(content.ir, content.sections.map(s => s.id)) : undefined}
       onGenerate={(ids, detail) => startPicks([{ sourceId: source.id, sectionIds: ids }], detail)} />
     : <LibraryView scope={scope}
-      folders={scope.kind === 'course' ? courses.find(c => c.id === scope.id)?.folders : scope.kind === 'home' ? courses : undefined}
+      folders={scope.kind === 'course' ? courses.find(c => c.id === scope.id)?.folders : undefined}
+      courses={courses} appearances={appearances} pendingSources={pendingSources}
+      courseSources={scope.kind === 'course' ? library.sources.filter(inScope).map(s => ({ ...s, sections: contentOf(s.id)?.sections })) : undefined}
       sources={library.sources.filter(s => folder ? s.folderId === folder.id : inScope(s))}
+      onChooseSections={(id, sectionId) => { setError(''); navigate({ s: 'source', sourceId: id, folderId: folder?.id, seedSelection: sectionId ? [sectionId] : [] }); }}
       videos={recentVideos(videos, folder ? new Set(library.sources.filter(inScope).map(s => s.pdfPath)) : undefined)}
       fileCount={library.sources.filter(inScope).length} videoCounts={videoCounts} moveTargets={moveTargets}
       onOpenFolder={openFolder} onOpenSource={id => { setError(''); navigate({ s: 'source', sourceId: id, folderId: folder?.id }); }}

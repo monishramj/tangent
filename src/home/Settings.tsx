@@ -16,6 +16,8 @@ import { getChoice, setChoice, type ProviderName } from "@/llm/registry";
 import { markChecksPassed, runLaunchChecks } from "@/firstLaunch/checks";
 import { devMode, setDevMode } from "@/devlog";
 
+import { COURSE_PAGE_KEY, readCoursePage, type CoursePage } from './coursePage';
+
 const sections = ["General", "Setup", "Playback", "Keyboard shortcuts", "Updates & About", "Developer"] as const;
 const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
 function read(key: string, fallback: string) {
@@ -26,10 +28,11 @@ export default function Settings() {
   const [section, setSection] = useState<typeof sections[number]>("General");
   const [speed, setSpeed] = useState(() => { const value = read('tangent.speed', '1'); return speeds.includes(Number(value)) ? value : '1'; });
   const [cc, setCc] = useState(() => read('tangent.cc', 'on') !== 'off');
+  const [coursePage, setCoursePage] = useState(readCoursePage);
   const [error, setError] = useState('');
   const save = (key: string, value: string) => {
     try { localStorage.setItem(key, value); setError(''); return true; }
-    catch { setError("Couldn't save playback defaults on this computer."); return false; }
+    catch { setError("Couldn't save settings on this computer."); return false; }
   };
   return <div className="tl-page">
     <Toolbar />
@@ -37,7 +40,13 @@ export default function Settings() {
     <div className="tl-settings-layout">
       <nav className="tl-settings-nav" aria-label="Settings sections">{sections.map(name => <button type="button" key={name} aria-current={section === name ? 'page' : undefined} aria-controls={`settings-${sections.indexOf(name)}`} onClick={() => setSection(name)}>{name}</button>)}</nav>
       <div className="tl-settings">
-      <div id="settings-0" hidden={section !== 'General'}><h2>General</h2><ProviderSetting /><GiphySetting /></div>
+      <div id="settings-0" hidden={section !== 'General'}><h2>General</h2>
+        <label className="tl-setting-row" htmlFor="course-page"><span>Course page</span><Select id="course-page" value={coursePage} onChange={e => {
+          const value = e.target.value as CoursePage;
+          if (save(COURSE_PAGE_KEY, value)) setCoursePage(value);
+        }}><option value="map">Course map</option><option value="playlist">Playlist</option></Select></label>
+        {error && <p role="alert">{error}</p>}
+        <ProviderSetting /><GiphySetting /></div>
       <div id="settings-1" hidden={section !== 'Setup'}>{section === 'Setup' && <FirstLaunch heading="h2" onContinue={() => { try { markChecksPassed(); } catch { /* already in the app */ } }} />}</div>
       <div id="settings-2" hidden={section !== 'Playback'}><section aria-labelledby="playback-heading"><h2 id="playback-heading">Playback defaults</h2>
         <label className="tl-setting-row" htmlFor="default-speed"><span>Speed<small>Used when a video opens.</small></span><Select id="default-speed" value={speed} onChange={e => { if (save('tangent.speed', e.target.value)) setSpeed(e.target.value); }}>{speeds.map(s => <option key={s} value={s}>{s === 1 ? 'Normal' : `${s}×`}</option>)}</Select></label>

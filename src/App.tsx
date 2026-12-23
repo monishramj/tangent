@@ -98,7 +98,7 @@ function Watch({ video, provider, store, onBack }: { video: VideoBundle; provide
     return () => { live = false; };
   }, [video, store]);
   return <PlayerScreen stream={stream} title={video.title} kicker={video.source.sectionTitle !== video.title ? video.source.sectionTitle : "Tangent"}
-    textbook={{ pdfPath: video.source.pdfPath, pages }} followSources={followSources} videoId={video.id} section={source.markdown} passages={source.passages} provider={provider} store={store} autoPlay onBack={onBack} />;
+    textbook={{ pdfPath: video.source.pdfPath, pages }} followSources={followSources} videoId={video.id} section={source.markdown} passages={source.passages} provider={provider} store={store} autoPlay trackWatch onBack={onBack} />;
 }
 
 /** Read the section, start the pipeline, record it into a bundle, and play it as it streams. */
@@ -172,5 +172,5 @@ function Generate({ args, provider, store, videoStore, onRetry, onBack }: {
     kicker={args.meta.pdfPath.split(/[\\/]/).pop()} videoId={videoId} section={state && "markdown" in state ? state.markdown : ""} passages={state && "passages" in state ? state.passages : []} provider={provider} store={store}
     textbook={{ pdfPath: args.meta.pdfPath, pages: isOfficeSource(args.meta.pdfPath) ? [] : sectionPages(args.ir, args.sectionIds.join("+")) }}
     followSources={state && "followSources" in state ? state.followSources : undefined}
-    progress={progress} onRetry={onRetry} onBack={onBack} autoPlay initialError={error ? `Couldn't start this section. ${error}` : undefined} />;
+    progress={progress} onRetry={onRetry} onBack={onBack} autoPlay trackWatch initialError={error ? `Couldn't start this section. ${error}` : undefined} />;
 }
