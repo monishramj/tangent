@@ -77,6 +77,11 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 
 ## Log
 
+- 2026-12-23 Ported the chalk film engine to TypeScript with audio-time seeking, three baked chalk variants and camera hold for text.
+  Model-written SVG is rebuilt from an allowlist. Equations use lazy MathJax glyph preparation with per-equation errors.
+  Evidence includes all three fixtures, 22 film tests, a clean TypeScript check and 1,316 passing full-suite tests.
+  Visual parity and native Tauri/WKWebView playback remain unverified.
+
 - 2026-11-15 Scene swap regression: clip each moving Pixi/DOM viewport before compositing; hide the outgoing layer at opacity zero.
   Root cause: PR #15 slid unbounded scene graphs, so camera zoom, edge objects and oversized backdrops crossed into the incoming scene.
   Evidence: renderer boundary regression fails before the fix; full motion/player suites + TypeScript; Orca before/after frames in `docs/ui-review/scene-transition/`.
