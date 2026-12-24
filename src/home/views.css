@@ -116,6 +116,7 @@
 .tl-pdf-empty { position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:400px;padding:30px;border-radius:16px;background:var(--surface);color:var(--fg-subtle);text-align:center; } .tl-pdf-empty strong { color:var(--fg); }
 
 /* The player's list of videos. */
+.tl-tabs[role=tablist][aria-label="Side panel"] { gap:16px;margin:0; }
 .tl-lesson { display:flex;align-items:center;gap:12px;width:100%;padding:8px;border-radius:12px;text-align:left;cursor:pointer; } .tl-lesson:hover { background:var(--surface-2); } .tl-lesson .tl-thumb { width:112px;border:1px solid var(--line);border-radius:9px; } .tl-lesson>span:last-child { min-width:0; } .tl-lesson b { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:600 14px/1.28 var(--round); } .tl-lesson small { color:var(--fg-subtle);font-size:13px; } .tl-lesson[aria-current] { background:#303136;box-shadow:inset 3px 0 var(--orange);border-radius:4px 12px 12px 4px;cursor:default; }
 
 @media(max-width:1180px) { .tl-app { --pad:28px;grid-template-columns:206px minmax(0,1fr); } .tl-sidebar { padding-left:12px; } .tl-trail { padding-inline:36px; } .tl-stops { column-gap:24px; } .tl-cols { grid-template-columns:minmax(0,1fr) 250px;gap:28px; } .tl-resume { grid-template-columns:minmax(0,400px) minmax(280px,1fr); } .tl-resume>div { padding:20px 24px; } .tl-app .tl-resume h2 { font-size:23px; } .tl-dock { gap:6px; } .tl-drop-overlay { left:214px; } }
