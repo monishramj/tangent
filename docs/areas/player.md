@@ -43,6 +43,9 @@ Visuals are scheduled *to* the audio, never the reverse.
 - `Stage` keeps one Pixi app across scenes. `Player` smooths the coarse `currentTime` between updates (capped at 0.25 s) but ends scenes on the raw clock.
 
 ## Log
+- 2026-12-23 Developer panel (`src/devmode/DevPanel.tsx`; Dev tab on the right edge or Mod+Shift+D, only in developer mode): Variables, Prompts, Scene, Calls, Log. The app shrinks beside it.
+  Scene edits the film on screen (`src/devmode/scene.ts`): apply, undo, animate again from the saved storyboard (`FilmScene.plan`), save to a finished video. Calls keeps the last 60 AI calls in memory only. Log reads the end of `dev.log` (`dev_log_tail`).
+  Evidence: tests; in a browser on sample data a look change redrew in about 1 s, and a scene edit applied, undid and saved. Not verified: the real app, "Animate again" with a live model. `src/dev/dev-panel.html` opens it without Tauri.
 - 2026-12-23 `src/film/FilmStage.tsx` plays chalk films on the audio clock: draws at most every 30 ms, preloads the next film, holds the old picture until the new one is ready. The tutor gets the visible pieces, a frame and annotations. Saved videos keep the film (`film` on StoredScene); older videos still use the Pixi stage.
   Pauses are per beat (`gap_sec` list in the sidecar, trailing silence included). `src/dev/film.html` plays the three fixtures.
   Evidence: full Vitest and 35 sidecar tests. Not verified: WKWebView playback.

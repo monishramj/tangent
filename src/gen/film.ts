@@ -433,14 +433,17 @@ export function neverShow(sheet: string, ids: string[]): string {
 
 const unusable = (notes: string[]) => notes.filter(n => /^(unreadable|unknown|cue not spoken|bad cam|cannot|no )/.test(n)).length;
 
+export const filmTex = (sheet: string) =>
+  prepareFilmTex(parseFilm(sheet).items.flatMap(item => item.kind === "math" && item.tex ? [item.tex] : []));
+
 /** Turn a cue sheet into a playable scene: tidy geometry first, then (when there is time) the supervisor's notes. */
-export async function finishFilm({ cues, art, beats, timing, tools, provider, review, source }: {
-  cues: CueSheet; art: string; beats: Beat[]; timing: FilmTiming; tools: FilmTools; provider: LLMProvider; review: boolean;
+export async function finishFilm({ cues, art, beats, drawings = [], timing, tools, provider, review, source }: {
+  cues: CueSheet; art: string; beats: Beat[]; drawings?: Drawing[]; timing: FilmTiming; tools: FilmTools; provider: LLMProvider; review: boolean;
   /** Section text on-screen numbers are checked against, beside the narration. */
   source: string;
 }): Promise<FilmScene> {
   const make = async (sheet: string): Promise<FilmScene> => ({
-    sheet, art, timing, tex: await prepareFilmTex(parseFilm(sheet).items.flatMap(item => item.kind === "math" && item.tex ? [item.tex] : [])),
+    sheet, art, timing, tex: await filmTex(sheet), plan: { beats, drawings },
   });
   const support = supportSet(source, ...timing.says);
   const inspect = async (film: FilmScene) => [
@@ -472,4 +475,13 @@ export async function finishFilm({ cues, art, beats, timing, tools, provider, re
   }
   if (notes.length) devlog(`film: ${notes.length} note(s) left: ${notes.slice(0, 3).join("; ")}`);
   return film;
+}
+
+/** Make a finished scene again from its storyboard, with today's prompts and models: only the animation, or the drawings too. */
+export async function remakeFilm({ film, provider, source, tools, redraw }: { film: FilmScene; provider: LLMProvider; source: string; tools: FilmTools; redraw: boolean }): Promise<FilmScene> {
+  if (!film.plan) throw new Error("This scene was made before storyboards were saved, so it can't be made again. You can still edit it.");
+  const { beats, drawings } = film.plan;
+  const art = redraw ? await generateFilmArt({ drawings, beats, provider }) : film.art;
+  const cues = await generateCueSheet({ art, beats, spoken: film.timing.says, provider });
+  return finishFilm({ cues, art, beats, drawings, timing: film.timing, tools, provider, review: false, source });
 }

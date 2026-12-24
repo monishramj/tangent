@@ -190,7 +190,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
           const clips = splitBeatAudio(spoken, audio);
           const timing = filmTiming(spoken, clips, audio.segments);
           // Scene 1 plays as soon as its geometry is clean; later scenes have the time for a look at real frames.
-          const finished = await finishFilm({ cues: sheet, art: drawn, beats, timing, tools, provider: complete, review: index + 1 >= reviewFrom(), source: sectionMarkdown });
+          const finished = await finishFilm({ cues: sheet, art: drawn, beats, drawings: group.drawings, timing, tools, provider: complete, review: index + 1 >= reviewFrom(), source: sectionMarkdown });
           checkAbort();
           const scene: Scene = { scene: sceneId, objects: [], beats: spoken.map(say => ({ say, actions: [] })) };
           group.beats = beats;
