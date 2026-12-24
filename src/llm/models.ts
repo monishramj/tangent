@@ -26,6 +26,11 @@ export const MODELS: Record<ProviderName, { id: string; label: string }[]> = {
   ],
 };
 
+/** Steps that do better on another model than a provider's default one (measured: docs/areas/gen.md). They apply while
+ *  the video model is the default; picking another video model uses that one everywhere. */
+const STEP_DEFAULTS: Partial<Record<ProviderName, Partial<Record<VideoStep, string>>>> = { claude: { motion: "sonnet" } };
+
+/** steps: a model id, "" = same as the video, absent = the default. */
 type ModelChoice = { main: string; steps: Partial<Record<VideoStep, string>> };
 const KEY = "tangent.models";
 const STEPS: VideoStep[] = ["script", "art", "motion", "check", "repair"];
@@ -47,7 +52,7 @@ export function getModelChoice(provider: ProviderName): ModelChoice {
   const steps: ModelChoice["steps"] = {};
   for (const step of STEPS) {
     const id = savedSteps[step];
-    if (allowed(id)) steps[step] = id;
+    if (id === "" || allowed(id)) steps[step] = id;
   }
   return { main: allowed(saved.main) ? saved.main : MODELS[provider][0].id, steps };
 }
@@ -59,7 +64,12 @@ export function setModelChoice(provider: ProviderName, choice: ModelChoice): boo
   } catch { return false; }
 }
 
+/** The step's own model, or "" when it uses the video's. */
+export function stepModel(provider: ProviderName, { main, steps }: ModelChoice, step: VideoStep): string {
+  return steps[step] ?? (main === MODELS[provider][0].id ? STEP_DEFAULTS[provider]?.[step] : undefined) ?? "";
+}
+
 export function modelFor(step: VideoStep): string {
-  const { main, steps } = getModelChoice(getChoice());
-  return steps[step] ?? main;
+  const provider = getChoice(), choice = getModelChoice(provider);
+  return stepModel(provider, choice, step) || choice.main;
 }

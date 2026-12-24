@@ -49,7 +49,7 @@ PDF -> Docling IR (cached) -> Outline -> Script (beats) -> math-to-speech -> TTS
 - Full list in `docs/history.md` ("Open issues").
 
 ## Decisions (one-liners; full log in docs/history.md)
-- Parser Docling (MIT); voice PocketTTS alba; LLM Claude by default (Haiku), any listed model selectable per video or per step, optional Codex, Antigravity experimental (tools can't be disabled: sandbox + kill on any tool step). Never switch models silently. Keep model lists in `models.ts`, `llm.rs` and `claudeCli.ts` in sync.
+- Parser Docling (MIT); voice PocketTTS alba; LLM Claude by default (Haiku, Sonnet for the animation step), any listed model selectable per video or per step, optional Codex, Antigravity experimental (tools can't be disabled: sandbox + kill on any tool step). Never switch models silently. Keep model lists in `models.ts`, `llm.rs` and `claudeCli.ts` in sync.
 - New videos are chalk films (`src/gen/film.ts` -> `@motion/film` -> `src/film/FilmStage.tsx`); the templates below stay for older videos and `film: null`.
 - Templates first over raw DSL; picture templates over flowcharts (max 1 diagram/scene). Guarded compose (opt-in, localStorage `tangent.compose`=1): a beat may carry its own objects/actions; checked alone, falls back to its template.
 - Layout is settled from measured bounds; overlap/off-frame fails the beat closed. Repetitive templates merge into umbrellas (steps/checklist -> list, quote -> callout); old names migrate via `ALIASES`.
