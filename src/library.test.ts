@@ -11,7 +11,7 @@ const events = vi.hoisted(() => ({ receive: undefined as undefined | ((event: { 
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async (_name, receive) => { events.receive = receive; return events.stop; }) }));
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(readFormulas).mockImplementation(async (_path, _page, wanted) => Object.fromEntries(Object.keys(wanted).map(n => [n, `x_${n}`]))); });
 it('upgrades a cached outline once, persists the same IR used for generation, and reuses it', async () => {
-  const key = `ir-${sourceFor('/book.pdf').id}`, cached = { sections: [] }, repaired = { sections: [], outline_version: 1 };
+  const key = `ir-${sourceFor('/book.pdf').id}`, cached = { sections: [] }, repaired = { sections: [], outline_version: 2 };
   const store = memoryJsonStore({ [key]: cached });
   vi.mocked(repairSections).mockResolvedValue(repaired);
   expect(await loadIr('/book.pdf', undefined, store)).toEqual(repaired);
@@ -187,7 +187,7 @@ it('keeps formulas already read when the video is left', async () => {
 
 it('after "Read with Claude", a scanned PDF is transcribed page by page instead of re-running Docling', async () => {
   const { chooseTranscription } = await import('./library');
-  const store = memoryJsonStore({ [`ir-${sourceFor('/scan.pdf').id}`]: { sections: [], outline_version: 1 } });
+  const store = memoryJsonStore({ [`ir-${sourceFor('/scan.pdf').id}`]: { sections: [], outline_version: 2 } });
   await chooseTranscription('/scan.pdf', store);
   expect(store.data.has(`ir-${sourceFor('/scan.pdf').id}`)).toBe(false);
   vi.mocked(pdfInfo).mockResolvedValue({ pages: 2 });

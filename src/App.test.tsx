@@ -76,7 +76,7 @@ it('routes the Home gear to Settings and its back button to Home', async () => {
 it('continues the upload queue during saved-video playback and keeps its status on return', async () => {
   let finish!: (value: { sections: [] }) => void;
   vi.mocked(loadIr).mockClear().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  render(<App provider={provider} store={memoryJsonStore({ library: { folders: [], sources: [{ ...sourceFor('/b.pdf'), pageCount: 1, thumbnailUrl: 'page.png' }] }, [`ir-${sourceFor('/b.pdf').id}`]: { sections: [], outline_version: 1 } })} videoStore={fakeVideoStore([vid])} />);
+  render(<App provider={provider} store={memoryJsonStore({ library: { folders: [], sources: [{ ...sourceFor('/b.pdf'), pageCount: 1, thumbnailUrl: 'page.png' }] }, [`ir-${sourceFor('/b.pdf').id}`]: { sections: [], outline_version: 2 } })} videoStore={fakeVideoStore([vid])} />);
   await screen.findByRole('list', { name: 'All videos' });
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [{ name: 'a.pdf', path: '/a.pdf' }, { name: 'c.pdf', path: '/c.pdf' }] } });
   await screen.findByText('c.pdf');

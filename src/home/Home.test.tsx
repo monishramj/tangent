@@ -298,7 +298,7 @@ it('multi-drops PDFs immediately, skips duplicates and rejects other files while
     return new Promise(resolve => { finish = resolve; });
   });
   const existing = sourceFor('/book.pdf');
-  const preparedStore = memoryJsonStore({ library: { folders: [], sources: [{ ...existing, pageCount: 8, thumbnailUrl: 'page.png' }] }, [`ir-${existing.id}`]: { ...ir, outline_version: 1 }, [`titles-${existing.id}`]: { signature: JSON.stringify(flat.map(s => [s.id, s.title])), titles: flat.map(s => s.title) } });
+  const preparedStore = memoryJsonStore({ library: { folders: [], sources: [{ ...existing, pageCount: 8, thumbnailUrl: 'page.png' }] }, [`ir-${existing.id}`]: { ...ir, outline_version: 2 }, [`titles-${existing.id}`]: { signature: JSON.stringify(flat.map(s => [s.id, s.title])), titles: flat.map(s => s.title) } });
   setup({ jsonStore: preparedStore, store: fakeVideoStore([video]) });
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [
@@ -380,7 +380,7 @@ it('opens a cached source immediately while an upload remains running and anothe
   const jsonStore = memoryJsonStore({
     library: { folders: [], sources: [{ ...cached, pageCount: 8, thumbnailUrl: 'cached.png' }] },
     [`titles-${cached.id}`]: { signature: JSON.stringify(flat.map(s => [s.id, s.title])), titles: flat.map(s => s.title) },
-    [`ir-${cached.id}`]: { ...ir, outline_version: 1 },
+    [`ir-${cached.id}`]: { ...ir, outline_version: 2 },
   });
   let finish!: (value: typeof ir) => void;
   vi.mocked(loadIr).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
@@ -460,7 +460,6 @@ it('counts unique photos before starting and cancels without saving or reading t
   fireEvent.click(screen.getByRole('button', { name: 'Read photos' }));
   await waitFor(() => expect(vi.mocked(loadIr).mock.calls.map(c => c[0])).toEqual(['/a.WEBP', '/b.HEIC']));
   expect(pdfPreview).not.toHaveBeenCalled();
-  expect(provider.complete).not.toHaveBeenCalled();
 });
 
 it('does not re-transcribe a restored photo on launch; Transcribe again does it on request', async () => {
@@ -481,7 +480,7 @@ it('defaults to the course map, opens a preselected section, and switches to the
   const source = { ...sourceFor('/book.pdf'), folderId: 'stat' };
   const jsonStore = memoryJsonStore({
     library: { folders: [{ id: 'stat', name: 'Statistics', emoji: '', openedAt: 1 }], sources: [source] },
-    [`ir-${source.id}`]: { ...ir, outline_version: 1 },
+    [`ir-${source.id}`]: { ...ir, outline_version: 2 },
     [`titles-${source.id}`]: { signature: JSON.stringify(flat.map(s => [s.id, s.title])), titles: flat.map(s => s.title) },
   });
   setup({ jsonStore, store: fakeVideoStore([{ ...video, source: { ...video.source, sectionId: 's2' } }]) });
@@ -522,7 +521,7 @@ it('shows failed uploads in a course on Home', async () => {
 function makingSetup() {
   vi.mocked(invoke).mockImplementation(async (_cmd, args) => (args as { method?: string } | undefined)?.method === 'section_text' ? 'Heaps are trees.' : null);
   const book = { ...sourceFor('/book.pdf'), folderId: 'c1', pageCount: 8, thumbnailUrl: 'x' };
-  const jsonStore = memoryJsonStore({ library: { folders: [{ id: 'c1', name: 'Course', emoji: '📚', openedAt: 1 }], sources: [book] }, [`ir-${book.id}`]: { ...ir, outline_version: 1 } });
+  const jsonStore = memoryJsonStore({ library: { folders: [{ id: 'c1', name: 'Course', emoji: '📚', openedAt: 1 }], sources: [book] }, [`ir-${book.id}`]: { ...ir, outline_version: 2 } });
   const store = fakeVideoStore(), signals: AbortSignal[] = [];
   const jobs = videoJobs({ store: jsonStore, videoStore: store, session: o => { signals.push(o.signal!); return { next: () => new Promise(() => {}), return: async () => ({ done: true as const, value: undefined }) }; } });
   const ask = (title: string, sectionIds: string[], detail: 'standard' | 'overview' = 'standard') => act(async () => { await jobs.start({ title, detail, parts: [{ pdfPath: '/book.pdf', sectionIds, name: 'book.pdf', ir }] }); });

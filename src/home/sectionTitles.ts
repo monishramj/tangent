@@ -2,10 +2,11 @@ import type { JsonStore } from '../storage/store';
 import type { LLMProvider } from '../llm/provider';
 import { dataBlock, dataReminder, dataRule, sanitizeModelText, stripWatermarks } from '../gen/sanitize';
 import type { SectionRef, IR } from './api';
+import { isPhotoSource } from '../gen/transcribe';
 
 export const junkHeading = (title: string) => {
   const text = stripWatermarks(title).trim();
-  return !text || /^(?:(?:section|chapter|part|page|p\.?|untitled|heading)\s*[\d.ivxlcdm-]*|\d+)$/i.test(text)
+  return !text || isPhotoSource(text) || /^(?:(?:section|chapter|part|page|p\.?|untitled|heading)\s*[\d.ivxlcdm-]*|\d+)$/i.test(text)
     || /^(?:summary|notes|key terms|review|introduction|conclusions?|a clinical case|contents|readings?|further reading)$/i.test(text)
     || text.split(/\s+/).length > 8 || /[.!?;,:-]$/.test(text)
     || /^(?:and|or|but|because|which|that|of|to)\b|\b(?:and|or|the|of|to|with|is|are)$/i.test(text);
@@ -20,7 +21,11 @@ export async function sectionTitles(sourceId: string, sections: SectionRef[], ir
   const signature = JSON.stringify(sections.map(s => [s.id, s.title]));
   const cached = await store.read<{ signature: string; titles: unknown[] }>(key).catch(() => null);
   const hit = cached?.signature === signature && Array.isArray(cached.titles) && cached.titles.length === sections.length;
-  const titles = sections.map((_, i) => hit ? cleanTitle(cached.titles[i]) || null : null);
+  // A changed outline keeps the titles of sections that stayed; new ones that read well need no AI.
+  const known = new Map<string, unknown>();
+  if (cached && !hit) try { (JSON.parse(cached.signature) as unknown[]).forEach((pair, i) => known.set(JSON.stringify(pair), cached.titles[i])); } catch { /* asked again below */ }
+  const titles = sections.map((s, i) => cleanTitle(hit ? cached.titles[i] : known.get(JSON.stringify([s.id, s.title])) ?? (known.size && !provider && !junkHeading(s.title) ? s.title : '')) || null);
+  if (known.size && !provider) await store.write(key, { signature, titles }).catch(() => {});
   if (provider && (!hit || retry)) {
     const nodes = new Map<string, IR['sections'][number]>();
     const visit = (items: IR['sections']) => { for (const item of items) { nodes.set(item.id, item); visit(item.children); } };

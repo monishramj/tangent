@@ -20,7 +20,7 @@ export function courseMap(sources: StudySource[], videos: VideoBundle[]) {
   }
   return sources.map(source => {
     const matches = byPath.get(source.pdfPath);
-    const rows = (source.sections ?? []).map(section => ({ section, video: matches?.get(section.id) }));
+    const rows = (source.sections ?? []).map(section => ({ section, video: matches && [section.id, ...(section.merged ?? [])].map(id => matches.get(id)).find(Boolean) }));
     const placed = new Set(rows.flatMap(row => row.video ? [row.video.id] : []));
     const extra = videos.filter(video => video.source.pdfPath === source.pdfPath && !placed.has(video.id));
     return { source, rows, extra };

@@ -35,10 +35,11 @@ export function CourseDrawing({ drawing, size = 19, stroke = 3 }: { drawing: Dra
   return <svg className="tl-drawing" viewBox="0 0 32 36" width={size} height={size * 36 / 32} fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[drawing][1]} /></svg>;
 }
 /** The film's stickman, standing still. */
-export function Stickman({ height, className }: { height: number; className?: string }) {
-  return <svg className={className} viewBox="0 0 150 200" height={height} width={height * .75} aria-hidden="true">
-    <g fill="none" strokeLinecap="round"><path d="M70 156 62 192" stroke="#C9C9C7" strokeWidth="13" /><path d="M80 156 90 192" stroke="#F5F5F4" strokeWidth="13" /><path d="M72 132 48 154" stroke="#C9C9C7" strokeWidth="11" />
-      <path d="M75 118V158" stroke="#F5F5F4" strokeWidth="15" /><path d="M78 132 104 152" stroke="#F5F5F4" strokeWidth="11" /><circle cx="75" cy="64" r="60" fill="#F5F5F4" /></g>
-    <ellipse cx="62" cy="72" rx="7.5" ry="12" fill="#0C0C0D" /><ellipse cx="106" cy="72" rx="7.5" ry="12" fill="#0C0C0D" /><path d="M76 93Q84 101 92 93" fill="none" stroke="#0C0C0D" strokeWidth="4.5" strokeLinecap="round" />
+/** `busy`: he walks on the spot, for work that is going on. */
+export function Stickman({ height, className, busy }: { height: number; className?: string; busy?: boolean }) {
+  return <svg className={className} data-busy={busy || undefined} viewBox="0 0 150 200" height={height} width={height * .75} aria-hidden="true">
+    <g fill="none" strokeLinecap="round"><path className="tl-leg-b" d="M70 156 62 192" stroke="#C9C9C7" strokeWidth="13" /><path className="tl-leg-a" d="M80 156 90 192" stroke="#F5F5F4" strokeWidth="13" /><path className="tl-arm-b" d="M72 132 48 154" stroke="#C9C9C7" strokeWidth="11" />
+      <path d="M75 118V158" stroke="#F5F5F4" strokeWidth="15" /><path className="tl-arm-a" d="M78 132 104 152" stroke="#F5F5F4" strokeWidth="11" /><circle className="tl-head" cx="75" cy="64" r="60" fill="#F5F5F4" /></g>
+    <g className="tl-head"><ellipse cx="62" cy="72" rx="7.5" ry="12" fill="#0C0C0D" /><ellipse cx="106" cy="72" rx="7.5" ry="12" fill="#0C0C0D" /><path d="M76 93Q84 101 92 93" fill="none" stroke="#0C0C0D" strokeWidth="4.5" strokeLinecap="round" /></g>
   </svg>;
 }

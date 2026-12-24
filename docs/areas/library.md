@@ -23,6 +23,11 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Scrollbars hidden app-wide (`src/index.css`); scrolling still works.
 
 ## Log
+- 2026-12-24 The course page works for slides and notes, not only textbooks. `sidecar/tangent_sidecar/outline.py` turns any reading into topics: slides of one topic are one section under the deck's parts; repeated labels ("Animation captions:") and lines printed on every page go; folded ids stay in `merged`, so older videos keep their place. Saved outlines are upgraded once (`outline_version` 2).
+  The trail shows a deck once when it is there as PowerPoint and PDF, joins photos of the same notes, titles photos by what they say, and says when photos are not read yet.
+- 2026-12-24 The library shows before its files are loaded, and sections are listed without the sidecar: about 11 s before, under 1.5 s now (39 files, one of 621 pages). The stickman walks while something is being made or read.
+- 2026-12-24 Quitting could leave an AI call running when it started in the same moment; `Children::spawn` now lists a child as it starts.
+  Evidence: `test_outline.py`, `chapters.test.ts`, `sourceQueue.test.ts`; real app: stop, continue, queue, quit mid-video and go on. Not verified: decks from Keynote or Beamer, Windows.
 - 2026-12-24 Settings is a page of its own: no sidebar, and Back returns to where you were.
 - 2026-12-24: Home shows up to four recent courses (three in a narrow window) as folders under the resume card and above files still being read, ordered by last opened, watched or given a video (`recentCourses` in Home.tsx). Opening a course saves `openedAt`.
 - 2026-12-24 One owner for videos being made (`src/pipeline/jobs.ts`), with the rules above. Before, the player screen owned the making: leaving it threw away unfinished work, and a second video ran beside the first.

@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { IR } from '../home/api';
+import { OUTLINE_VERSION } from '../storage/library';
 import { getChoice, providerLabels } from '../llm/registry';
 
 /** Short name of the chosen AI for user-facing copy ("Claude", "Codex"). */
@@ -26,7 +27,7 @@ function paragraphs(text: string, allowEmpty = false): string[] {
 export async function transcribePhoto(path: string, read: PhotoReader = readPhoto): Promise<IR> {
   if (!isPhotoSource(path)) throw new Error('Choose a JPG, PNG, HEIC, or WEBP photo.');
   const passages = paragraphs(await read(path, TRANSCRIPTION_PROMPT)).map((markdown, i) => ({ id: `photo-p${i + 1}`, markdown, boxes: [], provenance: 'unverified-source' }));
-  return { outline_version: 1, sections: [{ id: 'photo', title: path.split(/[\\/]/).pop() ?? 'Photo', level: 1,
+  return { outline_version: OUTLINE_VERSION, sections: [{ id: 'photo', title: path.split(/[\\/]/).pop() ?? 'Photo', level: 1,
     anchors: [], children: [], markdown: passages.map(p => p.markdown).join('\n\n'), passages,
     provenance: 'unverified-source', transcription: TRANSCRIPTION_LABEL }] };
 }
@@ -50,5 +51,5 @@ export async function transcribePdf(path: string, pages: number, onPage?: (done:
   }
   if (!sections.length) throw new Error('No text found on any page. Try a clearer scan.');
   onPage?.(pages, pages);
-  return { outline_version: 1, sections, transcribed: true };
+  return { outline_version: OUTLINE_VERSION, sections, transcribed: true };
 }

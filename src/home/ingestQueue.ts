@@ -2,7 +2,7 @@ import { isPhotoSource } from "../gen/transcribe";
 import { cachedIr, loadIr, type LoadProgress } from '../library';
 import { listSections, pdfPreview, type IR, type SectionRef } from './api';
 import { sectionTitles } from './sectionTitles';
-import { isOfficeSource } from '../storage/library';
+import { isOfficeSource, OUTLINE_VERSION } from '../storage/library';
 import { sourceFor, type JsonStore } from '../storage/store';
 import type { LLMProvider } from '../llm/provider';
 import type { LibrarySource } from '../storage/library';
@@ -79,7 +79,6 @@ export function sourceQueue(store: JsonStore, provider: LLMProvider, savePreview
     const ir = await loadIr(path, report, store, signal);
     const sections = await listSections(ir);
     signal.throwIfAborted();
-    if (isPhotoSource(path) || ir.transcribed) return { ir, sections }; // page/photo titles need no tidying
     stage('tidying', { ir, sections });
     const cleaned = await sectionTitles(sourceFor(path).id, sections, ir, store, provider, true);
     signal.throwIfAborted();
@@ -101,10 +100,10 @@ export function sourceQueue(store: JsonStore, provider: LLMProvider, savePreview
     // not a re-enqueue. Re-ingest only happens when the IR itself isn't cached.
     async restore(source: LibrarySource) {
       sources.set(source.pdfPath, source);
-      const ir = await cachedIr(source.pdfPath, store);
-      if (!ir || ir.outline_version !== 1) return;
+      let ir = await cachedIr(source.pdfPath, store);
+      if (!ir?.outline_version) return;
+      if (ir.outline_version < OUTLINE_VERSION) ir = await loadIr(source.pdfPath, undefined, store).catch(() => ir!);
       const sections = await listSections(ir);
-      if (isPhotoSource(source.pdfPath) || ir.transcribed) { queue.restore(source.pdfPath, { ir, sections }); return; }
       const cleaned = await sectionTitles(source.id, sections, ir, store);
       const warning = cleaned.incomplete ? 'Some titles not tidied' : !isOfficeSource(source.pdfPath) && !isPhotoSource(source.pdfPath) && (!source.thumbnailUrl || !source.pageCount) ? 'No preview' : undefined;
       queue.restore(source.pdfPath, { ir, sections: cleaned.sections }, warning);

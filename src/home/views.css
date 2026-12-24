@@ -16,7 +16,7 @@
 .tl-side-foot { margin-top:auto;padding-top:20px; }
 .tl-side-reading { display:flex;align-items:flex-end;gap:12px;width:100%;margin-bottom:6px;padding:8px 12px 10px;border-radius:14px;text-align:left;font-size:13px;color:var(--fg-subtle); } .tl-side-reading:hover { background:var(--surface); } .tl-side-reading svg { flex:none; }
 .tl-side-reading span { min-width:0;overflow-wrap:anywhere; } .tl-side-reading b { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-weight:600;color:var(--fg-muted); }
-.tl-side-jobs { max-height:42vh;overflow-y:auto; } .tl-side-jobs .tl-side-reading { margin:0;padding-bottom:2px; } .tl-side-job-actions { display:flex;gap:14px;padding:0 12px 10px; } .tl-side-job-actions button { padding:3px 0;font-size:13px;font-weight:600;color:var(--fg-muted); } .tl-side-job-actions button:hover { color:#fff; }
+.tl-side-jobs { max-height:42vh;overflow-y:auto; } .tl-side-jobs .tl-side-reading { margin:0;padding-bottom:2px; } .tl-side-job-actions { display:flex;gap:14px;padding:0 12px 10px; } .tl-side-jobs li:has(.tl-side-reading > :nth-child(2)) .tl-side-job-actions { padding-left:57px; } .tl-side-job-actions button { padding:3px 0;font-size:13px;font-weight:600;color:var(--fg-muted); } .tl-side-job-actions button:hover { color:#fff; }
 
 .tl-main { position:relative;min-width:0;overflow-y:auto; }
 .tl-page { display:flex;flex-direction:column;min-height:100%;max-width:1500px;margin:0 auto;padding:36px var(--pad) 56px; } .tl-page>* { flex-shrink:0; }
@@ -129,3 +129,12 @@
 @media(max-width:1180px) { .tl-app { --pad:28px;grid-template-columns:206px minmax(0,1fr); } .tl-sidebar { padding-left:12px; } .tl-trail { padding-inline:36px; } .tl-stops { column-gap:24px; } .tl-cols { grid-template-columns:minmax(0,1fr) 250px;gap:28px; } .tl-resume { grid-template-columns:minmax(0,400px) minmax(280px,1fr); } .tl-resume>div { padding:20px 24px; } .tl-app .tl-resume h2 { font-size:23px; } .tl-dock { gap:6px; } .tl-drop-overlay { left:214px; } }
 @media(max-width:960px) { .tl-app { --pad:20px;grid-template-columns:180px minmax(0,1fr); } .tl-cols { grid-template-columns:minmax(0,1fr); } .tl-resume { grid-template-columns:minmax(0,1fr); } .tl-steps { grid-template-columns:1fr; } .tl-head { flex-wrap:wrap; } .tl-dock { padding-left:18px;gap:2px; } .tl-dock summary span { display:none; } .tl-fold-status { display:none; } }
 @media(min-width:1700px) { .tl-videos-grid { grid-template-columns:repeat(auto-fill,minmax(262px,1fr)); } .tl-resume { grid-template-columns:minmax(0,560px) 1fr; } }
+
+/* The stickman walks on the spot while something is being made or read. A few drawings per step, like the films: light on the machine. */
+[data-busy] :is(.tl-leg-a,.tl-leg-b,.tl-arm-a,.tl-arm-b,.tl-head) { transform-box:view-box;animation:tl-swing .5s steps(5,jump-both) infinite alternate; }
+[data-busy] .tl-leg-a { transform-origin:78px 154px;--from:42deg;--to:-12deg; } [data-busy] .tl-leg-b { transform-origin:72px 154px;--from:-39deg;--to:14deg; }
+[data-busy] .tl-arm-a { transform-origin:78px 132px;--from:8deg;--to:84deg; } [data-busy] .tl-arm-b { transform-origin:72px 132px;--from:-4deg;--to:-80deg; }
+[data-busy] .tl-head { transform-origin:75px 124px;--from:-4deg;--to:4deg; }
+@keyframes tl-swing { from { transform:rotate(var(--from)); } to { transform:rotate(var(--to)); } }
+@media(prefers-reduced-motion:reduce) { [data-busy] * { animation:none !important; } }
+.tl-unread { display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0 4px;color:var(--fg-muted);font-size:14px; }

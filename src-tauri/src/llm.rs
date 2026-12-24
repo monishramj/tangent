@@ -231,13 +231,7 @@ fn run(provider: &str, prompt: &str, system: Option<&str>, timeout_ms: Option<u6
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     let input = stdin_for(provider, prompt, system, images);
     crate::check_request(request)?;
-    let mut child = cmd
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    let _tracked = CHILDREN.track(&mut child)?;
+    let (mut child, _tracked) = CHILDREN.spawn(cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()))?;
     let limit = Limit::new(Duration::from_millis(timeout_ms.unwrap_or(120_000)));
     let (status, stdout, stderr) = collect(&mut child, input, limit, request, provider)?;
     if !status.success() { return Err(format!("{provider} exited {status}: {}", said(&stdout, &stderr))); }

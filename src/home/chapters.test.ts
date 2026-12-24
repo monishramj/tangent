@@ -49,3 +49,15 @@ it('sends picks per source in reading order and a whole chapter as the chapter',
   expect(picksOf(trail, new Set(['b/3.1', 'b/2.2']))).toEqual([{ sourceId: 'b', sectionIds: ['2.2', '3.1'] }]);
   expect(picksOf(trail, new Set(['b/3.2', 'b/3.1']))).toEqual([{ sourceId: 'b', sectionIds: ['3'] }]);
 });
+
+it('shows a deck once when it is there as PowerPoint and as PDF, and joins photos of the same notes', () => {
+  const file = (name: string, title: string) => ({ id: name, name, pdfPath: `/${name}`, sections: [s('x', title, 1)] });
+  const all = [file('Union-Find.pdf', 'Quick-Find'), file('Union-Find.pptx', 'Quick-Find'), file('Nov 2nd page 1.jpeg', 'Heaps'), file('Nov 2nd page 2.jpeg', 'Nov 2nd page 2.jpeg'), file('Nov 4th page 1.jpeg', 'Trees')];
+  const trail = buildTrail(courseMap(all, []));
+  expect(trail.map(c => [c.title, c.stops.map(x => x.title)])).toEqual([['Union-Find', ['Quick-Find']], ['Nov 2nd', ['Heaps', 'Nov 2nd page 2']], ['Nov 4th', ['Trees']]]);
+  expect(picksOf(trail, new Set(trail[1].stops.map(x => x.key)))).toEqual([{ sourceId: 'Nov 2nd page 1.jpeg', sectionIds: ['x'] }, { sourceId: 'Nov 2nd page 2.jpeg', sectionIds: ['x'] }]);
+});
+it('finds the video of a heading that was folded into another section', () => {
+  const tidy = { ...book, sections: [{ ...s('t', 'Directed Graph', 1), merged: ['slide-5', 'slide-6'] }] };
+  expect(buildTrail(courseMap([tidy], [video('old', 'slide-6')]))[0].stops[0].video?.id).toBe('old');
+});

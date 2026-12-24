@@ -291,7 +291,7 @@ def test_chunk_progress_stitching_and_thermal_pause(tmp_path, monkeypatch):
         source=lambda: next(states), sleep=lambda _: events.append("wait"), paused=paused))
     ir = ingest.ingest_pdf({"path": str(pdf), "assets_dir": str(tmp_path)}, progress=events.append)
     expected = ingest.document_to_ir(doc, tmp_path, pdf)
-    assert ir == expected
+    assert ir == {**expected, "outline_version": 2}
     assert conversions == [(1, 20), (21, 40), (41, 41)]
     assert [value["page"] for value in ir["formulas"].values()] == [20, 21]
     assert [e["completed"] for e in events if isinstance(e, dict) and not e["paused"]] == [0, 20, 40, 41]

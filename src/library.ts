@@ -3,7 +3,7 @@ import { enrichFormulas, figuresDir, ingestPdf, pdfInfo, repairSections, type IR
 import { transcribePhoto, transcribePdf, isPhotoSource } from "./gen/transcribe";
 import { readFormulas } from "./gen/formulas";
 import { listen } from "@tauri-apps/api/event";
-import { isOfficeSource } from "./storage/library";
+import { isOfficeSource, OUTLINE_VERSION } from "./storage/library";
 import { inTurn, irCache, sourceFor, tauriJsonStore, type JsonStore } from "./storage/store";
 import { Blocked, steadily } from "./llm/steady";
 
@@ -31,7 +31,7 @@ export async function loadIr(pdfPath: string, onProgress?: (p: LoadProgress) => 
   // A file removed while it was being read must not come back into the cache.
   const keep = async (ir: IR) => { signal?.throwIfAborted(); await irCache(store).set(source.id, ir); return ir; };
   if (cached) {
-    if (cached.outline_version === 1) return cached;
+    if ((cached.outline_version ?? 0) >= OUTLINE_VERSION) return cached;
     // A running dev sidecar may still use the old handlers; retry the upgrade on next open.
     const repaired = await repairSections(cached, pdfPath).catch(() => cached);
     return repaired === cached ? cached : keep(repaired);

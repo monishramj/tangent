@@ -128,6 +128,7 @@ export default function LibraryView(props: LibraryViewProps) {
   const playlist = page === 'playlist' ? coursePlaylist(videos, groups) : [];
   const lesson = resumeLesson(playlist);
   const pending = props.pendingSources?.filter(s => props.studySources?.some(x => x.id === s.id)) ?? [];
+  const unread = props.studySources?.filter(s => props.heldPhotos?.includes(s.pdfPath)) ?? [];
   const files = !props.studySources?.length ? 'No files yet' : `${props.studySources?.length ?? 0} ${props.studySources?.length === 1 ? 'file' : 'files'}`;
   return <div className="tl-page">
     <PageHead title={scope.name} icon={scope.kind === 'course' ? <CourseDrawing drawing={drawing} size={44} stroke={2.3} /> : undefined}
@@ -144,6 +145,8 @@ export default function LibraryView(props: LibraryViewProps) {
     </div>
     {alert}
     {loading || <>
+      {showing !== 'sources' && unread.length > 0 && <div className="tl-unread"><span>{unread.length === 1 ? '1 photo has' : `${unread.length} photos have`} not been read yet, so {unread.length === 1 ? 'it is' : 'they are'} not on this page.</span>
+        <button className="tl-quiet" onClick={() => unread.forEach(s => props.onTranscribe?.(s.pdfPath))}>Read {unread.length === 1 ? 'it' : 'them'}</button></div>}
       {showing !== 'sources' && pending.length > 0 && <div className="tl-pending">{fileRows(pending, 'Being read')}</div>}
       {showing === 'map' && (counts.all || groups.some(g => g.extra.length)
         ? <Trail key={scopeId} course={scope.name} groups={groups} make={props.make} drawing={drawing} {...actions} onChoose={props.onChooseSections ?? props.onOpenSource} onOpenSource={props.onOpenSource} />
