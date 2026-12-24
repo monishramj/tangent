@@ -24,7 +24,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Scene N plays while N+1 generates. Time-to-first-frame ≈ one scene's generation (~10–20 s target).
 - Invariant: per-scene generation (script → TTS → align → DSL → compile) < scene playback time. Keep ≥1 scene of buffer; show a buffering state if starved.
 - Script generation is two Sonnet calls: an opening of exactly 3 beats plus a short remaining outline, then the rest with the accepted opening text as context. Scene 1 TTS/DSL overlaps the second call; later groups append without changing the first scene.
-- Both parts use the same speech and numeric gates. A lexical join guard repairs/cuts repeated definitions or explanatory sentences; it cannot recognize every paraphrase. Part 2 transport failures retry once, then emit an ordered error so the saved video is Partial and already playing scenes remain usable.
+- Both parts use the same speech and numeric gates. A lexical join guard repairs/cuts repeated definitions or explanatory sentences; it cannot recognize every paraphrase. Part 2 transport failures retry once; then that scene is skipped in its place and the scenes already playing stay usable. The unfinished video can be continued.
 - Dev logs stamp `script-part-1-start/ready`, `script-part-2-start/ready/failed`, and `first-scene-ready` with elapsed milliseconds from script start. These measure generation readiness, not the first audible frame.
 - Parallelize: TTS for beat k runs while the DSL for beat k−1 is generated/compiled.
 
@@ -75,6 +75,8 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-24 A stopped film can go on. `streamVideo` takes `resume` (the plan, scripts and drawings already paid for, finished scenes, checkpoints) and asks again only for what is missing; `onRun` and `onScene` hand each new piece to the caller as soon as it exists. A scene whose script fails keeps its number and becomes a skip card, so later scenes are never renumbered. A used-up limit, missing sign-in, full disk or dead narrator (`Blocked`) ends the stream with that reason, even inside steps whose failures are normally let pass. The narrator speaks one scene at a time, the earliest first.
+  Evidence: `film.test.ts` ("goes on from what was saved", "keeps its number", "ends with the reason").
 - 2026-12-24: when the stickman covers an equation or label, `mascotAlternatives` tries him smaller, lower or further aside before any model repair.
 - 2026-12-24 New narrators: Caramel-2 (16 steps, one take) with a line check, NeuTTS Mini 1 as the fallback, moods and pauses from the script, narrator loaded while the script is written, repeated lines reused.
   Measured on the M4 Max (4 threads, nice 10): Caramel 0.46 s of work per second of speech, 0.52-0.58 with the check and retries, 3.6 GB; NeuTTS 0.035, 0.66 GB. About a quarter of Caramel takes fail the check; spoken maths fails more often than prose.

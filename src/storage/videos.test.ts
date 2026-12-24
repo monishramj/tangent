@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { fakeVideoStore, recordStream, replayStream, tauriVideoStore, videoDuration } from "./videos";
+import { fakeVideoStore, replayStream, storedScene, tauriVideoStore } from "./videos";
+import type { VideoBundle, VideoStore } from "./videos";
 import type { PipelineEvent } from "../pipeline/streamVideo";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async (cmd: string) => (cmd === "list_video_bundles" ? "pong" : undefined)) }));
@@ -7,54 +8,15 @@ import { invoke } from "@tauri-apps/api/core";
 
 const ev = (n: number, sec = 2): PipelineEvent => ({ type: "scene", sceneId: `scene-${n}`, scene: { scene: "s", objects: [], beats: [] } as never, timeline: { totalSec: sec } as never, wavPath: `/tmp/tangent-${n}.wav`, generationMs: 1 });
 const source = { pdfPath: "/b.pdf", sectionId: "s1", sectionTitle: "Heaps" };
-async function* of(events: PipelineEvent[], fail = false) { for (const e of events) yield e; if (fail) throw new Error("boom"); }
-const drain = async (s: AsyncIterable<unknown>) => { for await (const _ of s); };
-
-it("saves incrementally and marks complete when the stream ends", async () => {
-  const store = fakeVideoStore();
-  const saves: boolean[] = [];
-  const save = store.save; store.save = async b => { saves.push(b.complete); return save(b); };
-  const out: PipelineEvent[] = [];
-  for await (const e of recordStream(of([ev(1), ev(2)]), { id: "v1", title: "Heaps", source }, store)) {
-    out.push(e);
-    await new Promise(r => setTimeout(r, 0));
-    if (out.length === 1) expect((await store.load("v1")).scenes).toHaveLength(1); // already on disk mid-stream
-  }
-  await new Promise(r => setTimeout(r, 0));
-  expect(out).toHaveLength(2);
-  const b = await store.load("v1");
-  expect(b).toMatchObject({ complete: true, scenes: [{ sceneId: "scene-1", audioFile: "/data/videos/v1/scene-1.wav", durationSec: 2 }, { sceneId: "scene-2" }] });
-  expect(videoDuration(b)).toBe(4);
-  expect(saves).toEqual([false, false, true]);
-});
-
-it("stays partial when the consumer leaves early, on scene errors, or on thrown errors", async () => {
-  for (const run of ["early", "error", "throw"]) {
-    const store = fakeVideoStore();
-    const events = run === "error" ? [ev(1), { type: "error", sceneId: "scene-2", error: new Error("x") } as PipelineEvent] : [ev(1), ev(2)];
-    const s = recordStream(of(events, run === "throw"), { id: "v", title: "t", source }, store)[Symbol.asyncIterator]();
-    if (run === "early") { await s.next(); await s.return?.(); }
-    else await drain({ [Symbol.asyncIterator]: () => s }).catch(() => {});
-    await new Promise(r => setTimeout(r, 0));
-    expect((await store.load("v")).complete, run).toBe(false);
-  }
-});
-
-it("a save failure does not break the stream", async () => {
-  const store = fakeVideoStore(); store.save = async () => { throw new Error("disk full"); };
-  const onError = vi.fn();
-  const out: unknown[] = [];
-  for await (const e of recordStream(of([ev(1)]), { title: "t", source }, store, onError)) out.push(e);
-  await new Promise(r => setTimeout(r, 0));
-  expect(out).toHaveLength(1);
-  expect(onError).toHaveBeenCalled();
-});
+/** Save a stream's events the way the job owner does. */
+const saveAll = (events: PipelineEvent[], meta: Pick<VideoBundle, "id" | "title" | "source">, store: VideoStore) => store.save({ ...meta, createdAt: Date.now(), complete: true,
+  scenes: events.flatMap(e => e.type === "scene" ? [storedScene(e)] : []), ...Object.fromEntries(events.flatMap(e => e.type === "checkpoints" ? [["checkpoints", e.items]] : [])) });
 
 it("replays stored scenes as pipeline events and the fake store lists newest first / deletes", async () => {
   const store = fakeVideoStore();
-  await drain(recordStream(of([ev(1)]), { id: "a", title: "A", source }, store));
+  await saveAll([ev(1)], { id: "a", title: "A", source }, store);
   await new Promise(r => setTimeout(r, 5));
-  await drain(recordStream(of([ev(1)]), { id: "b", title: "B", source }, store));
+  await saveAll([ev(1)], { id: "b", title: "B", source }, store);
   await new Promise(r => setTimeout(r, 0));
   expect((await store.list()).map(b => b.id)).toEqual(["b", "a"]);
   const events: PipelineEvent[] = [];
@@ -74,10 +36,7 @@ it("stores checkpoints on the bundle without marking it incomplete, and replays 
   const store = fakeVideoStore();
   const items = [{ id: "cp1", afterScene: 0, kind: "short", prompt: "Q?", answer: "A", explanation: "E", source: "generated" }] as never;
   const cp: PipelineEvent = { type: "checkpoints", items };
-  const out: PipelineEvent[] = [];
-  for await (const e of recordStream(of([ev(1), cp]), { id: "c", title: "C", source }, store)) out.push(e);
-  await new Promise(r => setTimeout(r, 0));
-  expect(out).toHaveLength(2);
+  await saveAll([ev(1), cp], { id: "c", title: "C", source }, store);
   const b = await store.load("c");
   expect(b).toMatchObject({ complete: true, checkpoints: [{ id: "cp1" }] });
   const events: PipelineEvent[] = [];
@@ -90,7 +49,7 @@ it("stores checkpoints on the bundle without marking it incomplete, and replays 
 it("persists and replays per-beat passage boxes; old bundles replay without them", async () => {
   const boxes = [[{ page: 3, bbox: [0.1, 0.2, 0.9, 0.3] as [number, number, number, number] }], []];
   const store = fakeVideoStore();
-  await drain(recordStream(of([{ ...ev(1), passages: boxes, passageIds: [["p1"], []] } as PipelineEvent, ev(2)]), { id: "v", title: "t", source }, store));
+  await saveAll([{ ...ev(1), passages: boxes, passageIds: [["p1"], []] } as PipelineEvent, ev(2)], { id: "v", title: "t", source }, store);
   await new Promise(r => setTimeout(r, 0));
   const saved = await store.load("v");
   expect(saved.scenes[0].passages).toEqual(boxes);
@@ -112,7 +71,7 @@ it("stores each beat's source id and still opens a bundle saved without them", a
   const multi = { ...source, id: "a", also: [{ id: "b", pdfPath: "/deck.pptx", sectionId: "s2", sectionTitle: "Slides" }] };
   const scene = ev(1);
   if (scene.type !== "scene") throw new Error("expected a scene");
-  await drain(recordStream(of([{ ...scene, sourceIds: ["a", "b"] }]), { id: "v", title: "t", source: multi }, store));
+  await saveAll([{ ...scene, sourceIds: ["a", "b"] }], { id: "v", title: "t", source: multi }, store);
   await new Promise(r => setTimeout(r, 0));
   const saved = await store.load("v");
   expect(saved.source.also?.[0].id).toBe("b");
@@ -185,7 +144,7 @@ it("time-boxes a slow replay lookup to 1.5 seconds and ignores its late result",
 
 it("persists and replays fact-check status, leaving legacy scenes unmarked", async () => {
   const store = fakeVideoStore();
-  await drain(recordStream(of([{ ...ev(1), factCheck: "unchecked" }, { ...ev(2), factCheck: "checked" }, ev(3)] as PipelineEvent[]), { id: "checks", title: "Checks", source }, store));
+  await saveAll([{ ...ev(1), factCheck: "unchecked" }, { ...ev(2), factCheck: "checked" }, ev(3)] as PipelineEvent[], { id: "checks", title: "Checks", source }, store);
   await new Promise(r => setTimeout(r, 0));
   const bundle = await store.load("checks");
   expect(bundle.scenes.map(s => s.factCheck)).toEqual(["unchecked", "checked", undefined]);
@@ -199,11 +158,19 @@ it("round-trips film data alongside legacy scenes", async () => {
   const first = ev(1);
   if (first.type !== "scene") throw new Error("expected a scene");
   const film = { sheet: 'label greeting 800 450 60 "Hello"', art: "", timing: { says: ["Hello"], t: [[0]], segs: [[0, 2] as [number, number]] }, tex: {} };
-  await drain(recordStream(of([{ ...first, film }, ev(2)]), { id: "film", title: "Film", source }, store));
+  await saveAll([{ ...first, film }, ev(2)], { id: "film", title: "Film", source }, store);
   const saved = await store.load("film");
   expect(saved.scenes[0].film).toEqual(film);
   expect(saved.scenes[1]).not.toHaveProperty("film");
   const replayed = replayStream(saved);
   expect((await replayed.next()).value).toMatchObject({ type: "scene", film, wavPath: "/data/videos/film/scene-1.wav" });
   expect((await replayed.next()).value).not.toHaveProperty("film");
+});
+
+it("a video with a scene that was never made keeps its checkpoints at the right scenes", async () => {
+  const saved = (n: number) => ({ sceneId: `scene-${n}`, scene: { scene: "s", objects: [], beats: [] } as never, timeline: { totalSec: 1 } as never, audioFile: "/a.wav", durationSec: 1 });
+  const cp = (id: string, afterScene: number) => ({ id, afterScene }) as never;
+  const events: PipelineEvent[] = [];
+  for await (const e of replayStream({ id: "v", title: "t", createdAt: 0, complete: false, source, scenes: [saved(1), saved(3)], checkpoints: [cp("a", 0), cp("b", 1), cp("c", 2)] })) events.push(e);
+  expect(events[2]).toMatchObject({ items: [{ id: "a", afterScene: 0 }, { id: "c", afterScene: 1 }] });
 });

@@ -9,6 +9,7 @@ use std::time::Duration;
 mod bootstrap;
 mod checks;
 mod devmode;
+mod life;
 mod llm;
 mod menu;
 mod pages;
@@ -20,12 +21,14 @@ struct Process {
     child: Child,
     input: Option<mpsc::Sender<String>>,
     lines: mpsc::Receiver<Result<String, String>>,
+    _tracked: Option<life::Tracked>,
     // Dropping the job kills uv and the python grandchild if the graceful close did not.
     #[cfg(windows)]
     job: Option<WindowsJob>,
 }
 
-const SIDECAR_EXITED: &str = "sidecar exited unexpectedly; retry to restart it";
+const SIDECAR_EXITED: &str = "sidecar exited";
+const ABORTED: &str = "Request aborted";
 
 impl Process {
     fn new(mut child: Child) -> Self {
@@ -49,7 +52,7 @@ impl Process {
             }
             let _ = tx.send(Err(SIDECAR_EXITED.into()));
         });
-        Self { child, input: Some(input), lines, #[cfg(windows)] job: None }
+        Self { child, input: Some(input), lines, _tracked: None, #[cfg(windows)] job: None }
     }
 }
 
@@ -121,13 +124,14 @@ struct Sidecar {
     next_id: u64,
 }
 
+/// Three Python processes, each doing one request at a time:
+/// `voice` speaks (gigabytes; only for the video being made), `reader` reads a new file at background priority and
+/// waits while a video is being made, `quick` does short text work (sections, page counts, formulas) for the screen.
 #[derive(Default)]
 struct State_ {
-    work: Arc<Mutex<Sidecar>>,
-    ingest: Arc<Mutex<Sidecar>>,
-    // shortcut: jobs share a serial budget; yield between chunks if foreground latency needs preemption.
-    job: Arc<Mutex<()>>,
-    ping: Arc<Mutex<Sidecar>>,
+    voice: Arc<Mutex<Sidecar>>,
+    reader: Arc<Mutex<Sidecar>>,
+    quick: Arc<Mutex<Sidecar>>,
     requests: Mutex<Requests>,
 }
 
@@ -151,24 +155,35 @@ impl Requests {
 
 impl State_ {
     fn request(&self, id: Option<u32>) -> Result<Option<Arc<AtomicBool>>, String> {
-        id.map(|id| self.requests.lock().map_err(|e| e.to_string())?.active.get(&id).cloned().ok_or_else(|| "Request aborted".into())).transpose()
+        id.map(|id| self.requests.lock().map_err(|e| e.to_string())?.active.get(&id).cloned().ok_or_else(|| ABORTED.into())).transpose()
     }
 
-    /// Drops (and so kills) every idle sidecar. try_lock: never hang quit behind a running job; the child's watchdog covers that case.
-    fn kill_sidecars(&self) {
+    fn cancel_all(&self) {
         if let Ok(mut requests) = self.requests.lock() {
             for (_, request) in requests.active.drain() { request.store(true, Ordering::Release); }
-        }
-        for connection in [&self.work, &self.ingest, &self.ping] {
-            if let Ok(mut s) = connection.try_lock() { *s = Sidecar::default(); }
         }
     }
 
     fn connection(&self, method: &str) -> Arc<Mutex<Sidecar>> {
-        // Python handles requests serially, so health checks need a separate connection.
-        Arc::clone(match method { "ping" => &self.ping, "ingest_pdf" => &self.ingest, _ => &self.work })
+        Arc::clone(match method { "tts_align" | "tts_warm" => &self.voice, "ingest_pdf" => &self.reader, _ => &self.quick })
     }
 }
+
+/// Exists while a video is being made; the reader looks for it between pieces of a book.
+fn making_file() -> PathBuf { std::env::temp_dir().join(format!("tangent-making-{}", std::process::id())) }
+
+/// The end of the app, from quit, window close or a signal: nothing started here outlives it, and no write is cut short.
+fn close(app: &tauri::AppHandle) {
+    app.state::<bootstrap::Setup>().cancel();
+    app.state::<State_>().cancel_all();
+    life::CHILDREN.kill_all();
+    let _ = std::fs::remove_file(making_file());
+    std::mem::forget(store::disk());
+    life::step_aside();
+}
+
+/// After quit starts, every failure is only the closing itself.
+pub(crate) fn unless_closing(error: String) -> String { if life::CHILDREN.closing() { life::CLOSING.into() } else { error } }
 
 pub(crate) fn sidecar_dir(override_dir: Option<PathBuf>, manifest: &Path, dev: bool) -> Result<PathBuf, String> {
     if let Some(dir) = override_dir {
@@ -207,6 +222,7 @@ fn spawn(background: bool) -> Result<Process, String> {
     cmd
         .env("TANGENT_PARENT_PID", std::process::id().to_string()) // the sidecar's watchdog exits when we do
         .env("TANGENT_SIDECAR_THREADS", sidecar_threads().to_string())
+        .env("TANGENT_MAKING_FILE", making_file())
         .env("TANGENT_WORK_CLASS", if background { "background" } else { "foreground" })
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
@@ -218,8 +234,10 @@ fn spawn(background: bool) -> Result<Process, String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000 | 0x00000004); // CREATE_NO_WINDOW | CREATE_SUSPENDED, so it joins the job before spawning python
     }
-    #[cfg_attr(not(windows), allow(unused_mut))]
-    let mut proc = Process::new(cmd.spawn().map_err(|e| e.to_string())?);
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let tracked = life::CHILDREN.track(&mut child)?;
+    let mut proc = Process::new(child);
+    proc._tracked = Some(tracked);
     #[cfg(windows)]
     {
         proc.job = Some(WindowsJob::attach(&proc.child)?);
@@ -231,56 +249,73 @@ fn spawn(background: bool) -> Result<Process, String> {
     Ok(proc)
 }
 
-#[cfg(test)]
-fn call(s: &mut Sidecar, method: &str, params: Value, timeout: Duration) -> Result<Value, String> {
-    call_progress(s, method, params, timeout, None, |_| {})
+/// One request, answered in turn. A sidecar that died or went quiet is replaced once and asked again.
+/// `timeout` is the longest silence allowed: every progress line starts it anew.
+struct Ask<'a> {
+    method: &'a str,
+    params: &'a Value,
+    timeout: Duration,
+    request: Option<&'a AtomicBool>,
+    /// Heavy work is ended when it is cancelled; short work just finishes.
+    stoppable: bool,
 }
 
-fn call_progress(s: &mut Sidecar, method: &str, params: Value, timeout: Duration, request: Option<&AtomicBool>, mut progress: impl FnMut(Value)) -> Result<Value, String> {
-    check_request(request)?;
-    if s.proc.is_none() { s.proc = Some(spawn(method == "ingest_pdf")?); }
+fn ask(s: &mut Sidecar, a: &Ask, start: impl Fn() -> Result<Process, String>, mut progress: impl FnMut(Value)) -> Result<Value, String> {
+    check_request(a.request)?;
+    let mut failure = String::new();
+    for _ in 0..2 {
+        if s.proc.is_none() {
+            match start() {
+                Ok(process) => s.proc = Some(process),
+                Err(e) if failure.is_empty() => return Err(format!("sidecar did not start: {e}")),
+                Err(_) => break,
+            }
+        }
+        match exchange(s, a, &mut progress) {
+            Ok(mut answer) => return match answer["error"].as_str() {
+                Some(e) => Err(e.to_string()),
+                None => Ok(answer["result"].take()),
+            },
+            Err(e) => {
+                s.proc = None; // Kill after a transport failure; never read a stale response.
+                if e == ABORTED { return Err(e); }
+                eprintln!("sidecar: {} failed: {e}", a.method);
+                failure = e;
+            }
+        }
+        check_request(a.request)?;
+    }
+    Err(format!("sidecar stopped working: {failure}"))
+}
+
+fn exchange(s: &mut Sidecar, a: &Ask, progress: &mut impl FnMut(Value)) -> Result<Value, String> {
     let id = s.next_id + 1;
-    let line = json!({"id": id, "method": method, "params": params}).to_string();
-    check_request(request)?;
+    let line = json!({"id": id, "method": a.method, "params": a.params}).to_string();
+    check_request(a.request)?;
     s.next_id = id;
     let process = s.proc.as_mut().unwrap();
-    let response = (|| {
-        let input = process.input.as_ref().ok_or("sidecar stdin is closed")?;
-        input.send(line).map_err(|_| SIDECAR_EXITED.to_string())?;
-        loop {
-            let line = process.lines.recv_timeout(timeout).map_err(|e| match e {
-                mpsc::RecvTimeoutError::Timeout => "sidecar timed out".to_string(),
-                // No respawn/retry here: the job fails and only the next request starts a fresh sidecar.
-                mpsc::RecvTimeoutError::Disconnected => SIDECAR_EXITED.to_string(),
-            })??;
-            let r: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
-            if r["id"] != id { return Err(format!("id mismatch: {}", r["id"])); }
-            if let Some(value) = r.get("progress") {
-                progress(value.clone());
-                continue;
-            }
-            return Ok(r);
+    process.input.as_ref().ok_or("sidecar stdin is closed")?.send(line).map_err(|_| SIDECAR_EXITED.to_string())?;
+    let mut limit = life::Limit::new(a.timeout);
+    loop {
+        if a.stoppable { check_request(a.request)?; }
+        let left = limit.left();
+        if left.is_zero() { return Err("sidecar timed out".into()); }
+        let line = match process.lines.recv_timeout(left.min(Duration::from_millis(100))) {
+            Ok(line) => line?,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Err(SIDECAR_EXITED.into()),
+        };
+        let r: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+        if r["id"] != id { return Err(format!("id mismatch: {}", r["id"])); }
+        match r.get("progress") {
+            Some(value) => { progress(value.clone()); limit = life::Limit::new(a.timeout); }
+            None => return Ok(r),
         }
-    })();
-    let mut r = match response {
-        Ok(r) => r,
-        Err(error) => {
-            s.proc = None; // Kill/reset after transport failure; never consume a stale response.
-            return Err(error);
-        }
-    };
-    match r["error"].as_str() {
-        Some(e) => Err(e.to_string()),
-        None => Ok(r["result"].take()),
     }
 }
 
-/// Foreground work (section text, formulas, TTS) shares one serial budget. Ingest stays out of it: it is one call per
-/// PDF on its own background-QoS sidecar, and a 600-page book (with thermal pauses) would otherwise stall every video.
-fn takes_job_lock(method: &str) -> bool { !matches!(method, "ping" | "ingest_pdf") }
-
 fn check_request(request: Option<&AtomicBool>) -> Result<(), String> {
-    if request.is_some_and(|request| request.load(Ordering::Acquire)) { Err("Request aborted".into()) } else { Ok(()) }
+    if request.is_some_and(|request| request.load(Ordering::Acquire)) { Err(ABORTED.into()) } else { Ok(()) }
 }
 
 #[tauri::command]
@@ -294,14 +329,14 @@ fn cancel_request(state: State<'_, State_>, request_id: u32) -> Result<(), Strin
     Ok(())
 }
 
-fn lock_job<'a>(job: &'a Mutex<()>, request: Option<&AtomicBool>) -> Result<std::sync::MutexGuard<'a, ()>, String> {
-    if request.is_none() { return job.lock().map_err(|e| e.to_string()); }
+/// Wait for a sidecar's turn, giving up as soon as the request is cancelled.
+fn take_turn<'a, T>(sidecar: &'a Mutex<T>, request: Option<&AtomicBool>) -> Result<std::sync::MutexGuard<'a, T>, String> {
     loop {
         check_request(request)?;
-        match job.try_lock() {
+        match sidecar.try_lock() {
             Ok(guard) => return Ok(guard),
             Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(20)),
-            Err(e) => return Err(e.to_string()),
+            Err(std::sync::TryLockError::Poisoned(e)) => return Ok(e.into_inner()),
         }
     }
 }
@@ -310,14 +345,28 @@ fn lock_job<'a>(job: &'a Mutex<()>, request: Option<&AtomicBool>) -> Result<std:
 async fn sidecar_call(app: tauri::AppHandle, state: State<'_, State_>, method: String, params: Value, timeout_ms: Option<u64>, request_id: Option<u32>) -> Result<Value, String> {
     let request = state.request(request_id)?;
     let connection = state.connection(&method);
-    let job = Arc::clone(&state.job);
+    let stoppable = !Arc::ptr_eq(&connection, &state.quick);
     tauri::async_runtime::spawn_blocking(move || {
-        let _job = if takes_job_lock(&method) { Some(lock_job(&job, request.as_deref())?) } else { None };
-        let path = params.get("path").cloned().unwrap_or(Value::Null);
-        let mut sidecar = connection.lock().map_err(|e| e.to_string())?;
-        call_progress(&mut sidecar, &method, params, Duration::from_millis(timeout_ms.unwrap_or(300_000)), request.as_deref(), |value| {
-            let _ = app.emit("ingest-progress", json!({"path": path, "progress": value}));
+        let mut sidecar = take_turn(&connection, request.as_deref())?;
+        let ingest = method == "ingest_pdf";
+        let a = Ask { method: &method, params: &params, timeout: Duration::from_millis(timeout_ms.unwrap_or(300_000)), request: request.as_deref(), stoppable };
+        ask(&mut sidecar, &a, || spawn(ingest), |value| {
+            if ingest { let _ = app.emit("ingest-progress", json!({"path": params["path"], "progress": value})); }
         })
+    }).await.map_err(|e| e.to_string())?.map_err(unless_closing)
+}
+
+/// The order of heavy work: the video first. While one is being made a book being read waits between its pieces;
+/// afterwards the narrator goes, so the two never hold their gigabytes together for long.
+#[tauri::command]
+async fn video_making(state: State<'_, State_>, on: bool) -> Result<(), String> {
+    if on { return std::fs::write(making_file(), b"").map_err(|e| e.to_string()); }
+    let _ = std::fs::remove_file(making_file());
+    let voice = Arc::clone(&state.voice);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut voice = take_turn(&voice, None)?;
+        if !making_file().exists() { voice.proc = None; } // unless the next video started meanwhile
+        Ok(())
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -340,8 +389,7 @@ fn exit_on_signal(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let mut byte = [0u8];
         while unsafe { libc::read(fds[0], byte.as_mut_ptr().cast(), 1) } < 0 {} // retry on EINTR
-        app.state::<bootstrap::Setup>().cancel();
-        app.state::<State_>().kill_sidecars();
+        close(&app);
         app.exit(0);
         // The event loop may be wedged; the sidecar is already gone, so do not linger.
         std::thread::sleep(Duration::from_secs(3));
@@ -421,6 +469,18 @@ pub fn run() {
         .register_uri_scheme_protocol("setup", |_, request| bootstrap::response(request))
         .on_menu_event(|app, event| menu::on_click(app, event.id().0.as_str()))
         .setup(|app| {
+            let data = app.path().app_data_dir()?;
+            let handle = app.handle().clone();
+            let alone = life::only_copy(&data, move || {
+                let Some(window) = handle.get_webview_window("main").or_else(|| handle.get_webview_window("bootstrap")) else { return };
+                let _ = (window.unminimize(), window.show(), window.set_focus());
+            });
+            match alone {
+                Ok(true) => {}
+                Ok(false) => std::process::exit(0), // the copy already open comes forward
+                Err(e) => eprintln!("Tangent: cannot tell whether another copy is open ({e})"),
+            }
+            std::thread::spawn(move || life::sweep(&data, &std::env::temp_dir()));
             devmode::setup(app.handle());
             menu::install(app.handle())?;
             #[cfg(target_os = "linux")]
@@ -436,14 +496,14 @@ pub fn run() {
                 if bootstrap::runtime().is_err() { window.app_handle().exit(0); }
             }
         })
-        .invoke_handler(tauri::generate_handler![bootstrap::bootstrap_status, bootstrap::bootstrap_start, bootstrap::bootstrap_cancel, checks::launch_checks, pages::pdf_page, sidecar_call, llm::llm_complete, begin_request, cancel_request, devmode::dev_log, devmode::dev_mode, devmode::dev_log_tail, devmode::set_dev_mode, videos::save_video_bundle, videos::list_video_bundles, videos::load_video_bundle, videos::delete_video_bundle, store::store_read, store::store_write, store::store_delete, store::get_secret, store::set_secret, menu::sync_menu])
+        .invoke_handler(tauri::generate_handler![bootstrap::bootstrap_status, bootstrap::bootstrap_start, bootstrap::bootstrap_cancel, checks::launch_checks, pages::pdf_page, sidecar_call, video_making, llm::llm_complete, begin_request, cancel_request, devmode::dev_log, devmode::dev_mode, devmode::dev_log_tail, devmode::set_dev_mode, videos::save_video_bundle, videos::list_video_bundles, videos::load_video_bundle, videos::delete_video_bundle, store::store_read, store::store_write, store::store_delete, store::get_secret, store::set_secret, menu::sync_menu])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, e| {
             // Exit covers window close and quit; ExitRequested fires first, so kill there too.
             if matches!(e, RunEvent::Exit | RunEvent::ExitRequested { .. }) {
-                app.state::<bootstrap::Setup>().cancel();
-                app.state::<State_>().kill_sidecars();
+                static CLOSED: std::sync::Once = std::sync::Once::new();
+                CLOSED.call_once(|| close(app)); // the disk lock is taken for good
             }
         });
 }
@@ -451,6 +511,14 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A request with no way to start a second sidecar.
+    fn call(s: &mut Sidecar, method: &str, params: Value, timeout: Duration) -> Result<Value, String> {
+        ask(s, &Ask { method, params: &params, timeout, request: None, stoppable: true }, || Err("no second one".into()), |_| {})
+    }
+    fn sh(script: &str) -> Process {
+        Process::new(Command::new("sh").args(["-c", script]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap())
+    }
 
     fn fake_sidecar() -> Sidecar {
         let child = Command::new("sh")
@@ -464,39 +532,65 @@ mod tests {
     }
 
     #[test]
-    fn ingest_does_not_hold_the_foreground_job_lock() {
-        assert!(!takes_job_lock("ingest_pdf") && !takes_job_lock("ping"));
-        assert!(takes_job_lock("section_text") && takes_job_lock("enrich_formulas") && takes_job_lock("tts_align"));
+    fn narration_reading_and_quick_work_never_wait_for_each_other() {
+        let state = State_::default();
+        let lanes = ["tts_align", "ingest_pdf", "section_text"].map(|m| state.connection(m));
+        assert!(!Arc::ptr_eq(&lanes[0], &lanes[1]) && !Arc::ptr_eq(&lanes[1], &lanes[2]) && !Arc::ptr_eq(&lanes[0], &lanes[2]));
+        assert!(Arc::ptr_eq(&lanes[0], &state.connection("tts_warm")));
+        for m in ["ping", "pdf_info", "list_sections", "enrich_formulas"] { assert!(Arc::ptr_eq(&lanes[2], &state.connection(m)), "{m}"); }
     }
 
     #[test]
-    fn canceled_sidecar_request_leaves_the_job_queue_without_the_lock() {
+    fn a_canceled_request_leaves_the_queue_without_its_turn() {
         let state = State_::default();
         let id = state.requests.lock().unwrap().begin().unwrap();
         let request = state.request(Some(id)).unwrap().unwrap();
-        let held = state.job.lock().unwrap();
-        let job = Arc::clone(&state.job);
+        let held = state.voice.lock().unwrap();
+        let voice = Arc::clone(&state.voice);
         let (tx, rx) = mpsc::channel();
         let waiter = std::thread::spawn(move || {
-            tx.send(lock_job(&job, Some(&request)).map(|_| ())).unwrap();
+            tx.send(take_turn(&voice, Some(&request)).map(|_| ())).unwrap();
         });
         state.requests.lock().unwrap().cancel(id);
-        assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap().unwrap_err(), "Request aborted");
+        assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap().unwrap_err(), ABORTED);
         assert!(state.request(Some(id)).is_err(), "a delayed work command must also be rejected");
         drop(held);
         waiter.join().unwrap();
-        assert!(lock_job(&state.job, None).is_ok(), "the next request can use the queue");
+        assert!(take_turn(&state.voice, None).is_ok(), "the next request can use the queue");
     }
 
     #[test]
-    fn kill_sidecars_drops_idle_connections_only() {
-        let state = State_::default();
-        for c in [&state.work, &state.ingest, &state.ping] { *c.lock().unwrap() = fake_sidecar(); }
-        let busy = state.ingest.lock().unwrap(); // a running job keeps its lock
-        state.kill_sidecars();
-        assert!(state.work.lock().unwrap().proc.is_none());
-        assert!(state.ping.lock().unwrap().proc.is_none());
-        assert!(busy.proc.is_some());
+    fn a_dead_or_silent_sidecar_is_replaced_once_and_asked_again() {
+        let good = r#"read line; printf '{"id":%s,"result":"spoken"}\n' "$(echo "$line" | sed 's/.*"id":\([0-9]*\).*/\1/')""#;
+        let params = json!({});
+        let a = Ask { method: "tts_align", params: &params, timeout: Duration::from_millis(400), request: None, stoppable: true };
+        for broken in ["exit 0", "sleep 5", "read line; echo garbage; sleep 5"] {
+            let mut s = Sidecar { proc: Some(sh(broken)), next_id: 0 };
+            let starts = std::cell::Cell::new(0);
+            let start = |script: &'static str| { starts.set(starts.get() + 1); Ok(sh(script)) };
+            assert_eq!(ask(&mut s, &a, || start(good), |_| {}).unwrap(), "spoken", "{broken}");
+            assert_eq!(starts.get(), 1);
+            s.proc = Some(sh(broken));
+            assert!(ask(&mut s, &a, || start("exit 0"), |_| {}).unwrap_err().starts_with("sidecar stopped working"));
+            assert_eq!(starts.get(), 2, "one replacement, not a loop");
+            assert!(s.proc.is_none());
+        }
+    }
+
+    #[test]
+    fn cancelling_ends_heavy_work_but_lets_short_work_finish() {
+        let params = json!({});
+        for (stoppable, expected) in [(true, Err(ABORTED.to_string())), (false, Ok(json!("done")))] {
+            let request = AtomicBool::new(false);
+            let mut s = Sidecar { proc: Some(sh(r#"read line; sleep 0.4; echo '{"id":1,"result":"done"}'; read line"#)), next_id: 0 };
+            let a = Ask { method: "m", params: &params, timeout: Duration::from_secs(5), request: Some(&request), stoppable };
+            let result = std::thread::scope(|scope| {
+                scope.spawn(|| { std::thread::sleep(Duration::from_millis(50)); request.store(true, Ordering::Release); });
+                ask(&mut s, &a, || panic!("no restart"), |_| {})
+            });
+            assert_eq!(result, expected);
+            assert_eq!(s.proc.is_none(), stoppable);
+        }
     }
 
     #[cfg(unix)]
@@ -574,7 +668,7 @@ mod tests {
         let mut sidecar = Sidecar { proc: Some(Process::new(child)), next_id: 0 };
         let large_request = json!({"markdown": "x".repeat(1024 * 1024)});
         let error = call(&mut sidecar, "section_text", large_request, Duration::from_millis(100)).unwrap_err();
-        assert_eq!(error, "sidecar timed out");
+        assert_eq!(error, "sidecar stopped working: sidecar timed out");
         assert!(sidecar.proc.is_none());
     }
 
@@ -605,7 +699,6 @@ mod tests {
         std::thread::sleep(Duration::from_millis(200));
         assert_ne!(unsafe { libc::kill(pid, 0) }, 0, "grandchild outlived a graceful child exit");
 
-        // A sidecar that dies mid-job fails that call; it is not restarted inside the same call.
         let dead = Command::new("sh").args(["-c", "exit 0"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let mut s = Sidecar { proc: Some(Process::new(dead)), next_id: 0 };
         std::thread::sleep(Duration::from_millis(100));
@@ -619,7 +712,8 @@ mod tests {
             .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         let mut sidecar = Sidecar { proc: Some(Process::new(child)), next_id: 0 };
         let mut events = vec![];
-        let result = call_progress(&mut sidecar, "ingest_pdf", json!({}), Duration::from_secs(3), None, |p| events.push(p)).unwrap();
+        let result = ask(&mut sidecar, &Ask { method: "ingest_pdf", params: &json!({}), timeout: Duration::from_secs(3), request: None, stoppable: true },
+            || panic!("no restart"), |p| events.push(p)).unwrap();
         assert_eq!(result, "done");
         assert_eq!(events, vec![json!({"completed":20,"total":41,"paused":false})]);
     }

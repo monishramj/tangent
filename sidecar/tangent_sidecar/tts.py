@@ -106,17 +106,21 @@ def _unload():
             _speaking.release()
 
 
-def tts_warm(params):
+def tts_warm(params, progress=lambda value: None):
     """Load the narrator while the script is still being written."""
     from .limits import limit_torch
 
     with _Speaking(), redirect_stdout(sys.stderr):
         limit_torch()
-        voices.narrator()
+        voices.on_download = lambda: progress({"downloading": True})
+        try:
+            voices.narrator()
+        finally:
+            voices.on_download = lambda: None
     return "ready"
 
 
-def tts_align(params):
+def tts_align(params, progress=lambda value: None):
     segments, moods, pauses, gap_sec = _params(params)
 
     # Model libraries print diagnostics; stdout belongs exclusively to JSON-lines RPC.
@@ -127,7 +131,10 @@ def tts_align(params):
 
         limit_torch()
         rate = voices.SAMPLE_RATE
-        spoken = [voices.say(*line) for line in zip(segments, moods, pauses, strict=True)]
+        spoken = []
+        for line in zip(segments, moods, pauses, strict=True):
+            spoken.append(voices.say(*line))
+            progress({"lines": len(spoken)})
         gap_samples = [round(gap * rate) for gap in gap_sec] if isinstance(gap_sec, list) else round(gap_sec * rate)
         layout, total = layout_segments([len(clip) for clip, _ in spoken], gap_samples)
         out = np.zeros(total, dtype=np.float32)

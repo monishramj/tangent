@@ -86,6 +86,9 @@ def choose():
 
 # ---- Downloads --------------------------------------------------------------------------------
 
+on_download = lambda: None  # noqa: E731  called for every piece that arrives
+
+
 def fetch(url, target, size, sha256, progress=lambda done, total: None):
     """Download to `target`, carrying on from an earlier attempt. The checksum decides, so a damaged file never counts."""
     import ssl
@@ -113,6 +116,7 @@ def fetch(url, target, size, sha256, progress=lambda done, total: None):
                         out.write(chunk)
                         have += len(chunk)
                         progress(have, size)
+                        on_download()
         except urllib.error.HTTPError as error:
             raise RuntimeError(f"Could not download {url} ({error.code})") from error
     digest = hashlib.sha256()

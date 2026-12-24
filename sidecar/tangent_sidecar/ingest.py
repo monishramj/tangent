@@ -1,6 +1,7 @@
 """Docling adapter. PDF, PPTX and DOCX become one IR (JSON values and local figure paths)."""
 
 import base64
+import gc
 import io
 import math
 import os
@@ -13,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .formula_fidelity import check_formula
-from .limits import limit_torch, threads, wait_until_cool
+from .limits import limit_torch, threads, wait_for_video, wait_until_cool
 from .postprocess import strip_footers
 
 
@@ -42,6 +43,15 @@ def _load_converter():
         ),
     )
     return DocumentConverter(format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)})
+
+
+def _unload():
+    """Free the layout models (gigabytes); the next piece of the book loads them again."""
+    _load_converter.cache_clear()
+    gc.collect()
+    torch = sys.modules.get("torch")
+    if torch and torch.backends.mps.is_available():
+        torch.mps.empty_cache()
 
 
 OFFICE = {".pptx", ".docx"}
@@ -204,7 +214,10 @@ def ingest_pdf(params, progress=lambda value: None):
         raise ValueError("assets_dir must be an absolute path")
     # Model diagnostics must never become JSON-lines responses.
     with redirect_stdout(sys.stderr):
+        def for_video(completed, total):
+            wait_for_video(paused=lambda: progress({"completed": completed, "total": total, "paused": True, "video": True}), free=_unload)
         if office:
+            for_video(0, 0)
             document = _convert_office(path)
         else:
             total_pages = pdf_info({"path": str(path)})["pages"]
@@ -217,6 +230,7 @@ def ingest_pdf(params, progress=lambda value: None):
                 progress({"completed": completed, "total": total, "paused": paused})
             report(0)
             for start in range(first, last + 1, 20):
+                for_video(start - first, total)
                 wait_until_cool(paused=lambda: report(start - first, True))
                 end = min(start + 19, last)
                 documents.append(_convert_pdf(path, (start, end)))

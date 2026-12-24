@@ -289,7 +289,7 @@ fn render(path: &Path, page: u32, width: u32, resource: Option<&Path>) -> Result
     }
 }
 
-fn atomic_write(path: &Path, write: impl FnOnce(&mut File) -> Result<(), String>) -> Result<(), String> {
+pub(crate) fn atomic_write(path: &Path, write: impl FnOnce(&mut File) -> Result<(), String>) -> Result<(), String> {
     let tmp = path.with_extension(format!("{}.{}.tmp", std::process::id(), TEMP_ID.fetch_add(1, Ordering::Relaxed)));
     let result = (|| {
         let mut file = File::options().write(true).create_new(true).open(&tmp).map_err(|e| e.to_string())?;
