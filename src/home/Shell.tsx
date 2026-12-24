@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { Add01Icon, ArrowRight01Icon, Folder01Icon, Home01Icon, Settings01Icon } from '@hugeicons/core-free-icons';
+import { Add01Icon, Home01Icon, PreferenceHorizontalIcon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import TextField from '@/components/ui/TextField';
 import { arrowFocus, useContextMenu } from '@/components/ui/ContextMenu';
 import { plainError } from '../plainError';
 import logo from '../../assets/tangent-icon.png';
+import { CourseDrawing, courseDrawing, drawingLabel, drawings, Stickman, type Drawing } from './drawings';
 
 /** dataTransfer type for a PDF row dragged onto a course or folder. */
 export const SOURCE_DRAG = 'application/x-tangent-source';
 export const isSourceDrag = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes(SOURCE_DRAG);
 
-export type CourseNode = { id: string; name: string; emoji: string; count: number; folders: { id: string; name: string; count: number }[] };
+/** `emoji` holds the chosen drawing; courses made before drawings still have an emoji there. */
+export type CourseNode = { id: string; name: string; emoji: string; folders: { id: string; name: string }[] };
+/** The book being read right now, for the stickman in the sidebar. */
+export type ReadingNow = { name: string; label: string; onOpen: () => void };
 export type FolderAction = { kind: 'create'; parentId: string | null } | { kind: 'rename' | 'delete'; folderId: string };
 type Mutation = void | Promise<void>;
 
@@ -25,8 +29,8 @@ export function useSourceDrop(onDrop: (sourceId: string, folderId: string | null
   });
 }
 
-export function Sidebar({ courses, active, preparing = 0, onHome, onOpenFolder, onSettings, onFolderAction, onDropSource }: {
-  courses: CourseNode[]; active: string; preparing?: number;
+export function Sidebar({ courses, active, reading, onHome, onOpenFolder, onSettings, onFolderAction, onDropSource }: {
+  courses: CourseNode[]; active: string; reading?: ReadingNow;
   onHome: () => void; onOpenFolder: (id: string) => void; onSettings: () => void;
   onFolderAction: (action: FolderAction) => void; onDropSource: (sourceId: string, folderId: string | null) => Mutation;
 }) {
@@ -35,8 +39,8 @@ export function Sidebar({ courses, active, preparing = 0, onHome, onOpenFolder, 
   const current = (key: string) => active === key ? 'page' as const : undefined;
   return <nav className="tl-sidebar" aria-label="Library" onKeyDown={e => arrowFocus(e, '.tl-side-item')}>
     <div className="tl-side-brand"><img src={logo} alt="" />tangent</div>
-    <button className="tl-side-item" aria-current={current('home')} onClick={onHome} {...drop('home', null)}><Icon icon={Home01Icon} size={16} />Home</button>
-    <div className="tl-side-label"><span>Courses</span><button className="tl-side-add" aria-label="New course" title="New course" onClick={() => onFolderAction({ kind: 'create', parentId: null })}><Icon icon={Add01Icon} size={14} /></button></div>
+    <button className="tl-side-item" aria-current={current('home')} onClick={onHome} {...drop('home', null)}><Icon icon={Home01Icon} size={19} /><span className="tl-side-name">Home</span></button>
+    <div className="tl-side-label"><h2>Courses</h2><button className="tl-side-add" aria-label="New course" title="New course" onClick={() => onFolderAction({ kind: 'create', parentId: null })}><Icon icon={Add01Icon} size={18} /></button></div>
     {courses.length ? <ul className="tl-side-tree">{courses.map(c => <li key={c.id}>
       <button className="tl-side-item" aria-current={current(c.id)} onClick={() => onOpenFolder(c.id)} {...drop(c.id, c.id)}
         onContextMenu={e => show(e, `${c.name} actions`, [
@@ -44,7 +48,7 @@ export function Sidebar({ courses, active, preparing = 0, onHome, onOpenFolder, 
           { label: 'Rename course', onSelect: () => onFolderAction({ kind: 'rename', folderId: c.id }) }, 'separator',
           { label: 'Delete course…', onSelect: () => onFolderAction({ kind: 'delete', folderId: c.id }) },
         ])}>
-        <span className="tl-side-emoji" aria-hidden>{c.emoji || '📚'}</span><span className="tl-side-name">{c.name}</span><small aria-hidden>{c.count || ''}</small>
+        <CourseDrawing drawing={courseDrawing(c.name, c.emoji)} /><span className="tl-side-name">{c.name}</span>
       </button>
       {c.folders.length > 0 && <ul>{c.folders.map(f => <li key={f.id}>
         <button className="tl-side-item tl-side-sub" aria-current={current(f.id)} onClick={() => onOpenFolder(f.id)} {...drop(f.id, f.id)}
@@ -52,23 +56,22 @@ export function Sidebar({ courses, active, preparing = 0, onHome, onOpenFolder, 
             { label: 'Rename folder', onSelect: () => onFolderAction({ kind: 'rename', folderId: f.id }) }, 'separator',
             { label: 'Delete folder…', onSelect: () => onFolderAction({ kind: 'delete', folderId: f.id }) },
           ])}>
-          <Icon icon={Folder01Icon} size={15} /><span className="tl-side-name">{f.name}</span><small aria-hidden>{f.count || ''}</small>
+          <span className="tl-side-name">{f.name}</span>
         </button></li>)}</ul>}
-    </li>)}</ul> : <p className="tl-side-empty">Add a course for each class. Folders inside a course hold units or exams.</p>}
+    </li>)}</ul> : <p className="tl-side-empty">No courses yet. Add one for each class.</p>}
     <div className="tl-side-foot">
-      {preparing > 0 && <p className="tl-side-status">Reading {preparing} {preparing === 1 ? 'file' : 'files'}…</p>}
-      <button className="tl-side-item" aria-current={current('settings')} onClick={onSettings}><Icon icon={Settings01Icon} size={16} />Settings</button>
+      {reading && <button className="tl-side-reading" onClick={reading.onOpen}><Stickman height={44} /><span><b>Reading {reading.name}</b>{reading.label}</span></button>}
+      <button className="tl-side-item" aria-current={current('settings')} onClick={onSettings}><Icon icon={PreferenceHorizontalIcon} size={19} /><span className="tl-side-name">Settings</span></button>
     </div>
     {menu}
   </nav>;
 }
 
-/** Path to the current page plus its actions; the page's own name is its h1. */
-export function Toolbar({ crumbs = [], children }: { crumbs?: { label: string; onClick: () => void }[]; children?: ReactNode }) {
-  return <header className="tl-toolbar">
-    <nav aria-label="Breadcrumb" className="tl-crumbs">{crumbs.map(c => <span key={c.label}><button onClick={c.onClick}>{c.label}</button><Icon icon={ArrowRight01Icon} size={13} /></span>)}</nav>
-    <div className="tl-toolbar-actions">{children}</div>
-  </header>;
+/** A page's title, where it lives, and its actions. */
+export function PageHead({ icon, crumbs = [], title, meta, children }: { icon?: ReactNode; crumbs?: { label: string; onClick: () => void }[]; title: string; meta?: ReactNode; children?: ReactNode }) {
+  return <header className="tl-head">{icon}<div>
+    {crumbs.length > 0 && <nav aria-label="Breadcrumb" className="tl-crumbs">{crumbs.map((c, i) => <span key={c.label}>{i > 0 && ' / '}<button onClick={c.onClick}>{c.label}</button></span>)}</nav>}
+    <h1>{title}</h1>{meta && <p>{meta}</p>}</div>{children}</header>;
 }
 
 /** New / rename / delete for courses and folders, as one modal sheet. */
@@ -78,7 +81,7 @@ export function FolderDialog({ action, name: current = '', isCourse, onCreate, o
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(action.kind === 'rename' ? current : '');
-  const [emoji, setEmoji] = useState('📚');
+  const [drawing, setDrawing] = useState<Drawing | null>(null); // null follows the name
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { const d = dialog.current!; if (typeof d.showModal === 'function') { if (!d.open) d.showModal(); } else d.setAttribute('open', ''); }, []);
@@ -93,9 +96,10 @@ export function FolderDialog({ action, name: current = '', isCourse, onCreate, o
     {action.kind === 'delete' ? <><p>Delete “{current}”? {isCourse ? 'Its folders go too. Every PDF in it moves to Home.' : 'Its PDFs move up to the course.'} Videos stay with their PDFs.</p>
       {error && <p className="tl-error" role="alert">{error}</p>}
       <div className="tl-form-actions"><button className="tl-primary" disabled={busy} onClick={() => void run(onDelete)}>{title}</button><button className="tl-text-button" disabled={busy} onClick={onClose}>Cancel</button></div></>
-      : <form onSubmit={e => { e.preventDefault(); if (name.trim()) void run(() => action.kind === 'create' ? onCreate(name.trim(), emoji.trim() || '📚') : onRename(name.trim())); }}>
+      : <form onSubmit={e => { e.preventDefault(); if (name.trim()) void run(() => action.kind === 'create' ? onCreate(name.trim(), drawing ?? courseDrawing(name)) : onRename(name.trim())); }}>
         <label>{Noun} name<TextField autoFocus required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder={isCourse ? 'e.g. STAT 350' : 'e.g. Exam 2'} /></label>
-        {action.kind === 'create' && isCourse && <label className="tl-emoji-input">Emoji<TextField aria-label="Course emoji" maxLength={16} value={emoji} onChange={e => setEmoji(e.target.value)} /></label>}
+        {action.kind === 'create' && isCourse && <fieldset className="tl-draw-pick"><legend>Drawing</legend>{drawings.map(d => <label key={d} title={drawingLabel(d)}>
+          <input type="radio" name="course-drawing" aria-label={drawingLabel(d)} checked={(drawing ?? courseDrawing(name)) === d} onChange={() => setDrawing(d)} /><CourseDrawing drawing={d} size={24} stroke={2.4} /></label>)}</fieldset>}
         {error && <p className="tl-error" role="alert">{error}</p>}
         <div className="tl-form-actions"><button className="tl-primary" disabled={busy || !name.trim()}>{action.kind === 'create' ? title : 'Save name'}</button><button type="button" className="tl-text-button" disabled={busy} onClick={onClose}>Cancel</button></div>
       </form>}

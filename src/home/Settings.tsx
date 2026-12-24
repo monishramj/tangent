@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import TextField from "@/components/ui/TextField";
 import Select from "@/components/ui/Select";
 import { hasGiphyKey, saveGiphyKey } from "@/media/giphy";
-import { Toolbar } from "./Shell";
 import { getVersion } from "@tauri-apps/api/app";
 import { checkForUpdate, installUpdate } from "@/update";
 import { version } from "../../package.json";
@@ -35,32 +34,29 @@ export default function Settings() {
     try { localStorage.setItem(key, value); setError(''); return true; }
     catch { setError("Couldn't save settings on this computer."); return false; }
   };
-  return <div className="tl-page">
-    <Toolbar />
-    <div className="tl-heading"><h1>Settings</h1><p>Make yourself at home.</p></div>
-    <div className="tl-settings-layout">
-      <nav className="tl-settings-nav" aria-label="Settings sections">{sections.map(name => <button type="button" key={name} aria-current={section === name ? 'page' : undefined} aria-controls={`settings-${sections.indexOf(name)}`} onClick={() => setSection(name)}>{name}</button>)}</nav>
-      <div className="tl-settings">
-      <div id="settings-0" hidden={section !== 'General'}><h2>General</h2>
-        <label className="tl-setting-row" htmlFor="course-page"><span>Course page</span><Select id="course-page" value={coursePage} onChange={e => {
-          const value = e.target.value as CoursePage;
-          if (save(COURSE_PAGE_KEY, value)) setCoursePage(value);
-        }}><option value="map">Course map</option><option value="playlist">Playlist</option></Select></label>
-        {error && <p role="alert">{error}</p>}
-        <ProviderSetting /><GiphySetting /></div>
-      <div id="settings-1" hidden={section !== 'Setup'}>{section === 'Setup' && <FirstLaunch heading="h2" onContinue={() => { try { markChecksPassed(); } catch { /* already in the app */ } }} />}</div>
-      <div id="settings-2" hidden={section !== 'Playback'}><section aria-labelledby="playback-heading"><h2 id="playback-heading">Playback defaults</h2>
-        <label className="tl-setting-row" htmlFor="default-speed"><span>Speed<small>Used when a video opens.</small></span><Select id="default-speed" value={speed} onChange={e => { if (save('tangent.speed', e.target.value)) setSpeed(e.target.value); }}>{speeds.map(s => <option key={s} value={s}>{s === 1 ? 'Normal' : `${s}×`}</option>)}</Select></label>
-        <label className="tl-setting-row" htmlFor="default-cc"><span>Captions<small>Show narration while watching.</small></span><Select id="default-cc" value={cc ? 'on' : 'off'} onChange={e => { if (save('tangent.cc', e.target.value)) setCc(e.target.value === 'on'); }}><option value="on">On</option><option value="off">Off</option></Select></label>
-        {error && <p role="alert">{error}</p>}
-      </section></div>
-      <div id="settings-3" hidden={section !== 'Keyboard shortcuts'}><ShortcutsSection /></div>
-      <div id="settings-4" hidden={section !== 'Updates & About'}><Updates /></div>
-      <div id="settings-5" hidden={section !== 'Developer'}><DeveloperSetting /></div>
-      </div>
-    </div>
-  </div>;
+  return <div className="tl-page"><div className="tl-settings">
+    <h1>Settings</h1>
+    <nav className="tl-settings-nav" aria-label="Settings sections">{sections.map(name => <button type="button" key={name} aria-current={section === name ? 'page' : undefined} aria-controls={`settings-${sections.indexOf(name)}`} onClick={() => setSection(name)}>{name}</button>)}</nav>
+    {error && <p className="tl-error" role="alert">{error}</p>}
+    <div id="settings-0" hidden={section !== 'General'}>
+      <div className="tl-box"><label className="tl-setting-row" htmlFor="course-page"><span>Course page<small>How a course opens: as the chalk map, or as a plain list of lessons.</small></span><Select id="course-page" aria-label="Course page" value={coursePage} onChange={e => {
+        const value = e.target.value as CoursePage;
+        if (save(COURSE_PAGE_KEY, value)) setCoursePage(value);
+      }}><option value="map">Course map</option><option value="playlist">Playlist</option></Select></label></div>
+      <h2>AI</h2><ProviderSetting /><GiphySetting /></div>
+    <div id="settings-1" hidden={section !== 'Setup'}>{section === 'Setup' && <FirstLaunch heading="h2" onContinue={() => { try { markChecksPassed(); } catch { /* already in the app */ } }} />}</div>
+    <div id="settings-2" hidden={section !== 'Playback'}><section className="tl-box" aria-label="Playback">
+      <label className="tl-setting-row" htmlFor="default-speed"><span>Speed<small>Used when a video opens.</small></span><Select id="default-speed" value={speed} onChange={e => { if (save('tangent.speed', e.target.value)) setSpeed(e.target.value); }}>{speeds.map(s => <option key={s} value={s}>{s === 1 ? 'Normal' : `${s}×`}</option>)}</Select></label>
+      <label className="tl-setting-row" htmlFor="default-cc"><span>Captions<small>Show the narration while watching.</small></span><Switch id="default-cc" checked={cc} onChange={on => { if (save('tangent.cc', on ? 'on' : 'off')) setCc(on); }} /></label>
+    </section></div>
+    <div id="settings-3" hidden={section !== 'Keyboard shortcuts'}><ShortcutsSection /></div>
+    <div id="settings-4" hidden={section !== 'Updates & About'}><Updates /></div>
+    <div id="settings-5" hidden={section !== 'Developer'}><DeveloperSetting /></div>
+  </div></div>;
 }
+
+const Switch = ({ id, checked, disabled, onChange }: { id: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) =>
+  <input id={id} type="checkbox" role="switch" className="tl-switch" checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />;
 
 function ProviderSetting() {
   const [provider, setProvider] = useState(getChoice);
@@ -76,11 +72,11 @@ function ProviderSetting() {
     try { setChoice(name); setProvider(name); setError(""); }
     catch { setError("Couldn't save the AI provider on this computer."); }
   };
-  return <>
+  return <div className="tl-box">
     <ProviderSelect value={provider} onChange={change} installations={installations} />
     <ModelSetting provider={provider} />
     {error && <p role="alert">{error}</p>}
-  </>;
+  </div>;
 }
 
 function GiphySetting() {
@@ -94,16 +90,16 @@ function GiphySetting() {
     } catch (e) { setMsg(`Couldn't save: ${e}`); }
   };
   return (
-    <section aria-label="Reaction gifs" className="flex flex-col gap-3">
-      <h2 className="font-medium">Reaction gifs · {has ? "on" : "off"}</h2>
-      <p className="text-sm text-muted">Paste a free GIPHY API key (developers.giphy.com) to drop reaction gifs into videos. It's stored only on this computer, in a file only you can read.</p>
-      <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (key.trim()) void save(key.trim()); }}>
-        <TextField aria-label="GIPHY API key" type="password" value={key} onChange={e => { setKey(e.target.value); setMsg(""); }} placeholder={has ? "Replace key" : "GIPHY API key"}
-          className="flex-1" />
-        <button type="submit" className="h-11 rounded-lg bg-fg px-4 font-medium text-bg disabled:opacity-40" disabled={!key.trim()}>Save</button>
+    <section aria-label="Reaction gifs">
+      <h2>Reaction gifs</h2>
+      <form className="tl-box" onSubmit={e => { e.preventDefault(); if (key.trim()) void save(key.trim()); }}>
+        <div className="tl-setting-row"><span>GIPHY key<small>{has ? "On. Videos can use reaction gifs." : "Off. Add a free key to put reaction gifs into videos."}</small></span>
+          <TextField aria-label="GIPHY API key" type="password" value={key} onChange={e => { setKey(e.target.value); setMsg(""); }} placeholder={has ? "Replace key" : "Paste your key"} />
+          <button type="submit" className="tl-quiet" disabled={!key.trim()}>Save</button>
+          {has && <button type="button" onClick={() => void save("")} className="tl-text-button">Remove key</button>}</div>
       </form>
-      {has && <button type="button" onClick={() => void save("")} className="self-start text-sm text-subtle hover:text-fg">Remove key</button>}
-      {msg && <p role="status" className="text-sm text-muted">{msg}</p>}
+      <p className="tl-hint">Get a key at developers.giphy.com. It's stored only on this computer, in a file only you can read.</p>
+      {msg && <p role="status" className="tl-hint">{msg}</p>}
     </section>
   );
 }
@@ -118,11 +114,11 @@ function DeveloperSetting() {
     try { await setDevMode(value); setOn(value); setError(''); }
     catch (e) { setError(`Couldn't change developer mode. ${plainError(e)}`); }
   };
-  return <section aria-labelledby="developer-heading"><h2 id="developer-heading">Developer</h2>
-    <label className="tl-setting-row" htmlFor="dev-mode"><span>Developer mode<small>Adds a Dev tab on the right edge, where you can change prompts and settings, edit the scene on screen, and read AI calls and the log. Also writes a log file.</small></span>
-      <Select id="dev-mode" value={on ? 'on' : 'off'} disabled={!desktop} onChange={e => void toggle(e.target.value === 'on')}><option value="off">Off</option><option value="on">On</option></Select></label>
-    {on && path && <p className="text-sm text-subtle">Log: <code className="select-all">{path}</code> (Python errors start logging after the next relaunch).</p>}
-    {error && <p role="alert" className="text-sm text-muted">{error}</p>}
+  return <section aria-label="Developer">
+    <div className="tl-box"><label className="tl-setting-row" htmlFor="dev-mode"><span>Developer mode<small>Adds a Dev tab on the right edge, where you can change prompts and settings, edit the scene on screen, and read AI calls and the log. Also writes a log file.</small></span>
+      <Switch id="dev-mode" checked={on} disabled={!desktop} onChange={value => void toggle(value)} /></label></div>
+    {on && path && <p className="tl-hint">Log: <code className="select-all">{path}</code> (Python errors start logging after the next relaunch).</p>}
+    {error && <p role="alert" className="tl-error">{error}</p>}
   </section>;
 }
 
@@ -153,16 +149,15 @@ function Updates() {
     catch (e) { setState('available'); setError(`Couldn't install the update. ${plainError(e)}`); }
   };
   const busy = state === 'checking' || state === 'installing' || state === 'restarting';
-  return <section aria-labelledby="updates-heading"><h2 id="updates-heading">Updates &amp; About</h2>
-    <div className="tl-about"><img src={logo} alt="Tangent logo" /><div><h3>Tangent</h3><p className="text-subtle">Version {currentVersion}</p></div></div>
-    {desktop ? <>
-      <p role="status" className="text-sm text-subtle">{state === 'checking' ? 'Checking for updates…' : state === 'current' ? 'Tangent is up to date.' : state === 'installing' ? 'Installing update…' : state === 'restarting' ? 'Restarting…' : available ? `Tangent ${available} is available.` : 'Check for the latest version of Tangent.'}</p>
-      <p className="tl-last-checked">{lastChecked ? <>Last checked <time dateTime={lastChecked.toISOString()}>{lastChecked.toLocaleString()}</time></> : 'Not checked yet this visit.'}</p>
-      <div className="tl-update-actions">
+  return <section aria-label="Updates & About">
+    <div className="tl-box tl-about"><img src={logo} alt="Tangent logo" /><div><h2>Tangent</h2><p>Version {currentVersion}</p></div></div>
+    {desktop ? <div className="tl-box">
+      <div className="tl-setting-row"><span><span role="status">{state === 'checking' ? 'Checking for updates…' : state === 'current' ? 'Tangent is up to date.' : state === 'installing' ? 'Installing update…' : state === 'restarting' ? 'Restarting…' : available ? `Tangent ${available} is available.` : 'Check for the latest version of Tangent.'}</span>
+        <small>{lastChecked ? <>Last checked <time dateTime={lastChecked.toISOString()}>{lastChecked.toLocaleString()}</time></> : 'Not checked yet this visit.'}</small></span>
         <button type="button" className="tl-quiet" disabled={busy} onClick={() => void check()}>Check for updates</button>
         {available && <button type="button" className="tl-primary" disabled={busy} onClick={() => void install()}>Install and restart</button>}
       </div>
-      {error && <p role="alert" className="mt-3 text-sm text-muted">{error}</p>}
-    </> : <p className="text-sm text-subtle">Updates are available in the installed app</p>}
+      {error && <p role="alert">{error}</p>}
+    </div> : <p className="tl-hint">Updates are available in the installed app</p>}
   </section>;
 }

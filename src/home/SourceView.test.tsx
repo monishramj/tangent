@@ -105,7 +105,6 @@ it('shows about-minutes for every detail level and updates them as sections are 
   fireEvent.click(screen.getByRole('treeitem', { name: /Beta/ }));
   expect(screen.getByRole('radio', { name: 'Overview, about 3 min' })).toBeTruthy();
   expect(screen.getByRole('radio', { name: 'Standard, about 6 min' })).toBeTruthy();
-  expect(screen.getByText(/Sections and detail set the length/)).toBeTruthy();
 });
 
 it('shows the source text for a Word doc instead of PDF pages', () => {
@@ -128,28 +127,22 @@ it('labels the photo source and its text panel as transcription', () => {
   expect(pdfInfo).not.toHaveBeenCalled();
 });
 
-it('keeps the same brace hierarchy when switching from browsing to selection and back', async () => {
-  const onGenerate = vi.fn();
-  const { container } = setup({ onGenerate, sections: [
+it('picks a chapter by its brace, makes the video, and plays a section that has one', async () => {
+  const onGenerate = vi.fn(), onOpenVideo = vi.fn();
+  const video = { id: 'v', title: 'Arrays', createdAt: 1, complete: true, scenes: [], source: { pdfPath: '/book.pdf', sectionId: 'child', sectionTitle: 'Arrays' } };
+  const { container } = setup({ onGenerate, onOpenVideo, videos: [video], sections: [
     { id: 'root', title: 'Foundations', level: 1, anchors: [{ page: 1 }, { page: 3 }] },
     { id: 'child', title: 'Arrays', level: 2, anchors: [{ page: 2 }] },
   ] });
-  const tree = screen.getByRole('tree', { name: 'Sections' });
-  const brace = container.querySelector('.pk-brace');
-  fireEvent.click(screen.getByText('Arrays'));
-  expect(onGenerate).not.toHaveBeenCalled();
-  expect(screen.getAllByRole('treeitem').every(row => !row.hasAttribute('aria-selected'))).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Make a video' }));
-  expect(screen.getByRole('tree')).toBe(tree);
-  expect(container.querySelector('.pk-brace')).toBe(brace);
-  fireEvent.click(brace!);
-  fireEvent.click(screen.getByRole('button', { name: 'Make video · 1 selected' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Play Arrays' }));
+  expect(onOpenVideo).toHaveBeenCalledWith(video);
+  expect(screen.queryByRole('region', { name: 'Picked sections' })).toBeNull(); // playing is not picking
+  fireEvent.click(container.querySelector('.pk-brace')!);
+  expect(screen.getByText('1 section picked')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Make video' }));
   expect(onGenerate).toHaveBeenCalledWith(['root'], 'standard');
   await act(async () => {});
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(screen.getByRole('tree')).toBe(tree);
-  expect(screen.getAllByRole('treeitem').every(row => !row.hasAttribute('aria-selected'))).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Make a video' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
   expect(screen.getAllByRole('treeitem').every(row => row.getAttribute('aria-selected') === 'false')).toBe(true);
 });
 

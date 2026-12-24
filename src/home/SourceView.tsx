@@ -1,23 +1,25 @@
 import { plainError } from '../plainError';
 import { isPhotoSource, MAX_TRANSCRIBE_PAGES, readerName, TRANSCRIPTION_LABEL } from "../gen/transcribe";
-import { useEffect, useRef, useState } from 'react';
-import { Add01Icon, File02Icon, Moon02Icon, Sun03Icon } from '@hugeicons/core-free-icons';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { File02Icon, Moon02Icon, Sun03Icon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import ShinyText from '@/components/ShinyText';
 import LoadingCircle from '@/components/LoadingCircle';
 import Page from '@/player/PdfPage';
 import type { Passage, RenderPage } from '@/follow/types';
-import { estimateMinutesFor, type DetailLevel } from '../gen/script';
+import { DETAIL_LEVELS, estimateMinutesFor, type DetailLevel } from '../gen/script';
 import type { LoadProgress } from '../library';
 import { preparationLabel, type IngestItem } from './ingestQueue';
 import type { VideoBundle } from '../storage/videos';
 import { isOfficeSource } from '../storage/library';
 import { pdfInfo, pdfPage, topSelected, type SectionRef } from './api';
-import { PreparationOverlay, kindLabel, type SourceSummary } from './LibraryView';
-import VideoList from './VideoList';
-import { Toolbar } from './Shell';
+import { Cover, kindLabel, type SourceSummary } from './LibraryView';
+import VideoList, { durationLabel } from './VideoList';
+import type { Drawing } from './drawings';
+import { courseMap } from './course';
+import { PageHead } from './Shell';
 import SectionPicker from './SectionPicker';
-import GenerationPanel from './GenerationPanel';
+import PickDock from './PickDock';
 
 export type SourceViewProps = {
   source: SourceSummary; sections: SectionRef[]; videos: VideoBundle[];
@@ -25,7 +27,8 @@ export type SourceViewProps = {
   crumbs?: { label: string; onClick: () => void }[];
   onOpenVideo: (video: VideoBundle) => void;
   onGenerate: (ids: string[], detail: DetailLevel) => void | Promise<void>;
-  /** Open already choosing sections (dev proof page). */
+  drawing?: Drawing;
+  /** Sections already ticked when the page opens. */
   seedSelection?: string[];
   renderPage?: RenderPage;
   onDeleteVideo?: (id: string) => void | Promise<void>;
@@ -47,19 +50,18 @@ export default function SourceView(props: SourceViewProps) {
   const { source, sections, videos } = props;
   const textSource = isOfficeSource(source.pdfPath) || isPhotoSource(source.pdfPath);
   const [tab, setTab] = useState<'sections' | 'pdf'>('sections');
-  const [selecting, setSelecting] = useState(props.seedSelection != null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set(props.seedSelection ?? []));
   const [detail, setDetail] = useState<DetailLevel>(props.initialDetail ?? 'standard');
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
-  const makeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => { setTab('sections'); setSelecting(props.seedSelection != null); setSelected(new Set(props.seedSelection ?? [])); setError(''); }, [source.id, props.seedSelection]);
-  const ids = topSelected(sections, selected);
-  const minutesFor = (level: DetailLevel) => estimateMinutesFor([
-    ...ids.map(id => ({ title: sections.find(s => s.id === id)?.title ?? id, markdown: props.sectionMarkdown?.(id) ?? "" })),
-  ], level);
+  useEffect(() => { setTab('sections'); setSelected(new Set(props.seedSelection ?? [])); setError(''); }, [source.id, props.seedSelection]);
+  const ids = useMemo(() => topSelected(sections, selected), [sections, selected]);
+  const minutes = useMemo(() => {
+    const parts = ids.map(id => ({ title: sections.find(s => s.id === id)?.title ?? id, markdown: props.sectionMarkdown?.(id) ?? "" }));
+    return new Map(DETAIL_LEVELS.map(d => [d, parts.length ? estimateMinutesFor(parts, d) : 0]));
+  }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
+  const made = useMemo(() => new Map(courseMap([{ ...source, sections }], videos)[0].rows.flatMap(r => r.video ? [[r.section.id, r.video] as const] : [])), [source, sections, videos]);
   const count = ids.length;
-  const cancel = () => { setSelecting(false); setSelected(new Set()); requestAnimationFrame(() => makeButton.current?.focus()); };
   const generate = async () => {
     if (!count || generating) return;
     setGenerating(true); setError('');
@@ -67,37 +69,38 @@ export default function SourceView(props: SourceViewProps) {
     finally { setGenerating(false); }
   };
   return <div className="tl-page">
-    <Toolbar crumbs={props.crumbs} />
-    <div className="tl-heading tl-source-heading"><span className="tl-file-icon">{source.thumbnailUrl ? <img src={source.thumbnailUrl} alt="" /> : <Icon icon={File02Icon} size={18} />}<PreparationOverlay item={props.preparation} /></span><div><h1>{source.name}</h1><p>{kindLabel(source)} · {sections.length} {sections.length === 1 ? 'section' : 'sections'}{props.preparation && ` · ${preparationLabel(props.preparation)}`}</p></div></div>
+    <PageHead title={source.name} crumbs={props.crumbs} icon={<Cover source={source} />}
+      meta={[kindLabel(source), `${sections.length} ${sections.length === 1 ? 'section' : 'sections'}`, props.preparation && preparationLabel(props.preparation)].filter(Boolean).join(', ')} />
     {(error || props.error) && <p className="tl-error" role="alert">{error || props.error}</p>}
     {isPhotoSource(source.pdfPath) && <p className="tl-empty">{TRANSCRIPTION_LABEL}</p>}
     {props.scan && <ScanOffer {...props.scan} />}
-    <div className="tl-source-grid"><section className="tl-source-main">
-      <div className="tl-source-toolbar"><div className="tl-tabs" role="tablist" aria-label="Source view">
-        {(['sections', 'pdf'] as const).map(value => <button id={`source-tab-${value}`} key={value} role="tab" aria-selected={tab === value} aria-controls={`source-panel-${value}`} tabIndex={tab === value ? 0 : -1}
-          onClick={() => setTab(value)} onKeyDown={e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); const next = e.key === 'Home' ? 'sections' : e.key === 'End' ? 'pdf' : value === 'pdf' ? 'sections' : 'pdf'; setTab(next); document.getElementById(`source-tab-${next}`)?.focus(); } }}>{value === 'sections' ? 'Sections' : textSource ? 'Source' : 'Original PDF'}</button>)}
-      </div>{!selecting && <button ref={makeButton} className="tl-primary" disabled={!!props.loading || !sections.length} onClick={() => { setSelecting(true); setTab('sections'); }}>Make a video <Icon icon={Add01Icon} size={16} /></button>}</div>
+    <div className="tl-tabs" role="tablist" aria-label="Source view">
+      {(['sections', 'pdf'] as const).map(value => <button id={`source-tab-${value}`} key={value} role="tab" aria-selected={tab === value} aria-controls={`source-panel-${value}`} tabIndex={tab === value ? 0 : -1}
+        onClick={() => setTab(value)} onKeyDown={e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); const next = e.key === 'Home' ? 'sections' : e.key === 'End' ? 'pdf' : value === 'pdf' ? 'sections' : 'pdf'; setTab(next); document.getElementById(`source-tab-${next}`)?.focus(); } }}>{value === 'sections' ? 'Sections' : textSource ? 'Source' : 'Original PDF'}</button>)}
+    </div>
+    <div className="tl-cols"><section>
       {tab === 'sections' ? <div role="tabpanel" id="source-panel-sections" aria-labelledby="source-tab-sections">
-        {props.loading ? <div className="tl-loading" role="status"><ShinyText text={props.loading} color="#999" shineColor="#fff" />{props.progress && <><progress aria-label="Reading PDF" value={props.progress.fraction} max={1} /><small>{props.progress.label}</small></>}</div> : <>
+        {props.loading ? <div className="tl-loading" role="status"><ShinyText text={props.loading} color="#a6a5a0" shineColor="#fff" />{props.progress && <><progress className="tl-bar" aria-label="Reading PDF" value={props.progress.fraction} max={1} /><small>{props.progress.label}</small></>}</div> : <>
           {props.cleanupPending && <p className="tl-status" role="status">Tidying section titles…</p>}
           {!props.cleanupPending && props.warning && <p className="tl-status" role="status">{props.warning}</p>}
-          {props.onRetryCleanup && !props.cleanupPending && <button className="tl-text-button" onClick={props.onRetryCleanup}>{props.sections.length ? 'Retry section titles' : 'Retry PDF'}</button>}
-          {selecting && <div className="tl-selection-head"><span>Choose sections<small>{count ? `${count} selected` : 'Click a title or its brace'}</small></span><button className="tl-text-button" onClick={() => setSelected(selected.size === sections.length ? new Set() : new Set(sections.map(s => s.id)))}>{selected.size === sections.length ? 'Clear selection' : 'Select all'}</button></div>}
-          {!sections.length && <p className="tl-empty">No sections found in this PDF. You can still view the original.</p>}
-          <SectionPicker browse={!selecting} rows={sections.map(section => ({ id: section.id, title: section.title, level: section.level, pages: pages(section) }))} selected={selected} onChange={setSelected} />
-          {selecting && <GenerationPanel count={count} detail={detail} onDetail={d => { setDetail(d); props.onDetailChange?.(d); }} minutesFor={minutesFor} generating={generating} onCancel={cancel} onMake={() => void generate()} />}
+          {props.onRetryCleanup && !props.cleanupPending && <button className="tl-quiet" onClick={props.onRetryCleanup}>{props.sections.length ? 'Retry section titles' : 'Retry PDF'}</button>}
+          {sections.length ? <div className="tl-list-head"><span>Tick sections to make a video of them.</span><button className="tl-text-button" onClick={() => setSelected(selected.size === sections.length ? new Set() : new Set(sections.map(s => s.id)))}>{selected.size === sections.length ? 'Clear all' : 'Select all'}</button></div>
+            : !props.error && <p className="tl-empty">No sections found in this PDF. You can still view the original.</p>}
+          <SectionPicker rows={sections.map(section => { const video = made.get(section.id); return { id: section.id, title: section.title, level: section.level, pages: pages(section), video: video && { title: video.title, length: durationLabel(video), onOpen: () => props.onOpenVideo(video) } }; })} selected={selected} onChange={setSelected} />
         </>}
       </div> : <div role="tabpanel" id="source-panel-pdf" aria-labelledby="source-tab-pdf" className="tl-pdf-panel">
         {textSource ? <>{isPhotoSource(source.pdfPath) && <p>{TRANSCRIPTION_LABEL}</p>}<SourceText passages={props.passages ?? []} /></> : <PdfPages key={source.pdfPath} source={source} renderPage={props.renderPage ?? pdfPage} />}
       </div>}
-    </section><aside className="tl-source-videos"><h2>Videos<span>{videos.length}</span></h2><VideoList videos={videos} onOpen={props.onOpenVideo} onDelete={props.onDeleteVideo} label="Videos from this source" /><p>Every video you make from this PDF lives here.</p></aside></div>
+    </section><aside><h2>Videos from this file</h2>
+      {videos.length ? <VideoList layout="stack" videos={videos} drawing={props.drawing} onOpen={props.onOpenVideo} onDelete={props.onDeleteVideo} label="Videos from this file" /> : <p className="tl-empty">None yet. Every video you make from it shows up here.</p>}</aside></div>
+    {tab === 'sections' && !props.loading && <PickDock count={count} detail={detail} onDetail={d => { setDetail(d); props.onDetailChange?.(d); }} minutesFor={d => minutes.get(d) ?? 0} starting={generating} onClear={() => setSelected(new Set())} onMake={() => void generate()} />}
   </div>;
 }
 
 function ScanOffer({ pages, onRead }: { pages: number; onRead: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const fits = pages <= MAX_TRANSCRIBE_PAGES, ai = readerName();
-  return <div className="tl-scan-offer" role="note"><span><strong>This PDF is a scan.</strong>{fits ? ` Handwritten notes read better with ${ai}.` : ` Text recognition read it; ${ai} can read handwriting in PDFs up to ${MAX_TRANSCRIBE_PAGES} pages.`}</span>
+  return <div className="tl-note-box" role="note"><span><strong>This PDF is a scan.</strong>{fits ? ` Handwritten notes read better with ${ai}.` : ` Text recognition read it; ${ai} can read handwriting in PDFs up to ${MAX_TRANSCRIBE_PAGES} pages.`}</span>
     {fits && (confirm ? <><small>{ai} will read {pages} {pages === 1 ? 'page' : 'pages'}. This uses your {ai} limit.</small><button className="tl-primary" onClick={onRead}>Read {pages} {pages === 1 ? 'page' : 'pages'}</button><button className="tl-text-button" onClick={() => setConfirm(false)}>Cancel</button></>
       : <button className="tl-quiet" onClick={() => setConfirm(true)}>Read with {ai}</button>)}</div>;
 }

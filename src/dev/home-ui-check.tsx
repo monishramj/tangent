@@ -1,29 +1,103 @@
-// Dev check: the real Home (sidebar, courses, rows, menus) on in-memory stores. ?route=folder|sub|source|settings|empty
-import { useState } from 'react';
+// Dev check: the real app on made-up books and videos, without Tauri, models or network.
+// ?route=home|empty|course|long|new|folder|source|settings|watch, and &reading for a file being read.
 import { createRoot } from 'react-dom/client';
-import Home, { type LibraryRoute } from '../home/Home';
+import App from '../App';
+import { markChecksPassed } from '../firstLaunch/checks';
+import type { FilmScene } from '../film/types';
+import type { LibraryRoute } from '../home/Home';
+import type { IR, SectionIR } from '../home/api';
 import { memoryJsonStore, sourceFor } from '../storage/store';
-import { fakeVideoStore, type VideoBundle } from '../storage/videos';
+import { fakeVideoStore, type StoredScene, type VideoBundle } from '../storage/videos';
+import { scene, timeline } from '@motion/stage/demo';
+import cacheSheet from '../../packages/motion/src/film/fixtures/cache-motion.txt?raw';
+import cacheArt from '../../packages/motion/src/film/fixtures/cache-art.txt?raw';
+import cacheTiming from '../../packages/motion/src/film/fixtures/cache-timing.json';
+import vaxSheet from '../../packages/motion/src/film/fixtures/vax-motion.txt?raw';
+import vaxArt from '../../packages/motion/src/film/fixtures/vax-art.txt?raw';
+import vaxTiming from '../../packages/motion/src/film/fixtures/vax-timing.json';
+import derivSheet from '../../packages/motion/src/film/fixtures/deriv-motion.txt?raw';
+import derivArt from '../../packages/motion/src/film/fixtures/deriv-art.txt?raw';
+import derivTiming from '../../packages/motion/src/film/fixtures/deriv-timing.json';
+import derivTex from '../../packages/motion/src/film/fixtures/deriv-tex.json';
 import '../index.css';
 
-const src = (path: string, folderId: string | null, pageCount = 24) => ({ ...sourceFor(path), folderId, pageCount });
-const sources = [
-  src('/books/OpenIntro Statistics.pdf', 'stat'), src('/books/Ch 3 Probability.pdf', 'unit1', 41), src('/books/Ch 4 Distributions.pdf', 'unit1', 38),
-  src('/books/Exam 2 review.pptx', 'exam2'), src('/books/Algorithms.pdf', 'cs', 812), src('/notes/Lecture 7 notes.docx', null), src('/notes/Syllabus.pdf', null, 6),
-];
-const empty = new URLSearchParams(location.search).get('route') === 'empty';
-const store = memoryJsonStore(empty ? {} : { library: { folders: [
-  { id: 'stat', name: 'STAT 350', emoji: '📊', openedAt: 1 }, { id: 'unit1', name: 'Unit 1', emoji: '', openedAt: 1, parentId: 'stat' },
-  { id: 'exam2', name: 'Exam 2', emoji: '', openedAt: 1, parentId: 'stat' }, { id: 'cs', name: 'CS 251', emoji: '🌳', openedAt: 1 },
-], sources } });
-const video = (id: string, title: string, pdfPath: string, minutes: number): VideoBundle => ({ id, title, createdAt: Date.now() - minutes * 3e6, complete: true,
-  source: { pdfPath, sectionId: 's', sectionTitle: title }, scenes: [{ durationSec: minutes * 60 }] } as VideoBundle);
-const videos = fakeVideoStore(empty ? [] : [video('a', 'Conditional probability', sources[1].pdfPath, 7), video('b', 'Bayes rule', sources[1].pdfPath, 9), video('c', 'Binary heaps', sources[4].pdfPath, 6)]);
-const routes: Record<string, LibraryRoute> = { folder: { s: 'folder', folderId: 'stat' }, sub: { s: 'folder', folderId: 'unit1' }, source: { s: 'source', sourceId: sources[1].id }, settings: { s: 'settings' } };
-const provider = { complete: async () => '{}' };
+const query = new URLSearchParams(location.search), at = query.get('route') ?? 'home', reading = query.has('reading');
+const films = {
+  cache: { sheet: cacheSheet, art: cacheArt, timing: cacheTiming, tex: {} }, vax: { sheet: vaxSheet, art: vaxArt, timing: vaxTiming, tex: {} },
+  deriv: { sheet: derivSheet, art: derivArt, timing: derivTiming, tex: derivTex },
+} as unknown as Record<'cache' | 'vax' | 'deriv', FilmScene>;
 
-function Check() {
-  const [route, setRoute] = useState<LibraryRoute>(routes[new URLSearchParams(location.search).get('route') ?? ''] ?? { s: 'home' });
-  return <Home jsonStore={store} store={videos} provider={provider} route={route} onNavigate={setRoute} />;
-}
-createRoot(document.getElementById('root')!).render(<Check />);
+// Books: [chapter, its sections]. Pages are invented, in order.
+type Outline = [string, string[]][];
+const calculus: Outline = [
+  ['1 Functions and graphs', ['Review of functions', 'Basic classes of functions', 'Trigonometric functions', 'Inverse functions', 'Exponentials and logarithms']],
+  ['2 Limits', ['A preview of calculus', 'The limit of a function', 'The limit laws', 'Continuity', 'The precise definition of a limit']],
+  ['3 Derivatives', ['Defining the derivative', 'The derivative as a function', 'Differentiation rules', 'Derivatives as rates of change', 'Derivatives of trigonometric functions', 'The chain rule', 'Derivatives of inverse functions', 'Implicit differentiation', 'Derivatives of exponential and logarithmic functions']],
+  ['4 Applications of derivatives', ['Related rates', 'Linear approximations and differentials', 'Maxima and minima', 'The mean value theorem', 'Derivatives and the shape of a graph', 'Limits at infinity and asymptotes', 'Applied optimization problems', "L'Hôpital's rule", "Newton's method", 'Antiderivatives']],
+];
+const caches: Outline = [['1 Caches', ['What a cache holds', 'Direct-mapped caches', 'When two blocks collide', 'Fully associative caches', 'Searching every slot at once', 'Set-associative caches', 'Measuring miss rate']], ['2 Virtual memory', ['Pages and frames', 'The page table', 'The TLB', 'Page faults']]];
+const biology: Outline = ['Introduction to biology', 'The chemical foundation of life', 'Biological macromolecules', 'Cell structure', 'Structure and function of membranes', 'Metabolism', 'Cellular respiration', 'Photosynthesis', 'Cell communication', 'Cell reproduction', 'Meiosis and sexual reproduction', 'The immune system']
+  .map((name, c) => [`${c + 1} ${name}`, c === 11 ? ['Innate immune response', 'How vaccines work', 'Antibodies', 'Antigen presentation', 'Immune memory'] : Array.from({ length: 4 + c % 3 }, (_, i) => ['Overview and key terms', 'How it is built', 'What makes it change', 'Measuring it in the lab', 'Worked problems', 'Where it goes wrong'][i])]);
+let page = 1;
+const book = (outline: Outline): IR => ({ outline_version: 1, sections: outline.map(([title, names], c) => ({ id: `c${c + 1}`, title, level: 1, anchors: [{ page }],
+  children: names.map((name, i): SectionIR => ({ id: `c${c + 1}s${i + 1}`, title: `${c + 1}.${i + 1} ${name}`, level: 2, anchors: [{ page }, { page: page += 6 + (i * 5 + c) % 9 }], children: [], markdown: name, passages: [] })), passages: [] })) });
+const names = { calculus: 'Calculus Volume 1.pdf', caches: 'Computer Organization.pdf', biology: 'Biology 2e.pdf', notes: 'Lecture 7 notes.docx', matrices: 'Matrices worksheet.pdf' };
+const books: Partial<Record<keyof typeof names, IR>> = { calculus: book(calculus), caches: book(caches), biology: book(biology), notes: book([['Interval estimates', []]]), ...(reading ? {} : { matrices: book([['Row reduction', []], ['Determinants', []]]) }) };
+const path = (k: keyof typeof names) => `/books/${names[k]}`;
+const folderOf: Record<string, string | null> = { calculus: 'calc', caches: 'arch', biology: 'bio', notes: null, matrices: 'calc-hw' };
+const cover = (name: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 98"><rect width="76" height="98" fill="#d9d6cc"/><path d="M0 0h76v30H0z" fill="#4b5a68"/><text x="8" y="50" font-family="system-ui" font-size="9">${name.split(/[ .]/)[0]}</text></svg>`)}`;
+const sources = (Object.keys(names) as (keyof typeof names)[]).map(k => ({ ...sourceFor(path(k)), folderId: folderOf[k], pageCount: { calculus: 873, caches: 412, biology: 1475, notes: 12, matrices: 9 }[k], thumbnailUrl: cover(names[k]) }));
+
+const stored = (film: FilmScene, durationSec: number): StoredScene => ({ sceneId: 'one', scene, timeline: { ...timeline, totalSec: durationSec }, film, audioFile: '/silence.wav', durationSec });
+const makeVideo = (id: string, title: string, bookName: keyof typeof names, sectionId: string, film: keyof typeof films, shown: number, minutes: number, seen: number | 'watched' = 0, age = 1): VideoBundle => {
+  const total = minutes * 60;
+  if (seen) localStorage.setItem(`tangent.watch.${id}`, JSON.stringify({ position: seen === 'watched' ? total : seen * total, duration: total, watched: seen === 'watched', updatedAt: Date.now() - age * 1e6 }));
+  else localStorage.removeItem(`tangent.watch.${id}`);
+  // The picture is taken near the end of the first scene, so its length decides the frame.
+  return { id, title, createdAt: Date.now() - age * 3.6e6, complete: true, source: { pdfPath: path(bookName), sectionId, sectionTitle: title }, scenes: [stored(films[film], shown), { ...stored(films[film], total - shown), sceneId: 'rest', film: undefined }] };
+};
+const videos = [
+  makeVideo('d1', 'Defining the derivative', 'calculus', 'c3s1', 'deriv', 34, 8, .62, 1), makeVideo('d2', 'The derivative as a function', 'calculus', 'c3s2', 'deriv', 57, 6.8, 0, 2), makeVideo('d3', 'Derivatives as rates of change', 'calculus', 'c3s4', 'deriv', 20, 5.9, 0, 3),
+  makeVideo('d4', 'A preview of calculus', 'calculus', 'c2s1', 'deriv', 15, 6.2, 'watched', 20), makeVideo('d5', 'The limit of a function', 'calculus', 'c2s2', 'deriv', 26, 7.7, 'watched', 19), makeVideo('d6', 'The limit laws', 'calculus', 'c2s3', 'deriv', 45, 5.5, 'watched', 18),
+  makeVideo('m1', 'What a cache holds', 'caches', 'c1s1', 'cache', 4, 5.3, 'watched', 12), makeVideo('m2', 'Direct-mapped caches', 'caches', 'c1s2', 'cache', 20, 6.5, 'watched', 11), makeVideo('m3', 'When two blocks collide', 'caches', 'c1s3', 'cache', 12.5, 4.7, .35, 10), makeVideo('m4', 'Fully associative caches', 'caches', 'c1s4', 'cache', 32, 5, 0, 9),
+  makeVideo('b1', 'How vaccines work', 'biology', 'c12s2', 'vax', 17.7, 7.4, .8, 5), makeVideo('b2', 'Antibodies', 'biology', 'c12s3', 'vax', 44, 6.1, 0, 6), makeVideo('b3', 'Immune memory', 'biology', 'c12s5', 'vax', 56, 6.9, 0, 7),
+  { ...makeVideo('b4', 'Cell structure', 'biology', 'c4', 'vax', 9, 5, 0, 30), scenes: [{ ...stored(films.vax, 300), film: undefined }], complete: false },
+];
+
+const none = at === 'empty';
+const flat = (items: SectionIR[]): SectionIR[] => items.flatMap(s => [s, ...flat(s.children)]);
+const store = memoryJsonStore(none ? {} : {
+  library: { folders: [
+    { id: 'calc', name: 'Calculus I', emoji: '', openedAt: 1 }, { id: 'calc-hw', name: 'Homework', emoji: '', openedAt: 1, parentId: 'calc' }, { id: 'arch', name: 'Computer Architecture', emoji: '', openedAt: 1 },
+    { id: 'bio', name: 'Immunology', emoji: '', openedAt: 1 }, { id: 'lin', name: 'Linear Algebra', emoji: '', openedAt: 1 },
+  ], sources },
+  ...Object.fromEntries(Object.entries(books).flatMap(([k, ir]) => {
+    const id = sourceFor(path(k as keyof typeof names)).id, sections = flat(ir!.sections);
+    return [[`ir-${id}`, ir], [`titles-${id}`, { signature: JSON.stringify(sections.map(s => [s.id, s.title])), titles: sections.map(s => s.title) }]];
+  })),
+});
+
+// Native calls the library makes on its own. Reading a new file never ends, like a long book.
+const silence = () => {
+  const rate = 8000, bytes = new Uint8Array(44 + rate * 2 * 480), head = new DataView(bytes.buffer);
+  for (const [i, text] of [[0, 'RIFF'], [8, 'WAVEfmt '], [36, 'data']] as const) [...text].forEach((c, n) => head.setUint8(i + n, c.charCodeAt(0)));
+  head.setUint32(4, bytes.length - 8, true); head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, 1, true);
+  head.setUint32(24, rate, true); head.setUint32(28, rate * 2, true); head.setUint16(32, 2, true); head.setUint16(34, 16, true); head.setUint32(40, bytes.length - 44, true);
+  return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+};
+const wav = silence();
+Object.assign(window, { __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} }, __TAURI_INTERNALS__: {
+  metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } }, transformCallback: () => 1, unregisterCallback() {}, convertFileSrc: () => wav,
+  invoke: async (command: string, args: { method?: string; params?: { ir: IR } }) => {
+    if (command === 'sidecar_call' && args.method === 'list_sections') return flat(args.params!.ir.sections).map(({ id, title, level, anchors }) => ({ id, title, level, anchors }));
+    if (command === 'sidecar_call' && args.method === 'ingest_pdf') return new Promise(() => {});
+    if (command === 'sidecar_call') throw new Error('Not available on this page');
+    return command.startsWith('plugin:event') ? 1 : null;
+  },
+} });
+markChecksPassed();
+const source = (k: keyof typeof names) => sourceFor(path(k)).id;
+const routes: Record<string, LibraryRoute> = { course: { s: 'folder', folderId: 'calc' }, short: { s: 'folder', folderId: 'arch' }, long: { s: 'folder', folderId: 'bio' }, new: { s: 'folder', folderId: 'lin' }, folder: { s: 'folder', folderId: 'calc-hw' }, source: { s: 'source', sourceId: source('calculus') }, settings: { s: 'settings' } };
+createRoot(document.getElementById('root')!).render(<App store={store} videoStore={fakeVideoStore(none ? [] : videos)} provider={{ complete: async () => '{}' }}
+  initial={routes[at === 'watch' ? 'course' : at] ?? { s: 'home' }} />);
+if (at === 'watch') setTimeout(() => document.querySelector<HTMLElement>('[title="The derivative as a function"]')?.click(), 1500);

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import LibraryView, { type LibraryViewProps } from './LibraryView';
 import { saveWatchProgress } from '../storage/watchProgress';
 import type { VideoBundle } from '../storage/videos';
@@ -98,7 +98,7 @@ it('Escape from a right-click menu returns focus to the row', () => {
 
 it('arrow keys inside a sidebar menu stay in the menu', () => {
   const onFolderAction = vi.fn();
-  render(<Sidebar courses={[{ id: 'stat', name: 'STAT 350', emoji: '', count: 0, folders: [] }]} active="home" onHome={vi.fn()} onOpenFolder={vi.fn()} onSettings={vi.fn()} onFolderAction={onFolderAction} onDropSource={vi.fn()} />);
+  render(<Sidebar courses={[{ id: 'stat', name: 'STAT 350', emoji: '', folders: [] }]} active="home" onHome={vi.fn()} onOpenFolder={vi.fn()} onSettings={vi.fn()} onFolderAction={onFolderAction} onDropSource={vi.fn()} />);
   fireEvent.contextMenu(screen.getByRole('button', { name: /STAT 350/ }), { clientX: 10, clientY: 10 });
   const menu = screen.getByRole('menu');
   expect(document.activeElement?.textContent).toBe('New folder');
@@ -111,45 +111,87 @@ it('arrow keys inside a sidebar menu stay in the menu', () => {
 const video = (id: string, title: string, pdfPath: string, sectionId = id): VideoBundle =>
   ({ id, title, createdAt: 1, complete: true, scenes: [], source: { pdfPath, sectionId, sectionTitle: title } });
 
-it('filters all videos by course and search, with part-watched videos above the grid', () => {
+it('Home: resume card, watched filters, and search over videos, courses and sections without a video', () => {
   const lectures = [video('a', 'Heap basics', '/0.pdf'), video('b', 'Graph basics', '/1.pdf'), video('c', 'Graph review', '/0.pdf'), video('d', 'Loose video', '/2.pdf')];
-  const courses = [{ id: 'stat', name: 'Statistics', count: 1 }, { id: 'cs', name: 'Algorithms', count: 1 }];
-  const p = props({ scope: { kind: 'home' }, folders: [], courses, videos: lectures, appearances: new Map([
-    ['/0.pdf', { course: courses[0] }], ['/1.pdf', { course: courses[1] }],
+  const p = props({ scope: { kind: 'home' }, folders: [], videos: lectures, onChooseSections: vi.fn(), appearances: new Map([
+    ['/0.pdf', { course: { id: 'stat', name: 'Statistics' } }], ['/1.pdf', { course: { id: 'cs', name: 'Algorithms' } }],
   ]) });
+  p.studySources = [{ ...p.sources[0], sections: [{ id: 'a', title: '1 Heap basics', level: 1, anchors: [] }, { id: 'z', title: '2 Graph search', level: 1, anchors: [] }] }];
   saveWatchProgress('a', 10, 60, true);
+  saveWatchProgress('d', 60, 60, true);
   render(<LibraryView {...p} />);
-  expect(within(screen.getByRole('list', { name: 'Continue watching' })).getByText('Heap basics')).toBeTruthy();
-  const grid = () => within(screen.getByRole('list', { name: 'All videos' }));
-  expect(grid().getAllByRole('listitem')).toHaveLength(4);
-  fireEvent.click(screen.getByRole('button', { name: 'Statistics' }));
-  expect(grid().getAllByRole('listitem')).toHaveLength(2);
+  fireEvent.click(within(screen.getByRole('region', { name: 'Continue watching' })).getByRole('button', { name: 'Resume Heap basics' }));
+  expect(p.onOpenVideo).toHaveBeenCalledWith(lectures[0]);
+  const titles = () => within(screen.getByRole('list', { name: 'All videos' })).getAllByRole('listitem').map(li => li.querySelector('.tl-cover')!.textContent);
+  expect(titles()).toHaveLength(4);
+  fireEvent.click(screen.getByRole('button', { name: 'Watched' }));
+  expect(titles()).toEqual(['Loose video']);
+  fireEvent.click(screen.getByRole('button', { name: 'Not watched' }));
+  expect(titles()).toEqual(['Heap basics', 'Graph basics', 'Graph review']);
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: ' GRAPH ' } });
-  expect(grid().getByText('Graph review')).toBeTruthy();
-  expect(grid().queryByText('Graph basics')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'All' }));
-  expect(grid().getAllByRole('listitem')).toHaveLength(2);
+  expect(titles()).toEqual(['Graph basics', 'Graph review']);
+  fireEvent.click(within(screen.getByRole('list', { name: 'Sections without a video' })).getByRole('button', { name: /Graph search/ }));
+  expect(p.onChooseSections).toHaveBeenCalledWith('0', 'z');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'statist' } });
+  expect(titles()).toEqual(['Heap basics', 'Graph review']);
 });
 
-it('shows outline order, made and watched counts, and actions for each state', () => {
-  const videos = [video('third', 'Third video', '/0.pdf'), video('first', 'First video', '/0.pdf'), video('second', 'Second video', '/0.pdf'), video('extra', 'Extra video', '/1.pdf')];
-  saveWatchProgress('first', 59, 60, true);
+/** Two chapters: 1 has a watched, a started and an unmade section; 2 has none made. */
+function course(over: Partial<LibraryViewProps> = {}) {
+  const videos = [video('first', 'First video', '/0.pdf', '1.1'), video('second', 'Second video', '/0.pdf', '1.2')];
+  saveWatchProgress('first', 60, 60, true);
   saveWatchProgress('second', 22, 60, true);
-  const p = props({ videos, onChooseSections: vi.fn() });
-  p.courseSources = [{ ...p.sources[0], sections: ['first', 'second', 'third', 'fourth'].map(id => ({ id, title: id, level: 1, anchors: [] })) }, p.sources[1]];
+  const section = (id: string, title: string, level: number) => ({ id, title, level, anchors: [{ page: 1 }] });
+  const make = { detail: 'standard' as const, onDetailChange: vi.fn(), sectionMarkdown: () => 'word '.repeat(900), onGenerate: vi.fn() };
+  const p = props({ videos, make, ...over });
+  p.studySources = [{ ...p.sources[0], sections: [section('1', '1 Limits', 1), section('1.1', '1.1 Idea', 2), section('1.2', '1.2 Laws', 2), section('1.3', '1.3 Continuity', 2),
+    section('2', '2 Derivatives', 1), section('2.1', '2.1 Slope', 2), section('2.2', '2.2 Rules', 2)] }];
+  return { ...p, make, videos };
+}
+
+it('course map: counts, the chapter in use open, and videos in book order', () => {
+  const p = course();
   render(<LibraryView {...p} />);
-  expect(screen.getByText('3 of 4 sections made · 1 watched')).toBeTruthy();
-  const rows = within(screen.getByRole('list', { name: 'Sections in Chapter 0.pdf' }));
-  expect(rows.getAllByRole('button').map(b => b.textContent)).toEqual(['Watched', 'Resume', 'Play', 'Make']);
-  expect(rows.getAllByRole('progressbar', { name: 'Watch progress' })).toHaveLength(2);
-  fireEvent.click(rows.getByRole('button', { name: 'Resume second' }));
-  expect(p.onOpenVideo).toHaveBeenCalledWith(videos[2]);
-  fireEvent.click(rows.getByRole('button', { name: 'Make fourth' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Choose sections for Chapter 1.pdf' }));
-  expect(p.onChooseSections).toHaveBeenNthCalledWith(1, '0', 'fourth');
-  expect(p.onChooseSections).toHaveBeenNthCalledWith(2, '1');
-  expect(screen.getByText('Extra video')).toBeTruthy();
+  expect(screen.getByText('2 of 5 sections made, 1 watched')).toBeTruthy();
+  const limits = within(screen.getByRole('region', { name: '1 Limits' }));
+  expect([...limits.getAllByRole('listitem')].map(li => li.querySelector('.tl-cover, b')!.textContent)).toEqual(['First video', 'Second video', 'Continuity']);
+  expect(limits.getByText('You are here').closest('li')!.textContent).toContain('Second video');
+  expect(screen.getByRole('button', { name: /Derivatives 2 sections/ }).getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(limits.getByRole('button', { name: 'Second video' }));
+  expect(p.onOpenVideo).toHaveBeenCalledWith(p.videos[1]);
+});
+
+it('chapter strip: one bar per section with its state; a chapter opens from it', () => {
+  render(<LibraryView {...course()} />);
+  const strip = screen.getByRole('navigation', { name: 'Chapters' });
+  expect([...strip.querySelectorAll('i')].map(i => i.dataset.s)).toEqual(['watched', 'started', undefined, undefined, undefined]);
+  expect(within(strip).getByRole('button', { name: '1 Limits, 2 of 3 made' }).getAttribute('aria-current')).toBe('location');
+  fireEvent.click(within(strip).getByRole('button', { name: '2 Derivatives, 2 sections' }));
+  expect(screen.getByRole('checkbox', { name: /Slope/ })).toBeTruthy();
+});
+
+it('picking on the trail: real checkboxes, a whole chapter goes in as one, and the bar makes the video', async () => {
+  const p = course();
+  render(<LibraryView {...p} />);
+  expect(screen.queryByRole('region', { name: 'Picked sections' })).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox', { name: /Continuity/ }));
+  fireEvent.click(within(screen.getByRole('region', { name: '2 Derivatives' })).getByRole('button', { name: 'Pick all 2' }));
+  expect(screen.getByText('3 sections picked')).toBeTruthy();
+  expect(screen.getByRole('navigation', { name: 'Chapters' }).querySelectorAll('[data-s=picked]')).toHaveLength(3);
+  fireEvent.click(screen.getByRole('radio', { name: /^Detailed, about \d+ min$/ }));
+  expect(p.make.onDetailChange).toHaveBeenCalledWith('detailed');
+  fireEvent.click(screen.getByRole('button', { name: 'Make video' }));
+  expect(p.make.onGenerate).toHaveBeenCalledWith([{ sourceId: '0', sectionIds: ['1.3', '2'] }], 'standard');
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Picked sections' })).toBeNull());
+});
+
+it('Clear drops the picks; folders open from Sources', () => {
+  const p = course();
+  render(<LibraryView {...p} />);
+  fireEvent.click(screen.getByRole('checkbox', { name: /Continuity/ }));
+  fireEvent.click(within(screen.getByRole('region', { name: 'Picked sections' })).getByRole('button', { name: 'Clear' }));
+  expect((screen.getByRole('checkbox', { name: /Continuity/ }) as HTMLInputElement).checked).toBe(false);
   openSources();
-  fireEvent.click(within(screen.getByRole('list', { name: 'Folders' })).getByRole('button', { name: /Unit 1/ }));
+  fireEvent.click(within(screen.getByRole('list', { name: 'Folders' })).getByRole('button', { name: /^Unit 1/ }));
   expect(p.onOpenFolder).toHaveBeenCalledWith('unit1');
 });
