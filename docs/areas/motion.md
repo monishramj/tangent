@@ -76,7 +76,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Layout: shapes and Math pack 3 per row, and big components get their own row, with cell sizes (`cw`/`ch`) that shapes fit into. Arrows are trimmed to box edges and sit under the boxes, and boxes are opaque.
 
 ## Log
-- 2026-12-24 The mascot is drawn from a pose, not from baked parts (`packages/motion/src/film/mascot.ts`): circle head, two eyes, a small mouth, arms and legs of fixed length that bend. `STATES` holds how he acts, `change` blends any two, `act` turns a film's events (mood, slide, put, look) into a pose. Moods: happy, sad, shock, wince, think, proud, cheer, carry, point (old names still work; an unknown one stands still). `LOOK` and `LOADER` choose the drawing and the loading face.
+- 2026-12-24 The mascot is drawn from a pose, not from baked parts (`packages/motion/src/film/mascot.ts`): circle head right on the body, two eyes, a small mouth, arms and legs of fixed length that bend. `STATES` holds how he acts, `change` blends any two, `act` turns a film's events (mood, slide, put, look) into a pose. Moods: happy, sad, shock, wince, think, proud, cheer, carry, point (old names still work; an unknown one stands still). `SPINNERS` holds the loading styles still to be chosen from.
   His steps follow the ground he covers, so his feet do not slide; fast slides become a run; to the left he is mirrored. While fading he is drawn on a layer first.
   Evidence: `mascot.test.ts` (limb length, raised hands beside the head, no jumps); film frames looked at in Chrome. Not verified: a newly generated film.
 
