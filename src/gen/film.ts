@@ -49,11 +49,18 @@ export function rampSceneSeconds(total: number, ramp: string, normal: number, li
   if (opening.some(seconds => !Number.isFinite(seconds) || seconds < 15 || seconds > 180)) return [];
   const durations: number[] = [];
   let remaining = total;
-  while (durations.length < limit - 1) {
-    const next = opening[durations.length] ?? normal;
-    if (remaining - next < 15) break;
-    durations.push(next);
-    remaining -= next;
+  for (const seconds of opening.slice(0, limit - 1)) {
+    if (remaining - seconds < 15) break;
+    durations.push(seconds);
+    remaining -= seconds;
+  }
+  const available = limit - durations.length;
+  const wanted = Math.max(1, Math.floor((remaining - 15) / normal) + 1);
+  const tailCount = Math.min(available, wanted);
+  const tailSeconds = wanted > available ? Math.floor(remaining / tailCount) : normal;
+  for (let i = 1; i < tailCount; i++) {
+    durations.push(tailSeconds);
+    remaining -= tailSeconds;
   }
   return [...durations, remaining];
 }
