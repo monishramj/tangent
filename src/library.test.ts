@@ -1,13 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, it, vi } from 'vitest';
-import { formulaBatches, hasCachedIr, loadIr, pendingIn, withFormulas } from './library';
+import { hasCachedIr, loadIr, pendingIn, withFormulas } from './library';
 import { enrichFormulas, repairSections, ingestPdf, figuresDir, pdfInfo, type IR } from './home/api';
 import { memoryJsonStore, sourceFor } from './storage/store';
+import { readFormulas } from './gen/formulas';
+vi.mock('./gen/formulas', () => ({ readFormulas: vi.fn() }));
 vi.mock('./home/api', () => ({ repairSections: vi.fn(), enrichFormulas: vi.fn(), ingestPdf: vi.fn(), figuresDir: vi.fn(), pdfInfo: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 const events = vi.hoisted(() => ({ receive: undefined as undefined | ((event: { payload: unknown }) => void), stop: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async (_name, receive) => { events.receive = receive; return events.stop; }) }));
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); vi.mocked(readFormulas).mockImplementation(async (_path, _page, wanted) => Object.fromEntries(Object.keys(wanted).map(n => [n, `x_${n}`]))); });
 it('upgrades a cached outline once, persists the same IR used for generation, and reuses it', async () => {
   const key = `ir-${sourceFor('/book.pdf').id}`, cached = { sections: [] }, repaired = { sections: [], outline_version: 1 };
   const store = memoryJsonStore({ [key]: cached });
@@ -40,7 +42,8 @@ it('decodes formulas from the cached IR, saves the result, and falls back to the
   const store = memoryJsonStore({ [key]: pending });
   vi.mocked(enrichFormulas).mockResolvedValue(decoded);
   expect(await withFormulas('/m.pdf', { sections: [] }, ['s1'], store)).toEqual(decoded);
-  expect(enrichFormulas).toHaveBeenCalledWith(pending, '/m.pdf', ['s1'], [1, 1], expect.any(AbortSignal));
+  expect(readFormulas).toHaveBeenCalledWith('/m.pdf', 1, pending.formulas, expect.any(AbortSignal));
+  expect(enrichFormulas).toHaveBeenCalledWith(pending, { 1: 'x_1' }, expect.any(AbortSignal));
   expect(store.data.get(key)).toEqual(decoded);
   expect(await withFormulas('/m.pdf', { sections: [] }, ['s1'], store)).toEqual(decoded); // nothing pending: no call
   expect(enrichFormulas).toHaveBeenCalledTimes(1);
@@ -99,30 +102,33 @@ it('transcribes a photo once through Claude and caches faithful unverified passa
   expect(ingestPdf).not.toHaveBeenCalled();
 });
 
-it('decodes a big selection in page batches, saving after each, and keeps finished batches if a later one fails', async () => {
+it('reads each page once and uses the text layer for a page that fails', async () => {
   const key = `ir-${sourceFor('/m.pdf').id}`;
   const f = (page: number) => ({ page, bbox: [0, 0, 1, 1], orig: `o${page}` });
   const ir = { sections: [{ id: 's1', title: 'S', level: 1, anchors: [], children: [], markdown: '⟨formula 1⟩ ⟨formula 2⟩ ⟨formula 3⟩' }],
-    formulas: { 1: f(1), 2: f(20), 3: f(90) } };
-  expect(formulaBatches(ir, ['1', '2', '3'])).toEqual([[1, 20], [90, 90]]);
+    formulas: { 1: f(1), 2: f(1), 3: f(90) } };
   const store = memoryJsonStore({ [key]: ir });
   const first = { ...ir, sections: [{ ...ir.sections[0], markdown: 'A B ⟨formula 3⟩' }], formulas: { 3: f(90) } };
-  vi.mocked(enrichFormulas).mockReset().mockResolvedValueOnce(first).mockRejectedValueOnce(new Error('timed out'));
-  const out = await withFormulas('/m.pdf', { sections: [] }, ['s1'], store);
-  expect(vi.mocked(enrichFormulas).mock.calls.map(c => c[3])).toEqual([[1, 20], [90, 90]]);
+  vi.mocked(readFormulas).mockImplementation(async (_path, page) => { if (page === 90) throw new Error('timed out'); return { 1: 'A', 2: 'B' }; });
+  vi.mocked(enrichFormulas).mockReset().mockResolvedValueOnce(first);
+  const left = vi.fn();
+  const out = await withFormulas('/m.pdf', { sections: [] }, ['s1'], store, left);
+  expect(vi.mocked(readFormulas).mock.calls.map(c => c[1])).toEqual([1, 90]);
+  expect(enrichFormulas).toHaveBeenCalledExactlyOnceWith(ir, { 1: 'A', 2: 'B' }, expect.any(AbortSignal));
+  expect(left.mock.calls.map(c => c[0])).toEqual([3, 1, 0]);
   expect(store.data.get(key)).toEqual(first);
   expect(out.sections[0].markdown).toBe('A B $$o90$$');
 });
 
-it('a whole-book selection skips the formula model and starts with the text layer', async () => {
+it('a whole-book selection skips reading formulas and starts with the text layer', async () => {
   const key = `ir-${sourceFor('/m.pdf').id}`;
   const f = (page: number) => ({ page, bbox: [0, 0, 1, 1], orig: `o${page}` });
-  const formulas = Object.fromEntries([1, 40, 80, 120].map((p, i) => [String(i + 1), f(p)]));
-  const ir = { sections: [{ id: 's1', title: 'S', level: 1, anchors: [], children: [], markdown: '⟨formula 1⟩ ⟨formula 4⟩' + ' ⟨formula 2⟩ ⟨formula 3⟩' }], formulas };
+  const formulas = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [String(i + 1), f(i + 1)]));
+  const ir = { sections: [{ id: 's1', title: 'S', level: 1, anchors: [], children: [], markdown: Object.keys(formulas).map(n => `⟨formula ${n}⟩`).join(' ') }], formulas };
   vi.mocked(enrichFormulas).mockReset();
   const out = await withFormulas('/m.pdf', { sections: [] }, ['s1'], memoryJsonStore({ [key]: ir }));
-  expect(enrichFormulas).not.toHaveBeenCalled();
-  expect(out.sections[0].markdown).toBe('$$o1$$ $$o120$$ $$o40$$ $$o80$$');
+  expect(readFormulas).not.toHaveBeenCalled();
+  expect(out.sections[0].markdown).toMatch(/^\$\$o1\$\$ \$\$o2\$\$/);
 });
 
 const formula = (page: number) => ({ page, bbox: [], orig: "fallback" });
@@ -142,7 +148,7 @@ it('shares one formula decode and keeps it running for the remaining caller', as
   const rejected = expect(leaving).rejects.toMatchObject({ name: "AbortError" });
   abort.abort();
   await rejected;
-  expect(vi.mocked(enrichFormulas).mock.calls[0][4]?.aborted).toBe(false);
+  expect(vi.mocked(enrichFormulas).mock.calls[0][2]?.aborted).toBe(false);
   finish(decoded);
   await expect(staying).resolves.toEqual(decoded);
   expect(store.data.get(`ir-${sourceFor("/m.pdf").id}`)).toEqual(decoded);
@@ -159,9 +165,9 @@ it('serializes different section selections against the same cached IR', async (
   expect(store.data.get(`ir-${sourceFor("/m.pdf").id}`)).toEqual(both);
 });
 
-it('keeps a running formula batch on abort and skips the remaining batch', async () => {
-  const ir = { sections: [section("a", "⟨formula 1⟩ ⟨formula 2⟩")], formulas: { 1: formula(1), 2: formula(40) } };
-  const first = { sections: [section("a", "first ⟨formula 2⟩")], formulas: { 2: formula(40) } };
+it('keeps formulas already read when the video is left', async () => {
+  const ir = { sections: [section("a", "⟨formula 1⟩")], formulas: { 1: formula(1) } };
+  const first = { sections: [section("a", "first")] };
   const store = memoryJsonStore();
   const abort = new AbortController();
   let finish!: (ir: IR) => void;
@@ -171,9 +177,9 @@ it('keeps a running formula batch on abort and skips the remaining batch', async
   const rejected = expect(pending).rejects.toMatchObject({ name: "AbortError" });
   abort.abort();
   await rejected;
-  expect(vi.mocked(enrichFormulas).mock.calls[0][4]?.aborted).toBe(true);
+  expect(vi.mocked(enrichFormulas).mock.calls[0][2]?.aborted).toBe(true);
   finish(first);
-  // Wait behind the abandoned batch using a selection with no formulas.
+  // Wait behind the abandoned job using a selection with no formulas.
   await withFormulas("/m.pdf", ir, [], store);
   expect(store.data.get(`ir-${sourceFor("/m.pdf").id}`)).toEqual(first);
   expect(enrichFormulas).toHaveBeenCalledTimes(1);

@@ -18,7 +18,8 @@ export const pdfInfo = (path: string) => call<{ pages: number }>("pdf_info", { p
 /** scanned: no text layer on the first pages (scan or handwriting). */
 export const pdfScan = (path: string) => call<{ pages: number; scanned: boolean }>("pdf_info", { path, scan: true });
 export const figuresDir = async (sourceId: string) => join(await appDataDir(), "figures", sourceId);
-export const enrichFormulas = (ir: IR, path: string, ids: string[], pages?: [number, number], signal?: AbortSignal) => call<IR>("enrich_formulas", { ir, path, ids, ...(pages ? { pages } : {}) }, signal);
+/** Puts formulas read from the page pictures ({number: LaTeX}) into the IR; each is checked against the PDF's text and falls back to it. */
+export const enrichFormulas = (ir: IR, latex: Record<string, string>, signal?: AbortSignal) => call<IR>("enrich_formulas", { ir, latex }, signal);
 export const repairSections =(ir: IR, path: string) => call<IR>("repair_sections", { ir, path });
 export const listSections = (ir: IR) => call<SectionRef[]>("list_sections", { ir });
 

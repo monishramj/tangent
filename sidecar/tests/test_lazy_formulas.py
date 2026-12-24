@@ -1,4 +1,5 @@
-"""Whole-book ingest leaves formulas as tokens; enrich_formulas decodes only the requested sections."""
+"""Whole-book ingest leaves formulas as tokens; enrich_formulas puts in the ones that were read."""
+import pytest
 from docling_core.types.doc import BoundingBox, CoordOrigin, DoclingDocument, DocItemLabel, ProvenanceItem, Size
 
 from tangent_sidecar import ingest
@@ -21,19 +22,13 @@ def doc_with(formulas):
     return doc
 
 
-def test_ingest_tokens_then_enrich_only_requested(tmp_path, monkeypatch):
+def test_ingest_tokens_then_enrich_only_requested(tmp_path):
     ir = ingest.document_to_ir(doc_with(["", ""]), tmp_path)
     one, two = ir["sections"]
     assert ingest.formula_token("1") in one["markdown"] and ingest.formula_token("2") in two["markdown"]
     assert set(ir["formulas"]) == {"1", "2"}
 
-    seen = []
-    monkeypatch.setattr(ingest, "_convert_pdf", lambda path, pages=None, formulas=False:
-                        seen.append((pages, formulas)) or doc_with([r"x^2+y", r"a \cdot b"]))
-    pdf = tmp_path / "a.pdf"
-    pdf.write_bytes(b"%PDF-1.4")
-    out = ingest.enrich_formulas({"path": str(pdf), "ir": ir, "ids": [one["id"]]})
-    assert seen == [((1, 1), True)]
+    out = ingest.enrich_formulas({"ir": ir, "latex": {"1": "x^2+y"}})
     assert out["formula_fidelity"]["1"]["fidelity"] == "verified"
     assert out["formula_disagreements"] == 0
     assert "$$x^2+y$$" in out["sections"][0]["markdown"]
@@ -41,24 +36,29 @@ def test_ingest_tokens_then_enrich_only_requested(tmp_path, monkeypatch):
     assert ingest.formula_token("2") in out["sections"][1]["markdown"]  # untouched until its own video
     assert set(out["formulas"]) == {"2"}
 
-    # Unmatched formula falls back to the text layer; nothing left pending afterwards.
-    monkeypatch.setattr(ingest, "_convert_pdf", lambda *a, **k: doc_with(["", ""]))
-    done = ingest.enrich_formulas({"path": str(pdf), "ir": out, "ids": [two["id"]]})
+    # One that could not be read falls back to the text layer; nothing left pending afterwards.
+    done = ingest.enrich_formulas({"ir": out, "latex": {"2": ""}})
     assert done["formula_fidelity"]["2"]["fidelity"] == "fallback"
     assert done["formula_disagreements"] == 1
     assert "a b" in done["sections"][1]["markdown"] and "formulas" not in done
-    assert ingest.enrich_formulas({"path": str(pdf), "ir": done, "ids": [two["id"]]}) is done  # no model call
+    assert ingest.enrich_formulas({"ir": done, "latex": {"2": "x"}}) is done
+    for bad in ({"ir": ir}, {"ir": ir, "latex": {"1": 2}}):
+        with pytest.raises(ValueError):
+            ingest.enrich_formulas(bad)
 
 
-def test_match_tolerance():
-    wanted = {"1": {"page": 1, "bbox": [.1, .1, .5, .2]}}
-    assert ingest.match_formulas(wanted, [(1, [.105, .1, .5, .2], "ok"), (2, [.1, .1, .5, .2], "wrong page")]) == {"1": "ok"}
-    assert ingest.match_formulas(wanted, [(1, [.3, .5, .9, .6], "far")]) == {}
-
-
-def test_formula_model_avoids_cpu_bf16():
-    o = ingest._formula_options()
-    assert all(c.extra_config.get("torch_dtype") != "bfloat16" for c in o.model_spec.engine_overrides.values())
+def test_pdf_maths_letters_match_latex():
+    from tangent_sidecar.formula_fidelity import check_formula
+    for decoded, orig, expected in [
+        (r"H_0: \mu_A - \mu_B \le \Delta_0", "𝐻0 : 𝜇𝐴 -𝜇𝐵 ≤Δ0", "verified"),
+        (r"\text{Bias}(\hat{\theta}) = E[\hat{\theta}] - \theta.", "Bias( ˆ 𝜃) = 𝐸[ ˆ 𝜃] - 𝜃.", "verified"),
+        (r"n=\frac{1}{2}", "𝑛= 1 2", "verified"),
+        (r"n=\frac{2}{1}", "𝑛= 1 2", "fallback"),
+        (r"\sigma=6.4", "𝜎=64", "fallback"),
+        (r"H_0: \mu \ge 63", "𝐻0 : 𝜇 ≤ 63", "fallback"),
+        ("x = 2", "x ≠ 2", "fallback"),
+    ]:
+        assert check_formula(decoded, orig)[1] == expected, (decoded, orig)
 
 
 def test_recorded_formula_decodes():
@@ -139,15 +139,3 @@ def test_fidelity_splices_all_surfaces_and_counts(capsys):
     assert done["formula_disagreements"] == 2
     assert done["formula_fidelity"]["2"]["fidelity"] == "fallback"
     assert done["formula_fidelity"]["1"]["fidelity"] == "unverified"
-
-
-def test_enrich_page_window_decodes_only_that_batch(tmp_path, monkeypatch):
-    ir = ingest.document_to_ir(doc_with(["", ""]), tmp_path)
-    seen = []
-    monkeypatch.setattr(ingest, "_convert_pdf", lambda path, pages=None, formulas=False:
-                        seen.append(pages) or doc_with([r"x^2+y", r"a \cdot b"]))
-    pdf = tmp_path / "a.pdf"
-    pdf.write_bytes(b"%PDF-1.4")
-    ids = [s["id"] for s in ir["sections"]]
-    out = ingest.enrich_formulas({"path": str(pdf), "ir": ir, "ids": ids, "pages": [2, 2]})
-    assert seen == [(2, 2)] and set(out["formulas"]) == {"1"}

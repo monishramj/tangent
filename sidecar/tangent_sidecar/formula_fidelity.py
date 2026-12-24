@@ -13,8 +13,20 @@ SYMBOLS = {
     "bar": "\u0304", "overline": "\u0304", "hat": "\u0302",
     "checkmark": "✓", "bullet": "•", "Rightarrow": "⇒", "Longrightarrow": "⇒",
 }
-LAYOUT = {"left", "right", "text", "mathrm", "mathbf",
+SYMBOLS |= {"varepsilon": "ε", "varphi": "φ", "vartheta": "θ", "ne": "≠", "int": "∫", "partial": "∂", "in": "∈", "to": "→",
+            "rightarrow": "→", "mid": "|", "lvert": "|", "rvert": "|", "widehat": "\u0302"}
+GREEK = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho - sigma tau upsilon phi chi psi omega"
+for _i, _name in enumerate(GREEK.split()):
+    SYMBOLS[_name], SYMBOLS[_name.capitalize()] = chr(0x3B1 + _i), chr(0x391 + _i)
+LAYOUT = {"left", "right", "text", "mathrm", "mathbf", "operatorname", "mathbb", "mathcal", "displaystyle",
+          "ldots", "cdots", "dots", "big", "Big", "bigg", "Bigg",
           "mathit", "quad", "qquad", "colon", "begin", "end"}
+
+
+def plain(text):
+    """PDF maths letters and digits (𝐻, 𝟐, 𝜇) as ordinary ones, and loose accents as combining marks."""
+    text = "".join(unicodedata.normalize("NFKC", c) if 0x1D400 <= ord(c) <= 0x1D7FF or c in "ℎℓℝℕℤϵϕ" else c for c in text)
+    return text.replace("ϵ", "ε").replace("ϕ", "φ").replace("ˆ", "\u0302").replace("¯", "\u0304")
 
 
 def repair_digits(text):
@@ -25,6 +37,12 @@ def repair_digits(text):
 
 def numbers(text):
     return Counter(re.findall(r"[+-]?\s*(?:\d+(?:\.\d+)?|\.\d+)", repair_digits(text).replace(" ", "")))
+
+
+def same_numbers(decoded, orig):
+    # A flat text layer runs a fraction's digits together ("1 2" for 1/2): then the digits must match in order.
+    digits = [re.findall(r"\d+(?:\.\d+)?|\.\d+", repair_digits(text)) for text in (decoded, orig)]
+    return numbers(decoded) == numbers(orig) or "".join(digits[0]) == "".join(digits[1])
 
 
 def malformed(text):
@@ -45,7 +63,7 @@ def symbols(text):
     subs = "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎"
     text = re.sub(f"[{supers}]+", "^", text)
     text = re.sub(f"[{subs}]+", "_", text)
-    return Counter(c for c in text if c.isalpha() or unicodedata.category(c) in {"Sm", "So"} or c in "_^\u0304\u0302σμΦ∑√±≤≥≠≈∼·×✓•⇒<>+=-/%!|")
+    return Counter(c for c in text if c.isalpha() or unicodedata.category(c) in {"Sm", "So"} or c in "_^\u0304\u0302\u0338σμΦ∑√±≤≥≠≈∼·×✓•⇒<>+=-/%!|")
 
 
 def scripts(text):
@@ -59,9 +77,9 @@ def check_formula(decoded, orig):
     reasons = []
     if not decoded:
         reasons.append("missing decode")
-    if numbers(decoded) != numbers(orig):
+    if not same_numbers(decoded, plain(orig)):
         reasons.append("numbers")
-    if symbols(orig) - symbols(decoded) or scripts(orig) - scripts(decoded):
+    if symbols(plain(orig)) - symbols(decoded) or scripts(orig) - scripts(decoded):
         reasons.append("symbols")
     if malformed(decoded):
         reasons.append("malformed LaTeX")
