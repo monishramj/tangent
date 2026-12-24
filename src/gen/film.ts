@@ -70,7 +70,7 @@ const ScriptBeat = z.object({
 const DrawingLayoutAnswer = z.object({
   width: z.coerce.number().int().min(1).max(3000),
   height: z.coerce.number().int().min(1).max(3000),
-  spots: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,31}$/), z.tuple([z.number().min(0).max(3000), z.number().min(0).max(3000)])),
+  spots: z.record(z.string().regex(/^[a-z][a-z0-9_]{0,31}$/i), z.tuple([z.number().min(0).max(3000), z.number().min(0).max(3000)])),
 }).refine(({ width, height, spots }) => Object.values(spots).every(([x, y]) => x <= width && y <= height));
 const ScriptAnswer = z.object({
   plan: z.array(z.string()).optional(),
@@ -120,7 +120,7 @@ function scriptPrompt(o: { source: string; scenes: number; tagged: boolean; seve
     : `The film is being made scene by scene. Write scene ${part.index + 1} of ${part.plan.length} only, the one the plan describes in that place. ${scene} Continue straight from the narration so far, in the same voice: no new opening, nothing already said or defined again.${part.index === part.plan.length - 1 ? " This is the last scene: let its final beat return to the picture the film opened with, now understood." : " Do not wrap up; the film goes on."}`;
   const contract = parallelArt()
     ? ',"layout":{"width":900,"height":350,"spots":{"dock":[450,300]}}' : "";
-  const layoutRules = contract ? " Decide dimensions and any named docking spots before drawing. Use the top-left as the origin, fit each contact point to the subject, and put it inside the width and height. Use an empty spots object for pieces without contacts." : "";
+  const layoutRules = contract ? " Decide dimensions and any named docking spots before drawing. Use the top-left as the origin, fit each contact point to the subject, and put it inside the width and height. Use one-word piece, part and spot IDs. Leave drawings empty when engine-made graphs, maths and the mascot can show the whole scene. Use an empty spots object for pieces without contacts." : "";
   const tags = part ? ["source", "previous_answer"] as const : ["source"] as const;
   return `${look()}
 
