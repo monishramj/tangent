@@ -25,6 +25,6 @@ export function parseFormulas(text: string, wanted: Record<string, unknown>): Re
 export async function readFormulas(pdfPath: string, page: number, formulas: Formulas, signal?: AbortSignal): Promise<Record<string, string>> {
   const provider = getChoice(), model = modelFor("check");
   const answer = await traced<string>("llm_complete", `${provider}/${model} formulas p${page}`,
-    { provider, model, prompt: formulaPrompt(formulas), photoPath: pdfPath, pdfPage: page, timeoutMs: 45_000 }, signal);
+    { provider, model, effort: "low", prompt: formulaPrompt(formulas), photoPath: pdfPath, pdfPage: page, timeoutMs: 45_000 }, signal);
   return parseFormulas(answer, formulas);
 }

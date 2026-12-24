@@ -14,7 +14,7 @@ SYMBOLS = {
     "checkmark": "✓", "bullet": "•", "Rightarrow": "⇒", "Longrightarrow": "⇒",
 }
 SYMBOLS |= {"varepsilon": "ε", "varphi": "φ", "vartheta": "θ", "ne": "≠", "int": "∫", "partial": "∂", "in": "∈", "to": "→",
-            "rightarrow": "→", "mid": "|", "lvert": "|", "rvert": "|", "widehat": "\u0302"}
+            "rightarrow": "→", "mid": "|", "lvert": "|", "rvert": "|", "widehat": "\u0302", "circ": "°", "degree": "°"}
 GREEK = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho - sigma tau upsilon phi chi psi omega"
 for _i, _name in enumerate(GREEK.split()):
     SYMBOLS[_name], SYMBOLS[_name.capitalize()] = chr(0x3B1 + _i), chr(0x391 + _i)
@@ -26,7 +26,7 @@ LAYOUT = {"left", "right", "text", "mathrm", "mathbf", "operatorname", "mathbb",
 def plain(text):
     """PDF maths letters and digits (𝐻, 𝟐, 𝜇) as ordinary ones, and loose accents as combining marks."""
     text = "".join(unicodedata.normalize("NFKC", c) if 0x1D400 <= ord(c) <= 0x1D7FF or c in "ℎℓℝℕℤϵϕ" else c for c in text)
-    return text.replace("ϵ", "ε").replace("ϕ", "φ").replace("ˆ", "\u0302").replace("¯", "\u0304")
+    return text.replace("ϵ", "ε").replace("ϕ", "φ").replace("ˆ", "\u0302").replace("¯", "\u0304").replace("∗", "*")
 
 
 def repair_digits(text):

@@ -82,7 +82,7 @@ function pendingIds(ir: IR, ids: string[]): Set<string> {
 
 // ponytail: formulas on more pages than this (a whole book) keep the text layer; raise it if long picks need better maths.
 const MAX_FORMULA_PAGES = 24;
-const PAGES_AT_ONCE = 4;
+const PAGES_AT_ONCE = 8;
 
 type FormulaJob = {
   controller: AbortController;
