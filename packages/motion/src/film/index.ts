@@ -7,7 +7,7 @@ import {
   type FilmArt,
 } from "./art";
 import { activeMorph, auditFilm, boundsAt, hold, type Bounds } from "./audit";
-import { createBaker, emptyRaster } from "./bake";
+import { ACCENT, createBaker, emptyRaster } from "./bake";
 import { createDraw, FONT, SMALL_WORDS } from "./draw";
 import { fillNumbers } from "./math";
 import { mathFn } from "./mathExpr";
@@ -40,6 +40,10 @@ export interface FilmMountOptions {
   chalk?: number;
   /** Chalk roughness of words, numbers and equations; 0 = plain letters. */
   letterChalk?: number;
+  /** Chalk pictures shown per second; 0 = still. */
+  shimmer?: number;
+  /** The one colour that marks what to watch. */
+  accent?: string;
 }
 export type VisibleFilmItem = { id: string; type: string; state?: string; box: Bounds };
 
@@ -183,6 +187,7 @@ export function mountFilm(
     (canvas.width / 1600) * maxZoom,
     problems,
     options.chalk,
+    options.accent,
   );
   const end = Math.min(
     1800,
@@ -451,7 +456,8 @@ export function mountFilm(
         motion.pose,
         motion.camAt,
         motion.fx,
-        reducedMotion,
+        reducedMotion ? 0 : (options.shimmer ?? 4),
+        options.accent ?? ACCENT,
       );
       if (!options.measureOnly) await baker.finish();
     } finally {

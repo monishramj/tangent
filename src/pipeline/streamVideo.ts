@@ -17,6 +17,14 @@ import type { BeatBoxes, Passage } from "../follow/types";
 import type { LLMProvider } from "../llm/provider";
 import { FRACTION_ANCHOR, type Scene } from "@motion/dsl/schema";
 import { devlog } from "../devlog";
+import { knob } from "../devmode/knobs";
+
+const GROUP = "Generation";
+const scenesAtOnce = knob("gen.concurrency", 3, { group: GROUP, label: "Scenes made at the same time", min: 1, max: 6 });
+const scenesAhead = knob("gen.lookahead", 3, { group: GROUP, label: "Scenes made ahead of the one playing", min: 1, max: 10 });
+const factChecking = knob("gen.factCheck", true, { group: GROUP, label: "Check facts against the source" });
+const factSeconds = knob("gen.factSeconds", 20, { group: GROUP, label: "Longest wait for the fact check (s)", min: 2, max: 120 });
+const reviewFrom = knob("gen.reviewFrom", 2, { group: GROUP, label: "First scene that gets a visual check", help: "1 checks every scene and makes the start slower; 99 never checks.", min: 1, max: 99 });
 
 export type PipelineEvent =
   | { type: "scene"; sceneId: string; scene: Scene; timeline: Timeline; film?: FilmScene; wavPath: string; generationMs: number; factCheck?: "checked" | "unchecked"; passages?: BeatBoxes; passageIds?: string[][]; sourceIds?: string[] }
@@ -92,7 +100,8 @@ function checkAudio(audio: Audio, spoken: string[]) {
 }
 type Status = "idle" | "buffering" | "ready" | "done" | "aborted";
 
-export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency = 3, lookahead = 3, figures = [], passages = [], sources, exercises = [], detail = "standard", gifSearch = null, onProgress, signal, onStatus, clock = { now: () => Date.now() }, factCheck = false, film }: Options) {
+export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency = scenesAtOnce(), lookahead = scenesAhead(), figures = [], passages = [], sources, exercises = [], detail = "standard", gifSearch = null, onProgress, signal, onStatus, clock = { now: () => Date.now() }, factCheck: factCheckWanted = false, film }: Options) {
+  const factCheck = factCheckWanted && factChecking();
   if (!Number.isInteger(concurrency) || concurrency < 1) throw new Error("concurrency must be a positive integer");
   const controller = new AbortController();
   let state: Status = "idle";
@@ -129,7 +138,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
   const progress = (step: Progress["step"], scene: number) => onProgress?.({ step, scene, scenesReady: ready_, scenesTotal: Math.max(groups.length, planned), beats: says });
 
   // A film's drawings take longer than the check, so even scene 1 can wait for it.
-  const FACT_WAIT_MS = 20_000;
+  const FACT_WAIT_MS = factSeconds() * 1000;
   async function checkScene(beats: Beat[], index: number) {
     const check = new AbortController();
     const abort = () => check.abort();
@@ -181,7 +190,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
           const clips = splitBeatAudio(spoken, audio);
           const timing = filmTiming(spoken, clips, audio.segments);
           // Scene 1 plays as soon as its geometry is clean; later scenes have the time for a look at real frames.
-          const finished = await finishFilm({ cues: sheet, art: drawn, beats, timing, tools, provider: complete, review: index > 0, source: sectionMarkdown });
+          const finished = await finishFilm({ cues: sheet, art: drawn, beats, timing, tools, provider: complete, review: index + 1 >= reviewFrom(), source: sectionMarkdown });
           checkAbort();
           const scene: Scene = { scene: sceneId, objects: [], beats: spoken.map(say => ({ say, actions: [] })) };
           group.beats = beats;
