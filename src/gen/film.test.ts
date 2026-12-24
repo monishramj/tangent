@@ -88,6 +88,11 @@ describe("film script", () => {
     expect(rampSceneSeconds(65, "", 65, 14)).toEqual([]);
     expect(rampSceneSeconds(65, "25,-1", 65, 14)).toEqual([]);
     expect(rampSceneSeconds(195, "25,25,35,50", 65, 2)).toEqual([25, 170]);
+    const capped = rampSceneSeconds(910, "25,25,35,50", 65, 14);
+    expect(capped).toHaveLength(14);
+    expect(capped.slice(0, 4)).toEqual([25, 25, 35, 50]);
+    expect(Math.max(...capped)).toBeLessThan(90);
+    expect(capped.reduce((sum, seconds) => sum + seconds, 0)).toBe(910);
   });
 
   it("cuts a line whose number the source never states when the rewrite keeps it", async () => {
