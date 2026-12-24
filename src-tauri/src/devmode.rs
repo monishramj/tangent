@@ -38,6 +38,29 @@ pub fn log(line: &str) {
 #[tauri::command]
 pub fn dev_log(msg: String) { log(&msg); }
 
+/// The end of the log (webview, sidecar and Python lines) for the developer panel.
+#[tauri::command]
+pub fn dev_log_tail() -> Result<String, String> {
+    if !on() { return Ok(String::new()); }
+    let Some(path) = log_path() else { return Ok(String::new()) };
+    tail(&path, 100_000)
+}
+
+fn tail(path: &std::path::Path, max: u64) -> Result<String, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = match File::open(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+        other => other.map_err(|e| e.to_string())?,
+    };
+    let len = file.metadata().map_err(|e| e.to_string())?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(max))).map_err(|e| e.to_string())?;
+    let mut bytes = Vec::new();
+    file.take(max).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&bytes);
+    // A cut in the middle of the file starts mid-line; drop that piece.
+    Ok(if len > max { text.split_once('\n').map_or("", |(_, rest)| rest).to_string() } else { text.into_owned() })
+}
+
 /// (on, log path)
 #[tauri::command]
 pub fn dev_mode() -> (bool, String) {
@@ -56,4 +79,17 @@ pub fn set_dev_mode(on: bool) -> Result<(), String> {
     ON.store(on, Ordering::Relaxed);
     if on { log(&format!("--- dev mode on, Tangent {} ---", env!("CARGO_PKG_VERSION"))); }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn tail_keeps_whole_last_lines() {
+        let path = std::env::temp_dir().join(format!("tangent-tail-{}", std::process::id()));
+        std::fs::write(&path, "first line\nsecond\nthird\n").unwrap();
+        assert_eq!(super::tail(&path, 100).unwrap(), "first line\nsecond\nthird\n");
+        assert_eq!(super::tail(&path, 15).unwrap(), "second\nthird\n");
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(super::tail(&path, 15).unwrap(), "");
+    }
 }

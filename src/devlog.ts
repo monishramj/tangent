@@ -7,6 +7,7 @@ let on = desktop && import.meta.env.DEV;
 export const devlog = (msg: string) => { if (on) void invoke("dev_log", { msg: `${new Date().toISOString().slice(11, 23)} ${msg}` }).catch(() => {}); };
 
 export const devMode = async (): Promise<[boolean, string]> => (await invoke<[boolean, string] | null>("dev_mode")) ?? [false, ""];
+export const devLogTail = async (): Promise<string> => desktop ? (await invoke<string | null>("dev_log_tail")) ?? "" : "";
 export async function setDevMode(value: boolean) {
   await invoke("set_dev_mode", { on: value });
   on = value || import.meta.env.DEV;

@@ -1,5 +1,6 @@
 import type { LLMProvider } from "./provider";
 import { tauriProvider } from "./tauriProvider";
+import { recorded } from "../devmode/calls";
 
 // One entry per backend; add cursor/opencode/API/local here.
 export const providers = {
@@ -29,5 +30,5 @@ export const setChoice = (n: ProviderName) => localStorage.setItem(KEY, n);
 
 // Resolve at call time so the mounted library queue sees changes from Settings.
 export const selectedProvider: LLMProvider = {
-  complete: (prompt, opts) => providers[getChoice()].complete(prompt, opts),
+  complete: (prompt, opts) => recorded(getChoice(), providers[getChoice()], prompt, opts),
 };
