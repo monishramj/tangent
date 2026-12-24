@@ -199,7 +199,9 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
   // Each film scene brings the questions planned with it; the set for the end comes last.
   const quizzes = new Map<number, Checkpoint[]>();
   const asking: Promise<void>[] = [];
-  let newQuiz = false;
+  let newQuiz = false, wakeQuiz = () => {};
+  /** Settles when the next scene's questions are ready, so they never wait for another scene. */
+  const quizCame = () => new Promise<undefined>(resolve => { wakeQuiz = () => resolve(undefined); });
   for (const q of film ? resume?.checkpoints ?? [] : []) if (!q.id.startsWith(END_QUIZ)) quizzes.set(q.afterScene, [...(quizzes.get(q.afterScene) ?? []), q]);
   const sceneQuizzes = () => [...quizzes].sort(([a], [b]) => a - b).flatMap(([, items]) => items);
   /** Keep the planned questions that what is really said answers. Runs beside the drawing, so it delays nothing. */
@@ -208,7 +210,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
     const said = (all: Beat[]) => all.map(b => b.say).join(" "), ids = new Set(beats.flatMap(b => b.passages ?? []));
     const cited = passages.filter(p => ids.has(p.id)).map(p => p.markdown).join("\n\n");
     asking.push(checkSceneQuiz({ quiz: group.quiz, index, narration: said(beats), before: said(groups.slice(0, index).flatMap(g => g.beats)), source: cited || sectionMarkdown, provider: complete })
-      .then(items => { quizzes.set(index, items); newQuiz ||= items.length > 0; if (group.quiz!.length > items.length) devlog(`quiz scene ${index + 1}: kept ${items.length} of ${group.quiz!.length}`); }, () => {}));
+      .then(items => { quizzes.set(index, items); if (items.length) { newQuiz = true; wakeQuiz(); } if (group.quiz!.length > items.length) devlog(`quiz scene ${index + 1}: kept ${items.length} of ${group.quiz!.length}`); }, () => {}));
   }
 
   async function buildFilm(tools: FilmTools, group: Group, index: number): Promise<PipelineEvent> {
@@ -511,13 +513,15 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
         .then(items => { checkpoints = items; }, () => { checkpoints = []; });
       let neededAt: number | undefined;
       while (cursor < groups.length || !scriptDone) {
+        while (newQuiz) { newQuiz = false; yield { type: "checkpoints", items: sceneQuizzes() }; }
         if (cursor === groups.length) {
-          await Promise.race([continuation, new Promise<void>(resolve => { grew = resolve; }), aborted]);
+          await Promise.race([continuation, new Promise<void>(resolve => { grew = resolve; }), quizCame(), aborted]);
           checkAbort();
-          if (cursor === groups.length) continue;
+          if (cursor === groups.length || newQuiz) continue;
         }
-        const event = await Promise.race([jobs.get(cursor)!, aborted]);
+        const event = await Promise.race([jobs.get(cursor)!, quizCame(), aborted]);
         checkAbort();
+        if (!event) continue;
         if (film && event.type === "scene") {
           const readyAt = sceneReadyAt.get(cursor) ?? clock.now() - started;
           neededAt ??= readyAt;
@@ -529,10 +533,12 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
         jobs.delete(cursor++);
         fill();
         yield event;
-        if (film ? newQuiz : checkpoints && !sent) { newQuiz = false; sent = !film; yield { type: "checkpoints", items: film ? sceneQuizzes() : checkpoints! }; }
+        if (!film && checkpoints && !sent) { sent = true; yield { type: "checkpoints", items: checkpoints }; }
       }
       releaseChecks();
       if (continuationError) yield continuationError;
+      // The last scene's questions do not wait for the end set to be written.
+      if (film) { await Promise.race([Promise.all(asking), aborted]); checkAbort(); if (newQuiz) { newQuiz = false; yield { type: "checkpoints", items: sceneQuizzes() }; } }
       if (!sent) { await Promise.race([Promise.all([pending, ...asking]), aborted]); yield { type: "checkpoints", items: [...sceneQuizzes(), ...(checkpoints ?? [])] }; }
     } finally {
       if (state !== "aborted") { state = "done"; onStatus?.("done"); }

@@ -312,6 +312,30 @@ describe("film pipeline", () => {
     expect(again.flatMap(e => e.type === "checkpoints" ? [e.items.map(c => c.id)] : []).pop()).toEqual(["s1q1"]);
   });
 
+  it("gives a scene's questions as soon as they are checked, before the next scene and before the end set", async () => {
+    const q = { prompt: "Why does the block stay still?", choices: ["Nothing pushes it", "It is heavy", "It is cold"], answer: "Nothing pushes it", explanation: "Nothing pushes the block." };
+    const p = provider(), gate = () => { let open = () => {}; const wait = new Promise<void>(resolve => { open = resolve; }); return { open, wait }; };
+    const check = [gate(), gate()], second = gate(), end = gate();
+    let judged = 0;
+    const complete: LLMProvider["complete"] = async (prompt, options) => {
+      if (prompt.startsWith("Check the quiz of one scene")) { const n = judged++; await check[n].wait; return JSON.stringify([{ id: `s${n + 1}q1`, supported: true }]); }
+      if (kind(prompt) === "script" && prompt.includes("Write scene 2")) await second.wait;
+      if (!["script", "art", "motion"].includes(kind(prompt))) await end.wait;
+      const answer = await p.complete(prompt, options);
+      return kind(prompt) === "script" ? JSON.stringify({ ...JSON.parse(answer), quiz: [q] }) : answer;
+    };
+    const seen: string[] = [];
+    for await (const e of streamVideo({ sectionMarkdown: "The block rests. The shelf moves.", provider: { complete }, ttsAlign, film: clean })) {
+      seen.push(e.type === "checkpoints" ? e.items.map(c => c.id).join() : e.type === "scene" ? e.sceneId : e.type);
+      // Each gate opens only after the step before it was delivered: a wrong wait hangs here.
+      if (seen.length === 1) check[0].open();
+      if (seen.length === 2) second.open();
+      if (seen.length === 3) check[1].open();
+      if (seen.length === 4) end.open();
+    }
+    expect(seen).toEqual(["scene-1", "s1q1", "scene-2", "s1q1,s2q1", "s1q1,s2q1"]);
+  });
+
   it("a scene whose script fails keeps its number, so the ones after it are not renumbered", async () => {
     const p = provider();
     const complete: LLMProvider["complete"] = async prompt => {
