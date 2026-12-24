@@ -50,6 +50,8 @@ export const targetScenes = (markdown: string, detail: DetailLevel) =>
 export function rampSceneSeconds(total: number, ramp: string, normal: number, limit: number): number[] {
   const opening = ramp.split(",").map(Number);
   if (opening.some(seconds => !Number.isFinite(seconds) || seconds < 15 || seconds > 180)) return [];
+  // A very short film gets two even scenes: a 25 s opening ends before scene 2 can be ready.
+  if (total >= 2 * opening[0] && total < 3 * opening[0] && limit > 1) return [Math.ceil(total / 2), Math.floor(total / 2)];
   const durations: number[] = [];
   let remaining = total;
   for (const seconds of opening.slice(0, limit - 1)) {
@@ -115,7 +117,7 @@ Look. Black background, white and grey flat shapes, lots of empty space. One acc
 Pictures. Every beat shows ONE idea with the one treatment that explains it best:
 - drawing: the real thing itself, simplified to its essence, cut open or taken apart. The default.
 - process: the real parts doing their job while we watch.
-- math: a function drawn on axes, points that slide along it, lines through them, shaded area, live numbers, and typeset equations whose terms move and turn into the next equation. Use it whenever the idea IS mathematical. The picture always comes first and the equation arrives as a name for what was just seen. One equation on screen at a time, at most three steps of algebra in the scene, each a visible move of its terms.
+- math: a function drawn on axes, points that slide along it, lines through them, shaded area, live numbers, and typeset equations whose terms move and turn into the next equation. Use it whenever the idea IS mathematical. The picture always comes first and the equation arrives as a name for what was just seen. One equation on screen at a time, at most three steps of algebra in the scene, each a visible move of its terms. A ratio such as a slope is built step by step the first time: the run is drawn and named, then the rise, then the equation in those words (slope = rise / run), and only then do the symbols (h, h²) take the words' places.
 - graph: one curve or a few bars, drawn by the story, the surprising spot marked. Only real data from the source.
 - world: a short everyday comparison, only if the real thing can't be seen or felt. At most one beat.
 - mascot: the Tangenter, a white stick figure with a big round head. He appears in one or two beats, large and near the subject, doing something physical that helps the point (carrying, holding a door, being bumped). Never decoration, never mentioned by the narrator.
@@ -143,7 +145,7 @@ function scriptPrompt(o: { source: string; scenes: number; tagged: boolean; seve
   const duration = o.durations[part?.index ?? 0];
   const scene = duration === undefined ? sceneLength()
     : `Aim for ${duration} seconds including pauses, with about ${Math.round(duration * 1.9)} spoken words.${
-      !part ? " Use 3–4 beats and at most 3 drawings. Develop one surprising idea with real action." : ""}`;
+      !part ? " Use 3–4 beats and at most 3 drawings. Develop one surprising idea with real action. If it is mathematical, take 4–5 beats and keep every step of the build-up; leave a later idea for the next scene instead." : ""}`;
   const budget = o.durations.length ? ` The target scene lengths in seconds are ${o.durations.join(", ")}. Allocate content in proportion to those lengths.` : "";
   const job = !part
     ? scenes === 1
@@ -582,33 +584,38 @@ export async function finishFilm({ cues, art, beats, drawings = [], timing, tool
     const overlap = /^(\S+) overlaps (\S+) \(/.exec(note);
     return !overlap || textIds.has(overlap[1]) || textIds.has(overlap[2]);
   }) : notes;
-  if (repairNotes.length && autoRepair()) await repair(repairNotes, notes.length - 1);
-  if (unusable(notes) > parseFilm(film.sheet).steps.length / 4) throw new Error(`Cue sheet has ${notes.length} problems: ${notes[0]}`);
-  if (review) {
+  // Work that only polishes the scene stops when playback needs it.
+  const inTime = async (what: string, work: (provider: LLMProvider, signal: AbortSignal) => Promise<void>) => {
     const budget = reviewBudgetMs?.() ?? Infinity;
     const controller = new AbortController();
-    const reviewProvider: LLMProvider = {
+    const bounded: LLMProvider = {
       complete: (prompt, options) => provider.complete(prompt, { ...options, signal: controller.signal }),
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const check = async () => {
-        const image = await tools.frames(film);
-        if (!image || controller.signal.aborted) return;
-        const seen = await reviewFrames({ image, beats, timing, provider: reviewProvider });
-        if (seen.length && !controller.signal.aborted) await repair([...notes, ...seen], notes.length, reviewProvider, controller.signal);
-      };
       if (budget <= 0) controller.abort();
       else if (Number.isFinite(budget)) await Promise.race([
         new Promise<void>(resolve => { timer = setTimeout(() => { controller.abort(); resolve(); }, budget); }),
-        check(),
+        work(bounded, controller.signal),
       ]);
-      else await check();
-      if (controller.signal.aborted) devlog("film: visual check skipped (playback deadline)");
+      else await work(bounded, controller.signal);
+      if (controller.signal.aborted) devlog(`film: ${what} skipped (playback deadline)`);
     } catch (e) {
-      devlog(`film: visual check skipped (${String(e).slice(0, 80)})`);
+      devlog(`film: ${what} skipped (${String(e).slice(0, 80)})`);
     } finally { clearTimeout(timer); }
+  };
+  if (repairNotes.length && autoRepair()) {
+    // The opening has no deadline, and a scene with broken steps or many flaws is worth waiting for.
+    if (opening || unusable(notes) || notes.length > 3) await repair(repairNotes, notes.length - 1);
+    else await inTime("small repair", (bounded, signal) => repair(repairNotes, notes.length - 1, bounded, signal));
   }
+  if (unusable(notes) > parseFilm(film.sheet).steps.length / 4) throw new Error(`Cue sheet has ${notes.length} problems: ${notes[0]}`);
+  if (review) await inTime("visual check", async (bounded, signal) => {
+    const image = await tools.frames(film);
+    if (!image || signal.aborted) return;
+    const seen = await reviewFrames({ image, beats, timing, provider: bounded });
+    if (seen.length && !signal.aborted) await repair([...notes, ...seen], notes.length, bounded, signal);
+  });
   const invented = inventedNumbers(film.sheet, support);
   if (invented.length) {
     devlog(`film: removed invented number(s) ${invented.map(i => i.numbers.join(", ")).join("; ")}`);

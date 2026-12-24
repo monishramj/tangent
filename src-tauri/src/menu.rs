@@ -7,6 +7,8 @@ use tauri::{
     AppHandle, Emitter, Runtime,
 };
 
+const CREDITS: &str = "Narration by Caramel-2 from Cloudy Softwares (cloudy.so) and NeuTTS Mini 1 from Neuphonic (neuphonic.com).";
+
 /// Action ids shared with `src/keybinds.ts`'s `ActionId` that also appear as menu items.
 /// Clicking any of these emits `menu` with this id; the frontend replays it through the
 /// same `dispatchKeybind` path a real key press uses, so there is one handling code path.
@@ -164,6 +166,9 @@ pub fn build<R: Runtime>(
                 .name(Some("Tangent"))
                 .version(Some(app.package_info().version.to_string()))
                 .icon(app.default_window_icon().cloned())
+                // macOS shows `credits`, Windows and Linux show `comments`.
+                .credits(Some(CREDITS))
+                .comments(Some(CREDITS))
                 .build(),
         ))
         .separator()
