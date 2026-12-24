@@ -170,6 +170,16 @@ it('chapter strip: one bar per section with its state; a chapter opens from it',
   expect(screen.getByRole('checkbox', { name: /Slope/ })).toBeTruthy();
 });
 
+it('chapter strip: many chapters across files become one group per file, one bar per chapter', () => {
+  const sections = Array.from({ length: 8 }, (_, c) => [
+    { id: `${c}`, title: `${c + 1} Chapter`, level: 1, anchors: [] }, { id: `${c}.1`, title: 'One', level: 2, anchors: [] }]).flat();
+  const files = ['STAT 350 - Sampling.pdf', 'notes.pdf'].map((name, i) => ({ id: `${i}`, name, pdfPath: `/${i}.pdf`, folderId: 'stat', sections }));
+  render(<LibraryView {...props({ sources: files as LibraryViewProps['sources'], studySources: files as LibraryViewProps['studySources'] })} />);
+  const strip = screen.getByRole('navigation', { name: 'Chapters' });
+  expect(within(strip).getAllByRole('button').map(b => b.textContent)).toEqual(['Sampling', 'notes']);
+  expect(strip.querySelectorAll('i')).toHaveLength(16);
+});
+
 it('picking on the trail: real checkboxes, a whole chapter goes in as one, and the bar makes the video', async () => {
   const p = course();
   render(<LibraryView {...p} />);

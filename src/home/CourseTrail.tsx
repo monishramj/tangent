@@ -25,6 +25,32 @@ function status(stops: Stop[]) {
   return !made ? `${all} ${all === 1 ? 'section' : 'sections'}` : `${made} of ${all} made${made === watched ? ', all watched' : ''}`;
 }
 
+/** Past this many chapters across several files, the strip shows files with one bar per chapter. */
+const STRIP_CHAPTERS = 14;
+/** "STAT 350 - Chapter 7.pdf" in the course STAT 350 → "Chapter 7". */
+export function fileLabel(name: string, course: string) {
+  const plain = name.replace(/\.\w+$/, '');
+  const rest = course && plain.toLowerCase().startsWith(course.toLowerCase()) ? plain.slice(course.length).replace(/^[\s\-–—_:]+/, '') : '';
+  return rest || plain;
+}
+function FileStrip({ chapters, course, here, picked, onGo }: { chapters: Chapter[]; course: string; here?: Stop; picked: Set<string>; onGo: (index: number) => void }) {
+  const files = new Map<string, { name: string; first: number; chapters: Chapter[] }>();
+  chapters.forEach((c, i) => { const f = files.get(c.source.id); if (f) f.chapters.push(c); else files.set(c.source.id, { name: c.source.name, first: i, chapters: [c] }); });
+  const bar = (c: Chapter) => {
+    if (c.stops.some(s => picked.has(s.key))) return { 'data-s': 'picked' };
+    const { made, watched, all } = countStops(c.stops);
+    return { 'data-s': !made ? undefined : watched === all ? 'watched' : made === all ? 'made' : 'part',
+      style: made && made < all ? { '--f': `${Math.round(made / all * 100)}%` } as React.CSSProperties : undefined };
+  };
+  return <nav className="tl-strip" aria-label="Chapters" data-many data-dense={chapters.length > 60 || undefined}>{[...files].map(([id, f]) => {
+    const label = fileLabel(f.name, course);
+    return <button key={id} style={{ flexGrow: Math.max(3, f.chapters.length) }} aria-current={here && f.chapters.some(c => c.stops.includes(here)) ? 'location' : undefined}
+      title={f.name} aria-label={`${label}, ${status(f.chapters.flatMap(c => c.stops))}`} onClick={() => onGo(f.first)}>
+      <span className="tl-strip-bars" aria-hidden>{f.chapters.map(c => <i key={c.key} {...bar(c)} />)}</span>
+      <span className="tl-strip-name" aria-hidden>{label}</span></button>;
+  })}</nav>;
+}
+
 /** Small bars per chapter, one per section. A chapter's bars jump to it. */
 function ChapterStrip({ chapters, here, picked, onGo }: { chapters: Chapter[]; here?: Stop; picked: Set<string>; onGo: (index: number) => void }) {
   const many = chapters.length > 6, total = chapters.reduce((n, c) => n + c.stops.length, 0);
@@ -40,8 +66,8 @@ function ChapterStrip({ chapters, here, picked, onGo }: { chapters: Chapter[]; h
     <span className="tl-strip-name" aria-hidden>{many ? c.number || i + 1 : c.title}</span></button>)}</nav>;
 }
 
-export default function Trail({ groups, make, drawing, onChoose, onOpenSource, ...actions }: VideoActions & {
-  groups: CourseGroup[]; drawing?: Drawing; make?: MakeVideo; onChoose: (sourceId: string, sectionId?: string) => void; onOpenSource: (sourceId: string) => void;
+export default function Trail({ course = '', groups, make, drawing, onChoose, onOpenSource, ...actions }: VideoActions & {
+  course?: string; groups: CourseGroup[]; drawing?: Drawing; make?: MakeVideo; onChoose: (sourceId: string, sectionId?: string) => void; onOpenSource: (sourceId: string) => void;
 }) {
   const chapters = useMemo(() => buildTrail(groups), [groups]);
   const here = currentStop(chapters);
@@ -93,7 +119,8 @@ export default function Trail({ groups, make, drawing, onChoose, onOpenSource, .
   const sources = new Set(chapters.map(c => c.source.id)).size;
 
   return <>
-    <ChapterStrip chapters={chapters} here={here} picked={live} onGo={goTo} />
+    {sources > 1 && chapters.length > STRIP_CHAPTERS ? <FileStrip chapters={chapters} course={course} here={here} picked={live} onGo={goTo} />
+      : <ChapterStrip chapters={chapters} here={here} picked={live} onGo={goTo} />}
     {error && <p className="tl-error" role="alert">{error}</p>}
     <div className="tl-trail" ref={trail} data-picking={live.size > 0 || undefined}>{chapters.map((c, i) => {
       const isOpen = open.has(c.key), { made, all } = countStops(c.stops), keys = free(c), chosen = keys.filter(k => live.has(k)).length;

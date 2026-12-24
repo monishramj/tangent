@@ -5,7 +5,7 @@ import type { LLMProvider } from "../llm/provider";
 import { supportSet } from "./grounding";
 import type { FilmTools } from "../film/inspect";
 import { streamVideo, type PipelineEvent } from "../pipeline/streamVideo";
-import { applyEdits, deliveryOf, describePieces, filmTiming, fitDrawingLayout, finishFilm, generateFilmScript, inventedNumbers, neverShow, rampSceneSeconds, targetScenes, tidySheet } from "./film";
+import { applyEdits, deliveryOf, describePieces, filmTiming, fitDrawingLayout, finishFilm, generateFilmArt, generateFilmScript, inventedNumbers, neverShow, rampSceneSeconds, targetScenes, tidySheet } from "./film";
 
 const art = `<svg id="block" viewBox="0 0 120 120" data-spots="top:60,0"><g id="block-lid"><rect x="0" y="0" width="120" height="20" fill="#F5F5F4"/></g><rect x="0" y="20" width="120" height="100" fill="#F5F5F4"/></svg>`;
 const line = (say: string, extra = {}) => ({ say, treatment: "process", see: "the block", breath: 0.5, during_breath: "it rests", ...extra });
@@ -33,6 +33,13 @@ describe("cue sheet text", () => {
     const tidy = tidySheet(`PLACE\nblock b 800 600 1\npiece c block 100 600 1\nmascot guy 10 20 1.5\nSTEPS\n1 homing in on two show b\n1 "block" light b\n1 end+0.2 hide b`, ["block"], ["It's homing in on two."]);
     expect(tidy.split("\n")).toEqual(["PLACE", "piece b block 800 600 1", "piece c block 100 600 1", "piece guy mascot 10 20 1.5", "STEPS",
       '1 "homing in on two" show b', '1 "block" light b', "1 end+0.2 hide b"]);
+  });
+
+  it("keeps a lit formula term on screen when it is switched off", () => {
+    const steps = (sheet: string) => tidySheet(sheet, ["lamp"], ["a"]).split("\n").slice(-4);
+    expect(steps(`PLACE\nmath q 1 2 80 "[[a|x]]"\npiece l lamp 1 2 1\nSTEPS\n1 "a" light q.a\n1 end+0.2 off q.a\n1 "a" light l.glow\n1 "a" off l.glow`))
+      .toEqual(['1 "a" light q.a', "1 end+0.2 dim q.a", '1 "a" light l.glow', '1 "a" off l.glow']);
+    expect(steps(`PLACE\nmath q 1 2 80 "[[a|x]]"\nSTEPS\n1 "a" show q\n1 "a" light q.a\n1 "a" dim q.a\n1 "a" off q.a`).pop()).toBe('1 "a" off q.a');
   });
 
   it("applies line edits and ignores ones that quote nothing real", () => {
@@ -257,4 +264,18 @@ describe("film pipeline", () => {
     await collect(streamVideo({ sectionMarkdown: "The block rests.", provider: p, ttsAlign, film: { ...clean, frames: async () => "png" } }));
     expect(p.calls.filter(k => k === "review")).toHaveLength(1);
   });
+});
+
+it("draws planned pieces side by side and asks again when one call hangs", async () => {
+  const drawings = ["one", "two", "three", "four"].map(id => ({ id, what: id, parts: [], layout: { width: 100, height: 100, spots: {} } }));
+  const svg = (id: string) => `<svg id="${id}" viewBox="0 0 100 100"><rect x="0" y="0" width="100" height="100" fill="#F5F5F4"/></svg>`;
+  let hung = false;
+  const complete = vi.fn(async (prompt: string) => {
+    const ids = prompt.match(/Draw only: (.*)\./)![1].split(", ");
+    if (ids.includes("two") && !hung) { hung = true; throw new Error("claude timed out"); }
+    return [...new Set([...ids, "three"])].map(svg).join("\n"); // a stray piece that another call draws
+  });
+  const art = await generateFilmArt({ drawings: drawings as never, beats: [], provider: { complete } });
+  expect([...art.matchAll(/<svg id="(\w+)"/g)].map(m => m[1])).toEqual(["one", "four", "two", "three"]);
+  expect(complete).toHaveBeenCalledTimes(4);
 });

@@ -1,6 +1,7 @@
 // Parse a source once (cached IR, figures in app data), with honest progress.
-import { enrichFormulas, figuresDir, ingestPdf, pdfInfo, repairSections, type IR } from "./home/api";
+import { enrichFormulas, figuresDir, ingestPdf, pdfInfo, repairSections, type IR, type PendingFormula } from "./home/api";
 import { transcribePhoto, transcribePdf, isPhotoSource } from "./gen/transcribe";
+import { readFormulas } from "./gen/formulas";
 import { listen } from "@tauri-apps/api/event";
 import { isOfficeSource } from "./storage/library";
 import { irCache, sourceFor, tauriJsonStore, type JsonStore } from "./storage/store";
@@ -63,7 +64,7 @@ export async function loadIr(pdfPath: string, onProgress?: (p: LoadProgress) => 
 
 const FORMULA_TOKEN = /⟨formula (\d+)⟩/g;
 
-/** Undecoded formulas inside the given sections (and their subsections): what enrichFormulas will decode. */
+/** Undecoded formulas inside the given sections (and their subsections): what is still to be read. */
 export function pendingIn(ir: IR, ids: string[]): number {
   return pendingIds(ir, ids).size;
 }
@@ -79,16 +80,9 @@ function pendingIds(ir: IR, ids: string[]): Set<string> {
   return found;
 }
 
-/** Page windows of at most `span` pages covering the given formulas' pages. */
-export function formulaBatches(ir: IR, numbers: Iterable<string>, span = BATCH_PAGES): [number, number][] {
-  const pages = [...new Set([...numbers].map(n => ir.formulas?.[n]?.page).filter((p): p is number => typeof p === "number"))].sort((a, b) => a - b);
-  const out: [number, number][] = [];
-  for (const p of pages) { const last = out[out.length - 1]; if (last && p - last[0] < span) last[1] = p; else out.push([p, p]); }
-  return out;
-}
-// Each batch is one Docling pass with the formula model: ~25 pages stays well inside the sidecar's 5 min call limit.
-const BATCH_PAGES = 25;
-const MAX_BATCHES = 3;
+// ponytail: formulas on more pages than this (a whole book) keep the text layer; raise it if long picks need better maths.
+const MAX_FORMULA_PAGES = 24;
+const PAGES_AT_ONCE = 4;
 
 type FormulaJob = {
   controller: AbortController;
@@ -97,9 +91,9 @@ type FormulaJob = {
 };
 const formulaQueues = new WeakMap<JsonStore, Map<string, { tail: Promise<unknown>; jobs: Map<string, FormulaJob> }>>();
 
-/** Formulas are decoded only for the sections a video is made from (the formula model is ingest's heat source).
- * Starts from the cached IR (it holds earlier videos' decodes), saves the result back, and on failure falls back
- * to the PDF text layer so a token never reaches the script. */
+/** Formulas are read only for the sections a video is made from, from the page pictures, by the chosen AI.
+ * Starts from the cached IR (it holds earlier videos' formulas), saves the result back, and a page that fails
+ * uses the PDF text layer so a token never reaches the script. */
 export function withFormulas(pdfPath: string, ir: IR, ids: string[], store: JsonStore = tauriJsonStore, onDecode?: (count: number) => void, signal?: AbortSignal): Promise<IR> {
   if (signal?.aborted) return Promise.reject(signal.reason);
   let queues = formulaQueues.get(store);
@@ -148,25 +142,33 @@ async function decodeFormulas(pdfPath: string, ir: IR, ids: string[], store: Jso
   signal.throwIfAborted();
   const pending = latest.formulas ?? {};
   if (!Object.keys(pending).length) return latest;
-  let current = latest;
-  onDecode(pendingIn(current, ids));
-  try {
-    // Batches save as they finish: a failure or retry keeps what was decoded, and other sidecar work runs in between.
-    const batches = formulaBatches(current, pendingIds(current, ids));
-    // ponytail: big selections (a whole book) skip the model and use the text layer; decoding them takes ~30+ min.
-    if (batches.length > MAX_BATCHES) throw new Error("too many formulas to decode before playback");
-    for (const pages of batches) {
-      signal.throwIfAborted();
-      current = await enrichFormulas(current, pdfPath, ids, pages, signal);
-      await cache.set(id, current).catch(() => {});
-      signal.throwIfAborted();
-      onDecode(pendingIn(current, ids));
-    }
-    return current;
-  } catch {
-    signal.throwIfAborted();
-    const left = current.formulas ?? {};
-    const fill = (_: string, n: string) => left[n]?.orig ? JSON.stringify(`$$${left[n].orig}$$`).slice(1, -1) : "";
-    return { ...current, sections: JSON.parse(JSON.stringify(current.sections).replace(FORMULA_TOKEN, fill)) };
+  const byPage = new Map<number, Record<string, PendingFormula>>();
+  for (const n of pendingIds(latest, ids)) {
+    const formula = pending[n];
+    if (formula.page >= 1) byPage.set(formula.page, { ...byPage.get(formula.page), [n]: formula });
   }
+  const pages = [...byPage.keys()].sort((a, b) => a - b);
+  if (pages.length > MAX_FORMULA_PAGES) pages.length = 0;
+  let left = pages.length ? pendingIn(latest, ids) : 0, next = 0;
+  onDecode(left);
+  const latex: Record<string, string> = {};
+  await Promise.all(Array.from({ length: PAGES_AT_ONCE }, async () => {
+    while (next < pages.length && !signal.aborted) {
+      const page = pages[next++], formulas = byPage.get(page)!;
+      try { Object.assign(latex, await readFormulas(pdfPath, page, formulas, signal)); } catch { /* the text layer stands in below */ }
+      left -= Object.keys(formulas).length;
+      if (!signal.aborted) onDecode(left);
+    }
+  }));
+  signal.throwIfAborted();
+  let current = latest;
+  if (Object.keys(latex).length) {
+    current = await enrichFormulas(latest, latex, signal).catch(() => latest);
+    if (current !== latest) await cache.set(id, current).catch(() => {}); // kept even if this video was left
+    signal.throwIfAborted();
+  }
+  if (!pendingIn(current, ids)) return current;
+  const rest = current.formulas ?? {};
+  const fill = (_: string, n: string) => rest[n]?.orig ? JSON.stringify(`$$${rest[n].orig}$$`).slice(1, -1) : "";
+  return { ...current, sections: JSON.parse(JSON.stringify(current.sections).replace(FORMULA_TOKEN, fill)) };
 }

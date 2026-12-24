@@ -23,25 +23,8 @@ def _pick_device(env):
     return env or "auto"
 
 
-def _formula_options():
-    from docling.datamodel.pipeline_options import CodeFormulaVlmOptions
-
-    o = CodeFormulaVlmOptions.from_preset("codeformulav2").model_copy(deep=True)  # presets are shared objects
-    # Formulas run token-by-token on CPU; a runaway generation burned up to 4096 tokens each.
-    o.model_spec.max_new_tokens = 512  # ponytail: raise if long display equations come back truncated
-    o.extract_code = False  # code enrichment is off; never send code blocks through the model
-    # The preset forces bf16, which PyTorch runs on Apple CPUs through a scalar fallback:
-    # measured 65x slower per matvec than fp32 (Accelerate) on the M4 Max. fp32 costs ~2x RAM for this small model.
-    for cfg in o.model_spec.engine_overrides.values():
-        if cfg.extra_config.get("torch_dtype") == "bfloat16":
-            cfg.extra_config["torch_dtype"] = "float32"
-    return o
-
-
-@lru_cache(maxsize=2)
-def _load_converter(formulas=False):
-    """formulas=False: the whole-book ingest (no formula model, the heat source).
-    formulas=True: only for the pages of sections a video is made from (enrich_formulas)."""
+@lru_cache(maxsize=1)
+def _load_converter():
     from docling.datamodel.accelerator_options import AcceleratorOptions
     from docling.datamodel.base_models import InputFormat
     from docling.datamodel.pipeline_options import PdfPipelineOptions, TableFormerMode, TableStructureOptions
@@ -50,9 +33,8 @@ def _load_converter(formulas=False):
     limit_torch()
     device = _pick_device(os.environ.get("TANGENT_DEVICE"))
     options = PdfPipelineOptions(
-        do_formula_enrichment=formulas, generate_picture_images=not formulas,
-        do_table_structure=not formulas, images_scale=2.0, do_ocr=False,
-        code_formula_options=_formula_options(),
+        do_formula_enrichment=False, generate_picture_images=True,
+        do_table_structure=True, images_scale=2.0, do_ocr=False,
         table_structure_options=TableStructureOptions(mode=TableFormerMode.FAST),  # cheaper than ACCURATE
         accelerator_options=AcceleratorOptions(
             device=device,
@@ -115,10 +97,10 @@ def _without_page_geometry(ir):
     return ir
 
 
-def _convert_pdf(path, pages=None, formulas=False):
+def _convert_pdf(path, pages=None):
     from docling.datamodel.base_models import ConversionStatus
 
-    result = _load_converter(formulas).convert(path, **({"page_range": pages} if pages else {}))
+    result = _load_converter().convert(path, **({"page_range": pages} if pages else {}))
     if result.status != ConversionStatus.SUCCESS:
         raise ValueError(f"PDF conversion incomplete: {result.status}")
     return result.document
@@ -466,17 +448,6 @@ def _map_strings(value, fn):
     return value
 
 
-def match_formulas(wanted, found, tolerance=0.02):
-    """wanted: {n: {page, bbox}}; found: [(page, bbox, latex)]. Nearest same-page box within tolerance."""
-    out = {}
-    for n, f in wanted.items():
-        best = min(((max(abs(a - b) for a, b in zip(f["bbox"], box)), latex)
-                    for page, box, latex in found if page == f["page"]), default=None)
-        if best and best[0] <= tolerance:
-            out[n] = best[1]
-    return out
-
-
 def splice_formulas(ir, wanted, latex):
     """Check and replace selected formulas on every source surface, including exercises."""
     replacements, fidelity = {}, dict(ir.get("formula_fidelity", {}))
@@ -500,26 +471,10 @@ def splice_formulas(ir, wanted, latex):
 
 
 def enrich_formulas(params):
-    """Decode only the formulas inside the given sections (one Docling pass over their pages)."""
-    if not isinstance(params, dict) or not isinstance(params.get("ir"), dict) or not isinstance(params.get("ids"), list):
-        raise ValueError("params must be {path, ir, ids}")
-    ir = params["ir"]
-    pending = ir.get("formulas") or {}
-    if not pending:
-        return ir
-    text = "\n".join(section_text(ir, i) for i in params["ids"])
-    wanted = {n: pending[n] for n in dict.fromkeys(FORMULA_TOKEN.findall(text)) if n in pending}
-    if params.get("pages"):  # optional [lo, hi]: the caller decodes big selections in short batches
-        lo, hi = params["pages"]
-        wanted = {n: f for n, f in wanted.items() if lo <= f["page"] <= hi}
-    if not wanted:
-        return ir
-    path = Path(params["path"]).expanduser().resolve(strict=True)
-    pages = [f["page"] for f in wanted.values() if f["page"] >= 1]
-    found = []
-    if pages:
-        with redirect_stdout(sys.stderr):
-            document = _convert_pdf(path, (min(pages), max(pages)), formulas=True)
-        found = [(b["page"], b["bbox"], item.text.strip()) for item in document.texts
-                 if item.label.value == "formula" and item.text.strip() for b in _boxes(document, item)[:1]]
-    return splice_formulas(ir, wanted, match_formulas(wanted, found))
+    """Put formulas read from the page pictures ({number: LaTeX}) into the IR, each checked against the PDF's text."""
+    if (not isinstance(params, dict) or not isinstance(params.get("ir"), dict) or not isinstance(params.get("latex"), dict)
+            or any(not isinstance(v, str) for v in params["latex"].values())):
+        raise ValueError("params must be {ir, latex}")
+    ir, latex = params["ir"], params["latex"]
+    wanted = {n: f for n, f in (ir.get("formulas") or {}).items() if n in latex}
+    return splice_formulas(ir, wanted, latex) if wanted else ir

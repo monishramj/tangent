@@ -223,7 +223,7 @@ export async function generateFilmScript(o: {
 const artRules = promptKnob("art", "Drawings", `You draw the pieces for a minimalist black-and-white explainer film as hand-written SVG. House style, follow exactly:
 - Flat shapes only: no gradients, no glossy highlights, no filters, no <image>, no CSS, no scripts, no patterns of detail. Only g, path, circle, ellipse, rect.
 - The stage is black #0C0C0D. Use ONLY these colours: white #F5F5F4 (the main face of a thing), light grey #C9C9C7 (its one shaded side, a single simple shape), mid grey #6F6F6D (secondary things), dark grey #2A2A2C (large containers, insides, backgrounds of things) and #0C0C0D (eyes, holes, print). Never an accent colour; the engine adds it by repainting white parts.
-- Say it with one strong silhouette. 3-10 shapes per piece. Rounded corners, generous curves, the same confident line weight (6-8) wherever a line is needed. If a detail doesn't help recognition, leave it out.
+- Say it with one strong silhouette. 3-10 shapes per piece, never more than 14 and under 1500 characters: a tray, bundle or crowd is one outline with four to eight members suggested inside, not every member drawn. Rounded corners, generous curves, the same confident line weight (6-8) wherever a line is needed. If a detail doesn't help recognition, leave it out.
 - Things that play different roles must differ by silhouette at a glance, and by shade.
 - Living things may have two small oval black eyes and nothing else on the face.
 
@@ -260,17 +260,29 @@ const planOf = (b: Beat) => (b as Partial<FilmBeat>).film ?? { treatment: "drawi
 /** Returns "" when the scene needs no drawn pieces (pure maths or charts). */
 export async function generateFilmArt({ drawings, beats, provider }: { drawings: Drawing[]; beats: Beat[]; provider: LLMProvider }): Promise<string> {
   if (!drawings.length) return "";
+  const planned = drawings.every(d => d.layout);
   const prompt = `${artRules()}${drawings.some(d => d.layout) ? "\nOutput exactly one SVG per listed drawing ID, using that ID verbatim. Never turn a listed part into a separate SVG. Match each storyboard width, height and named spot, with the part names on nested groups. Draw the contact geometry at those coordinates." : ""}
 ${dataRule(["scenes"])}
 ${dataBlock("scenes", `Drawings wanted: ${JSON.stringify(drawings)}\nWhat happens to them:\n${beats.map((b, i) => `${i + 1}. ${b.visualIntent} Then: ${planOf(b).duringBreath}`).join("\n")}`)}
 ${dataReminder(["scenes"])}
 At most 10 pieces. Output only the <svg> elements.`;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const text = await ask(provider, "art", prompt, 240);
-    if (Object.keys(parseFilmArt(text)).length) return fitDrawingLayout(text, drawings).match(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/g)!.join("\n");
-  }
-  throw new Error("The drawings could not be read");
+  const draw = async (group: Drawing[]) => {
+    const others = new Set(drawings.filter(d => !group.includes(d)).map(d => d.id));
+    const only = others.size ? `\nOthers are drawing the rest at the same time. Draw only: ${group.map(d => d.id).join(", ")}.` : "";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let text: string;
+      try { text = await ask(provider, "art", prompt + only, attempt ? 240 : 45); } // one call in many hangs: ask again rather than wait
+      catch (e) { if (attempt || !/timed out/i.test(String(e))) throw e; continue; }
+      const pieces = (fitDrawingLayout(text, drawings).match(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/g) ?? []).filter(svg => { const [id] = Object.keys(parseFilmArt(svg)); return id && !others.has(id); });
+      if (pieces.length) return pieces;
+    }
+    throw new Error("The drawings could not be read");
+  };
+  // Sizes and contact points come from the storyboard, so the pieces can be drawn side by side.
+  const groups: Drawing[][] = planned ? drawings.slice(0, ART_CALLS).map((_, i) => drawings.filter((_, j) => j % ART_CALLS === i)) : [drawings];
+  return (await Promise.all(groups.map(draw))).flat().join("\n");
 }
+const ART_CALLS = 3;
 
 // ---- Cue sheet ----------------------------------------------------------------------------------
 
@@ -292,7 +304,8 @@ show ID       axes and curves draw themselves, an equation writes itself
 move DOT value seconds                  the dot slides along its curve; everything attached follows
 morph EQ1 EQ2                           equation EQ1 turns into EQ2: terms with the same name or the same symbol travel to their new place, the rest fades. Afterwards it is still called EQ1 but looks like EQ2 and has EQ2's term names. Never show EQ2 itself
 morph PLOT1 PLOT2                       the curve bends into the other function; dots and areas on it follow
-light EQ.name | off EQ.name | strike EQ.name     a term lights up, disappears, or is crossed out (follow a strike with the morph that removes it)
+light EQ.name | dim EQ.name     a term lights up, or stops being lit but stays
+off EQ.name | strike EQ.name     a term disappears, or is crossed out (follow a strike with the morph that removes it)
 put mascot DOT                          he stands on the dot and rides along with it
 Layout: the graph gets the left or centre 60 percent, big (at least 800 wide, 600 high); the equation or number gets its own black area beside it, never on top of a curve or a line's path. Long lines leave the box, so mind what they cross. Give the same quantity the same accent in the picture and in the equation at the same moment. Do not use piece/bar/label for anything these can draw.
 
@@ -375,12 +388,20 @@ ${dataReminder(["narration"])}
 
 const VERBS = new Set("cam show hide put kick on off slide light dim pulse shake mood look move morph strike".split(" "));
 
-/** Undo two slips models make often: "piece NAME ID" in the wrong order, and an unquoted cue that itself contains a
- *  verb ("in on two show K"), which only the narration can split. Everything else passes through untouched. */
+/** Undo slips models make often: "piece NAME ID" in the wrong order, and an unquoted cue that itself contains a
+ *  verb ("in on two show K"), which only the narration can split, and "off" on a lit formula term, written to stop
+ *  the light but leaving a hole in the formula. Everything else passes through untouched. */
 export function tidySheet(sheet: string, pieces: Iterable<string>, spoken: string[]): string {
   const known = new Set([...pieces, "mascot"]);
   const norm = (w: string) => w.toLowerCase().replace(/[^a-z0-9]/g, "");
   const lines = spoken.map(say => ` ${say.split(/\s+/).map(norm).filter(Boolean).join(" ")} `);
+  const maths = new Set([...sheet.matchAll(/^\s*math\s+(\S+)/gm)].map(m => m[1])), lit = new Set<string>();
+  const relight = (line: string) => {
+    const m = /^(\s*\d+\s+(?:"[^"]*"|end\s*\+\s*[\d.]+)\s+)(light|dim|off)\s+((\S+)\.\S+)\s*$/.exec(line);
+    if (!m || !maths.has(m[4])) return line;
+    if (m[2] === "light") lit.add(m[3]); else if (lit.delete(m[3])) return `${m[1]}dim ${m[3]}`;
+    return line;
+  };
   return sheet.replace(/```\w*/g, "").split("\n").map(line => {
     const piece = /^\s*(?:piece\s+)?(\S+)\s+([a-z][\w-]*)(\s+-?[\d.]+\s+-?[\d.]+\s+[\d.]+.*)$/.exec(line);
     if (piece && known.has(piece[1]) && !known.has(piece[2])) return `piece ${piece[2]} ${piece[1]}${piece[3]}`;
@@ -391,7 +412,7 @@ export function tidySheet(sheet: string, pieces: Iterable<string>, spoken: strin
     let last = 0;
     tokens.forEach((t, i) => { if (i && VERBS.has(t) && say.includes(` ${tokens.slice(0, i).map(norm).filter(Boolean).join(" ")} `)) last = i; });
     return last > 0 ? `${step[1]} "${tokens.slice(0, last).join(" ")}" ${tokens.slice(last).join(" ")}` : line;
-  }).join("\n").trim();
+  }).map(relight).join("\n").trim();
 }
 
 export type CueSheet = { sheet: string; prompt: string };
