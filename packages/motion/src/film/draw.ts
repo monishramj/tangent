@@ -15,6 +15,7 @@ import {
   fillNumbers,
   slope,
 } from "./math";
+import { act, drawMascot } from "./mascot";
 import type {
   ArtNode,
   Camera,
@@ -79,7 +80,6 @@ export function createDraw(
     branch: { children: ArtNode[] },
     state: ItemPose,
     highlight: number,
-    actions: Record<string, () => void> | null,
     only?: string | null,
     skip?: string | null,
   ) {
@@ -117,96 +117,79 @@ export function createDraw(
           child.transform.e,
           child.transform.f,
         );
-      if (
-        actions &&
-        Object.prototype.hasOwnProperty.call(actions, child.name)
-      ) {
-        ctx.translate(...child.pivot);
-        actions[child.name]();
-        ctx.translate(-child.pivot[0], -child.pivot[1]);
-      }
       drawNode(
         child,
         state,
         lightAmount(state, child.name, highlight),
-        actions,
       );
       ctx.restore();
     }
   }
-  function mascotActions(
-    item: LiveItem,
-    state: ItemPose,
-    time: number,
-    moodProgress: number,
-  ) {
-    const blink = (time * 0.27 + item.index * 0.3) % 1 < 0.03 ? 0.1 : 1;
-    let walking = 0;
-    for (const event of item.events)
-      if (
-        event.verb === "slide" &&
-        time > event.at &&
-        time < event.at + Math.max(0.8, Math.abs(+event.args[1] || 0) / 420)
-      )
-        walking = 1;
-    const stride = walking ? Math.sin(time * 15) * 34 : 0,
-      sad = state.mood === "wince" || state.mood === "flat",
-      shock = state.mood === "shock" ? E.back(moodProgress) : 0,
-      carry = state.mood === "carry" ? E.back(moodProgress) : 0,
-      point = state.mood === "point" ? E.back(moodProgress) : 0;
-    let dx = 0,
-      dy = 0;
+  /** The mascot at this moment; his shapes are plain outlines, roughened here like chalk. */
+  function drawMascotAt(item: LiveItem, state: ItemPose, time: number, highlight: number) {
+    const before = item.events.filter((event) => event.at <= time),
+      last = (verb: string) => before.filter((event) => event.verb === verb).pop(),
+      slide = last("slide"),
+      put = last("put"),
+      total = (+(slide?.args[1] ?? 0) || 0) / item.s,
+      lasts = Math.max(0.8, Math.abs(total * item.s) / 420);
+    let look;
     if (state.look?.target) {
       const target = state.look.target(time),
-        angle = Math.atan2(
-          target.y - (state.y - 130 * item.s),
-          target.x - state.x,
-        ),
-        lookProgress = E.out(cl((time - state.look.at) / 0.25));
-      dx = Math.cos(angle) * 9 * lookProgress;
-      dy = Math.sin(angle) * 9 * lookProgress;
+        x = target.x - state.x,
+        y = target.y - (state.y - 142 * item.s),
+        far = Math.hypot(x, y) || 1;
+      look = { x: x / far, y: y / far, k: E.out(cl((time - state.look.at) / 0.3)) };
     }
-    const armsUp = Math.max(shock, carry),
-      armStretch = 1 + 1.35 * armsUp + 0.5 * point,
-      eyeScale = state.mood === "shock" ? 1.15 : 1,
-      rotate = (d: number) => ctx.rotate(rad(d));
-    return {
-      legB() {
-        rotate(stride);
-      },
-      legF() {
-        rotate(-stride);
-      },
-      head() {
-        rotate(
-          Math.sin(time * 1.6) * 1.5 + (walking ? Math.sin(time * 15) * 3 : 0),
-        );
-      },
-      pupils() {
-        ctx.translate(dx, dy);
-        ctx.scale(eyeScale, eyeScale * blink * (sad ? 0.22 : 1));
-      },
-      mouth() {
-        ctx.translate(dx * 0.6, dy * 0.6);
-        state.mood === "shock"
-          ? ctx.scale(0.6, -1.1)
-          : ctx.scale(1, sad ? -0.8 : 1);
-      },
-      armF() {
-        rotate(
-          Math.sin(time * 1.6) * 3 - stride * 0.6 - armsUp * 78 - point * 50,
-        );
-        rotate(37.6);
-        ctx.scale(armStretch, 1);
-        rotate(-37.6);
-      },
-      armB() {
-        rotate(Math.sin(time * 1.6 + 1) * 3 + stride * 0.6 + armsUp * 84);
-        rotate(137.5);
-        ctx.scale(armStretch, 1);
-        rotate(-137.5);
-      },
-    };
+    const { pose: body, flip } = act({
+      time,
+      seed: item.index * 1.3,
+      moods: before.filter((event) => event.verb === "mood").map((event) => ({ name: event.args[1], at: event.at })),
+      ...(slide && total ? { walk: { at: slide.at, lasts, total, far: total * cl((time - slide.at) / lasts) } } : {}),
+      ...(put ? { leap: { at: put.at, lasts: 0.55 } } : {}),
+      look,
+    });
+    if (flip) ctx.transform(-1, 0, 0, 1, 150, 0);
+    const alpha = ctx.globalAlpha,
+      // Fading: drawn whole on a layer first, or his limbs would show through his body.
+      layer = alpha < 0.995 ? layerFor(ctx.getTransform()) : null,
+      on = layer ?? ctx,
+      colours = { white: tone("#F5F5F4", highlight), grey: tone("#C9C9C7", highlight), ink: "#0C0C0D", gap: BG, accent };
+    drawMascot(body).forEach((shape, i) => {
+      on.globalAlpha = (layer ? 1 : alpha) * (shape.opacity ?? 1);
+      on.fillStyle = colours[shape.tone];
+      rough(on, shape.points, shape.tone === "ink" ? 0.55 : shape.tone === "gap" ? 0 : 1.7, i * 17);
+      on.fill();
+    });
+    if (layer) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0); // drawItem restores it
+      ctx.drawImage(layer.canvas, 0, 0);
+    }
+    ctx.globalAlpha = alpha;
+  }
+  function layerFor(transform: DOMMatrix) {
+    maskCanvas.width = canvas.width;
+    maskCanvas.height = canvas.height;
+    const layer = maskCanvas.getContext("2d");
+    layer?.setTransform(transform);
+    return layer;
+  }
+  /** A closed outline as a path whose edge wavers like the baked chalk drawings. */
+  function rough(ctx: CanvasRenderingContext2D, points: Pair[], amount: number, seed: number) {
+    ctx.beginPath();
+    let count = 0;
+    points.forEach((from, i) => {
+      const to = points[(i + 1) % points.length],
+        length = Math.hypot(to[0] - from[0], to[1] - from[1]),
+        parts = amount ? Math.max(1, Math.round(length / 2.6)) : 1;
+      for (let part = 0; part < parts; part++) {
+        const push = hash(count, variant + seed) * amount,
+          x = lerp(from[0], to[0], part / parts) - ((to[1] - from[1]) / (length || 1)) * push,
+          y = lerp(from[1], to[1], part / parts) + ((to[0] - from[0]) / (length || 1)) * push;
+        count++ ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+    });
+    ctx.closePath();
   }
   const hash = (i: number, v: number) => {
     const q = Math.sin(i * 127.1 + v * 311.7) * 43758.5453;
@@ -836,13 +819,8 @@ export function createDraw(
       return;
     }
     const isMascot = item.piece === "mascot",
-      flat = state.mood === "flat" ? 0.42 : state.mood === "wince" ? 0.9 : 1,
-      moodProgress = cl((time - state.moodAt) / 0.25),
-      breathing = isMascot ? 1 + Math.sin(time * 3.1) * 0.014 : 1,
-      squash = lerp(1, flat, E.back(moodProgress)),
-      scaleX =
-        state.scaleX * item.s * (2 - breathing) * (1 + (1 - squash) * 0.55),
-      scaleY = state.scaleY * item.s * breathing * squash;
+      scaleX = state.scaleX * item.s,
+      scaleY = state.scaleY * item.s;
     ctx.translate(state.x, state.y);
     if (state.rotation) {
       const h = (item.h * item.s) / 2;
@@ -857,7 +835,6 @@ export function createDraw(
         item.artTree,
         state,
         highlight,
-        null,
         front ? "front" : null,
         front ? null : "front",
       );
@@ -866,12 +843,12 @@ export function createDraw(
         item.artTree,
         state,
         highlight,
-        isMascot ? mascotActions(item, state, time, moodProgress) : null,
         null,
         isMascot && (state.rotation !== 0 || state.scaleY !== state.scaleX)
           ? "ground"
           : null,
       );
+    if (isMascot) drawMascotAt(item, state, time, highlight);
     ctx.restore();
   }
   let nearby: Camera[] = [];

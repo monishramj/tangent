@@ -76,6 +76,9 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Layout: shapes and Math pack 3 per row, and big components get their own row, with cell sizes (`cw`/`ch`) that shapes fit into. Arrows are trimmed to box edges and sit under the boxes, and boxes are opaque.
 
 ## Log
+- 2026-12-24 The mascot is drawn from a pose, not from baked parts (`packages/motion/src/film/mascot.ts`): circle head, two eyes, a small mouth, arms and legs of fixed length that bend. `STATES` holds how he acts, `change` blends any two, `act` turns a film's events (mood, slide, put, look) into a pose. Moods: happy, sad, shock, wince, think, proud, cheer, carry, point (old names still work; an unknown one stands still). `LOOK` and `LOADER` choose the drawing and the loading face.
+  His steps follow the ground he covers, so his feet do not slide; fast slides become a run; to the left he is mirrored. While fading he is drawn on a layer first.
+  Evidence: `mascot.test.ts` (limb length, raised hands beside the head, no jumps); film frames looked at in Chrome. Not verified: a newly generated film.
 
 - 2026-12-23 Letters are chalk too, calmer than the drawings (`LETTER_CHALK` 0.65, equations 0.52; full strength eats `=` and `-`). One baked picture per letter and size, so live numbers stay cheap: about 2 ms a frame, unchanged. `letterChalk: 0` gives plain letters; `chalk` scales the drawings.
   Evidence: three strengths compared side by side in Orca. Not verified: WKWebView fonts.
