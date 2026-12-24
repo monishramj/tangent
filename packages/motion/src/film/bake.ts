@@ -3,6 +3,7 @@ import type { ArtNode, Raster } from "./state";
 
 export const CHALK_VARIANTS = 3;
 export const CHALK_PAD = 16;
+export const ACCENT = "#FF7A3D";
 export const BACKGROUND = "#0F1011";
 
 /** `strength` 1 = the drawings; lower = calmer edges and less grain (letters). */
@@ -54,7 +55,10 @@ export function createBaker(
   resolution: number,
   problems: string[],
   drawings = 1,
+  accent = ACCENT,
 ) {
+  // The shaded side of a lit thing: the accent, a fifth darker.
+  const shade = accent === ACCENT ? "#C9501D" : "#" + [1, 3, 5].map((i) => Math.round(parseInt(accent.slice(i, i + 2), 16) * 0.78).toString(16).padStart(2, "0")).join("");
   const measuringSvg = document.createElementNS(SVG_NS, "svg");
   measuringSvg.setAttribute(
     "style",
@@ -187,8 +191,8 @@ export function createBaker(
             if (ink) return `<g transform="scale(${scale})">${html}</g>`;
             const paint = highlight
               ? html
-                  .replace(/#F5F5F4|#8B8983/gi, "#FF7A3D")
-                  .replace(/#C9C9C7/gi, "#C9501D")
+                  .replace(/#F5F5F4|#8B8983/gi, accent)
+                  .replace(/#C9C9C7/gi, shade)
               : html;
             return `<g filter="url(#c)"><g transform="scale(${scale})">${paint}</g></g>`;
           })

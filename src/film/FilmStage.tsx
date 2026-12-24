@@ -1,12 +1,12 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from "react";
 import { MASCOT_ART, mountFilm, parseFilm, parseFilmArt, type MountedFilm, type VisibleFilmItem } from "@motion/film";
 import type { Annotation } from "@motion/annotations";
 import { parseTarget } from "@motion/dsl/schema";
+import { subscribeKnobs } from "../devmode/knobs";
+import { accent, filmLook, frameMs } from "./look";
 import type { FilmScene } from "./types";
 
-const FRAME_MS = 30;
 const RESIZE_MS = 180;
-const ACCENT = "#FF7A3D";
 const PNG_PREFIX = "data:image/png;base64,";
 
 type Props = {
@@ -28,7 +28,7 @@ function drawAnnotations(canvas: HTMLCanvasElement, annotations: Annotation[], i
   ctx.save();
   const scale = canvas.width / 1600;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  ctx.strokeStyle = ctx.fillStyle = ACCENT;
+  ctx.strokeStyle = ctx.fillStyle = accent();
   ctx.lineWidth = 5;
   ctx.lineCap = ctx.lineJoin = "round";
   ctx.font = "600 32px system-ui";
@@ -85,6 +85,8 @@ export default function FilmStage(props: Props) {
     activate: () => void;
     deactivate: () => void;
   } | null>(null);
+  // A changed look in developer mode redraws the film in place.
+  const look = useSyncExternalStore(subscribeKnobs, () => JSON.stringify(filmLook()));
   useLayoutEffect(() => { latest.current = props; });
 
   useLayoutEffect(() => {
@@ -117,7 +119,7 @@ export default function FilmStage(props: Props) {
     };
     const draw = (t: number) => {
       requested = t;
-      const remaining = FRAME_MS - (performance.now() - lastDraw);
+      const remaining = frameMs() - (performance.now() - lastDraw);
       if (!front || !latest.current.isPlaying?.() || remaining <= 0) paint();
       else trailing ??= setTimeout(() => paint(), remaining);
     };
@@ -170,7 +172,7 @@ export default function FilmStage(props: Props) {
         canvas.width = width;
         canvas.height = Math.max(1, Math.round(width * 9 / 16));
         canvas.className = "block size-full";
-        candidate = { canvas, mounted: mountFilm(canvas, sheet, art, film.timing, film.tex) };
+        candidate = { canvas, mounted: mountFilm(canvas, sheet, art, film.timing, film.tex, JSON.parse(look)) };
         pending = candidate;
         await candidate.mounted.ready;
         if (disposed || pending !== candidate) return;
@@ -204,7 +206,7 @@ export default function FilmStage(props: Props) {
       box.replaceChildren();
       controls.current = null;
     };
-  }, [film]);
+  }, [film, look]);
 
   useLayoutEffect(() => {
     const stage = controls.current;
@@ -221,7 +223,7 @@ export default function FilmStage(props: Props) {
       if (snapshotRef?.current === stage.snapshot) snapshotRef.current = null;
       if (visibleRef?.current === stage.visible) visibleRef.current = null;
     };
-  }, [film, drawRef, annotateRef, snapshotRef, visibleRef]);
+  }, [film, look, drawRef, annotateRef, snapshotRef, visibleRef]);
 
   return <div ref={host} role="img" aria-label="Video stage" aria-hidden={hidden || undefined}
     className="absolute inset-0 overflow-hidden" style={{ visibility: hidden ? "hidden" : undefined }} />;
