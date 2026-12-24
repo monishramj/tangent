@@ -1,68 +1,81 @@
-import { useState } from 'react';
-import { MoreHorizontalIcon, PlayIcon } from '@hugeicons/core-free-icons';
+import { useMemo, useState } from 'react';
+import { MoreHorizontalIcon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
-import { arrowFocus } from '@/components/ui/ContextMenu';
+import { arrowFocus, useContextMenu, type MenuItem } from '@/components/ui/ContextMenu';
+import { useThumb } from '@/media/thumbs';
 import { plainError } from '../plainError';
 import { videoDuration, type VideoBundle } from '../storage/videos';
 import { readWatchProgress, watchFraction, type WatchProgress } from '../storage/watchProgress';
-import type { FolderTile } from './LibraryView';
+import { CourseDrawing, courseDrawing, type Drawing } from './drawings';
 
-export type VideoAppearance = { course?: FolderTile; thumbnailUrl?: string };
-export type Appearances = ReadonlyMap<string, VideoAppearance>;
+/** Where each file's videos belong: their course name and its drawing. */
+export type Appearances = ReadonlyMap<string, { course?: { id: string; name: string; emoji?: string } }>;
+export type VideoActions = { onOpen: (video: VideoBundle) => void; onDelete?: (id: string) => void | Promise<void>; onShowCourse?: (id: string) => void };
 
-const durationLabel = (v: VideoBundle) => {
+export const durationLabel = (v: VideoBundle) => {
   const seconds = Math.floor(videoDuration(v));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
-
-function watchLabel(progress?: WatchProgress) {
-  if (progress?.watched) return 'Watched';
-  if (!progress?.position) return 'New';
-  return `${Math.max(1, Math.ceil((progress.duration - progress.position) / 60))} min left`;
-}
+export const minutesLeft = (p: WatchProgress) => `${Math.max(1, Math.ceil((p.duration - p.position) / 60))} min left`;
+export const watchLabel = (p?: WatchProgress) => p?.watched ? 'Watched' : p?.position ? minutesLeft(p) : '';
 
 export function WatchBar({ progress }: { progress?: WatchProgress }) {
-  const fraction = watchFraction(progress);
-  return fraction > 0 ? <progress className="tl-watch-bar" value={fraction} max={1} aria-label="Watch progress" /> : null;
+  const fraction = progress?.watched ? 0 : watchFraction(progress);
+  return fraction > 0 ? <progress className="tl-bar" value={fraction} max={1} aria-label="Watch progress" /> : null;
 }
 
-const videoMeta = (v: VideoBundle) => `${durationLabel(v)} · ${new Date(v.createdAt).toLocaleDateString()}${v.complete ? '' : ' · Partial'}`;
+/** The video's own picture; videos made before films (or not drawn yet) show the course drawing. */
+export function VideoThumb({ video, drawing = 'book', bar = true }: { video: VideoBundle; drawing?: Drawing; bar?: boolean }) {
+  const url = useThumb(video.id);
+  return <span className="tl-thumb">{url ? <img src={url} alt="" draggable={false} /> : <CourseDrawing drawing={drawing} size={54} stroke={1.8} />}
+    {bar && <WatchBar progress={readWatchProgress(video.id)} />}</span>;
+}
 
-export default function VideoList({ videos, onOpen, onDelete, label = 'Recent videos', layout, appearances }: {
-  videos: VideoBundle[]; onOpen: (video: VideoBundle) => void; onDelete?: (id: string) => void | Promise<void>; label?: string; layout?: 'grid' | 'continue' | 'playlist' | 'folder'; appearances?: Appearances;
+/** One box per video: picture, title, course, length, progress. `row` lays the same things side by side. */
+export function VideoCard({ video, onOpen, onDelete, onShowCourse, course, drawing, number, row = false, current }: VideoActions & {
+  video: VideoBundle; drawing?: Drawing; course?: { id: string; name: string; emoji?: string }; number?: number; row?: boolean; current?: boolean;
 }) {
-  const [confirm, setConfirm] = useState<string | null>(null);
+  const { show, menu } = useContextMenu();
+  const [confirm, setConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
-  const remove = async (id: string) => {
+  const progress = readWatchProgress(video.id);
+  const remove = async () => {
     setDeleting(true); setError('');
-    try { await onDelete?.(id); setConfirm(null); } catch (e) { setError(`Couldn't delete the video. ${plainError(e)}`); }
+    try { await onDelete?.(video.id); setConfirm(false); } catch (e) { setError(`Couldn't delete the video. ${plainError(e)}`); }
     finally { setDeleting(false); }
   };
-  if (!videos.length) return <p className="tl-empty">{label === 'Recent videos' ? 'No recent videos yet.' : 'No videos from this PDF yet.'}</p>;
-  const List = layout === 'playlist' ? 'ol' : 'ul';
-  const thumbnail = layout && layout !== 'folder';
-  return <><List className={`tl-video-list${layout ? ` tl-study-${layout}` : ''}`} role="list" aria-label={label} onKeyDown={e => arrowFocus(e, '.tl-video-open')}>{videos.map((v, index) => {
-    const appearance = appearances?.get(v.source.pdfPath);
-    const progress = readWatchProgress(v.id);
-    const status = watchLabel(progress);
-    return <li key={v.id}>
-      <div className="tl-video-row" onContextMenu={onDelete ? e => { e.preventDefault(); setConfirm(v.id); setError(''); } : undefined}>
-        <button className="tl-video-open" onClick={() => onOpen(v)}>
-          {layout === 'playlist' && <span className="tl-lesson-number" aria-hidden>{index + 1}</span>}
-          {thumbnail ? <span className="tl-video-thumb" aria-hidden data-title={appearance?.thumbnailUrl ? undefined : v.title}>
-            {appearance?.thumbnailUrl && <img src={appearance.thumbnailUrl} alt="" loading="lazy" />}
-          </span> : <span className="tl-play"><Icon icon={PlayIcon} size={14} /></span>}
-          <span className="tl-video-details"><strong>{v.title}</strong>
-            <small>{thumbnail ? [layout !== 'playlist' && appearance?.course?.name, durationLabel(v), !v.complete && 'Partial', status].filter(Boolean).join(' · ')
-              : `${videoMeta(v)}${progress ? ` · ${status === 'New' ? status : progress.watched ? status : `Resume · ${status}`}` : ''}`}</small>
-            <WatchBar progress={progress} />
-          </span>
-        </button>
-        {onDelete && <button className="tl-icon-button" aria-label={`Delete ${v.title}`} onClick={() => { setConfirm(v.id); setError(''); }}><Icon icon={MoreHorizontalIcon} size={16} /></button>}
-      </div>
-      {confirm === v.id && <div className="tl-confirm"><span>Delete this saved video?</span><button className="tl-text-button" disabled={deleting} onClick={() => void remove(v.id)}>Confirm delete</button><button className="tl-text-button" disabled={deleting} onClick={() => setConfirm(null)}>Keep</button></div>}
-    </li>;
-  })}</List>{error && <p className="tl-error" role="alert">{error}</p>}</>;
+  const items = (): MenuItem[] => [
+    { label: 'Play', onSelect: () => onOpen(video) },
+    ...(course && onShowCourse ? [{ label: 'Show in course', onSelect: () => onShowCourse(course.id) }] : []),
+    ...(onDelete ? ['separator' as const, { label: 'Delete video…', onSelect: () => { setConfirm(true); setError(''); } }] : []),
+  ];
+  const state = [!video.complete && 'Partial', watchLabel(progress)].filter(Boolean).join(', ');
+  return <div className={`tl-card${row ? ' tl-card-row' : ''}`} onContextMenu={e => show(e, `${video.title} actions`, items())}>
+    {number !== undefined && <span className="tl-number" aria-hidden>{number}</span>}
+    <VideoThumb video={video} drawing={drawing ?? courseDrawing(course?.name ?? '', course?.emoji)} />
+    <span className="tl-card-text">
+      <button className="tl-cover" title={video.title} aria-current={current || undefined} onClick={() => onOpen(video)}>{video.title}</button>
+      <span className="tl-card-meta">{course && !row && <span>{course.name}</span>}{(!course || row) && <span>{durationLabel(video)}</span>}<span>{state}{state && course && !row && ', '}{course && !row && durationLabel(video)}</span></span>
+      {error && <span className="tl-card-error" role="alert">{error}</span>}
+    </span>
+    <button className="tl-dots" aria-haspopup="menu" aria-label={`Actions for ${video.title}`} onClick={e => show(e.currentTarget, `${video.title} actions`, items())}><Icon icon={MoreHorizontalIcon} size={18} /></button>
+    {confirm && <div className="tl-card-confirm" role="group" aria-label={`Delete ${video.title}`}><span>Delete this saved video?</span>
+      <span><button className="tl-primary" autoFocus disabled={deleting} onClick={() => void remove()}>Delete video</button><button className="tl-quiet" disabled={deleting} onClick={() => setConfirm(false)}>Keep</button></span></div>}
+    {menu}
+  </div>;
 }
 
+const FIRST = 12;
+export default function VideoList({ videos, label, layout = 'grid', appearances, drawing, ...actions }: VideoActions & {
+  videos: VideoBundle[]; label: string; layout?: 'grid' | 'stack' | 'playlist'; appearances?: Appearances; drawing?: Drawing;
+}) {
+  const [all, setAll] = useState(false);
+  const List = layout === 'playlist' ? 'ol' : 'ul';
+  const shown = useMemo(() => layout !== 'grid' || all ? videos : videos.slice(0, FIRST), [videos, layout, all]);
+  return <>
+    <List className={`tl-videos tl-videos-${layout}`} role="list" aria-label={label} onKeyDown={e => arrowFocus(e, '.tl-cover')}>{shown.map((video, i) => <li key={video.id}>
+      <VideoCard video={video} drawing={drawing} {...actions} course={appearances?.get(video.source.pdfPath)?.course} row={layout === 'playlist'} number={layout === 'playlist' ? i + 1 : undefined} /></li>)}</List>
+    {shown.length < videos.length && <div className="tl-more"><button className="tl-quiet" onClick={() => setAll(true)}>Show all {videos.length} videos</button></div>}
+  </>;
+}

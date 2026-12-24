@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
-import { ArrowRight01Icon } from '@hugeicons/core-free-icons';
+import { ArrowRight01Icon, PlayIcon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import { paintSelection, selectionState, treeModel, type SelectState, type TreeModel } from './sectionTree';
 import './sectionPicker.css';
 
-export type PickerRow = { id: string; title: string; level: number; pages: string };
+export type PickerRow = { id: string; title: string; level: number; pages: string; /** The video already made from this section. */ video?: { title: string; length: string; onOpen: () => void } };
 
-const Brace = ({ state, onClick, label }: { state: SelectState | undefined; onClick?: () => void; label: string }) =>
-  <button type="button" tabIndex={-1} aria-hidden disabled={!onClick} className="pk-brace" data-state={state} title={label} onClick={e => { e.stopPropagation(); onClick?.(); }}><span className="pk-brace-in">
+const Brace = ({ state, onClick, label }: { state: SelectState | undefined; onClick: () => void; label: string }) =>
+  <button type="button" tabIndex={-1} aria-hidden className="pk-brace" data-state={state} title={label} onClick={e => { e.stopPropagation(); onClick(); }}><span className="pk-brace-in">
     <svg viewBox="0 0 12 9" height="9" aria-hidden><path d="M11 1.1C8.4 .9 6.5 2.3 6.2 5.2L6.3 9" /></svg>
     <span className="pk-stem" />
     <svg viewBox="0 0 12 13" height="13" aria-hidden><path d="M6.3 0C6.5 4.3 5.2 6.2 1 6.6 5.1 7 6.4 9 6.1 13" /></svg>
@@ -27,8 +27,8 @@ function autoOpen(rows: PickerRow[], m: TreeModel) {
   return open;
 }
 
-export default function SectionPicker({ rows, selected, onChange, label = 'Sections', browse = false }: {
-  rows: PickerRow[]; selected: Set<string>; onChange: (next: Set<string>) => void; label?: string; browse?: boolean;
+export default function SectionPicker({ rows, selected, onChange, label = 'Sections' }: {
+  rows: PickerRow[]; selected: Set<string>; onChange: (next: Set<string>) => void; label?: string;
 }) {
   const m = treeModel(rows);
   const base = rows.reduce((n, r) => Math.min(n, r.level), 1);
@@ -51,14 +51,13 @@ export default function SectionPicker({ rows, selected, onChange, label = 'Secti
     window.addEventListener('pointerup', stop); window.addEventListener('pointercancel', stop);
     return () => { window.removeEventListener('pointerup', stop); window.removeEventListener('pointercancel', stop); };
   }, []);
-  useEffect(() => { drag.current = null; kbd.current = null; }, [browse]);
   const toggle = (i: number) => onChange(paintSelection(selected, rows, m, i, i, selectionState(i, selected, rows, m) !== 'full'));
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = Number((e.target as HTMLElement).dataset.i);
     if (Number.isNaN(i)) return;
     setKb(true);
     const go = (to: number) => {
-      if (!browse && e.shiftKey) { const k = kbd.current ??= { anchor: i, base: selected }; onChange(paintSelection(k.base, rows, m, k.anchor, to, true)); }
+      if (e.shiftKey) { const k = kbd.current ??= { anchor: i, base: selected }; onChange(paintSelection(k.base, rows, m, k.anchor, to, true)); }
       else kbd.current = null;
       wantFocus.current = true; setFocus(to); e.preventDefault();
     };
@@ -68,31 +67,33 @@ export default function SectionPicker({ rows, selected, onChange, label = 'Secti
     else if (e.key === 'ArrowRight' && m.kids[i].length) { if (isOpen) go(m.kids[i][0]); else { flip(rows[i].id); e.preventDefault(); } }
     else if (e.key === 'ArrowLeft' && isOpen) { flip(rows[i].id); e.preventDefault(); }
     else if (e.key === 'ArrowLeft' && m.parent[i] >= 0) go(m.parent[i]);
-    else if (e.key === ' ' || e.key === 'Enter') { kbd.current = null; if (!browse) toggle(i); else if (m.kids[i].length) flip(rows[i].id); e.preventDefault(); }
+    else if (e.key === ' ' || e.key === 'Enter') { kbd.current = null; toggle(i); e.preventDefault(); }
   };
   const renderNode = (i: number): ReactElement => {
-    const r = rows[i], st = browse ? undefined : selectionState(i, selected, rows, m), hasKids = m.kids[i].length > 0, isOpen = hasKids && open.has(r.id);
+    const r = rows[i], st = selectionState(i, selected, rows, m), hasKids = m.kids[i].length > 0, isOpen = hasKids && open.has(r.id);
     const d = Math.min(6, Math.max(1, r.level - base + 1));
     return <div role="none" key={r.id} className="pk-node" data-d={d}>
       <div role="treeitem" ref={el => { refs.current[i] = el; }} data-i={i} data-state={st} data-ring={(kb && i === focus) || undefined}
-        className="pk-row" aria-level={Math.max(1, r.level)} aria-expanded={hasKids ? isOpen : undefined} aria-selected={browse ? undefined : st === 'full'} aria-description={st === 'some' ? 'Partly selected' : undefined}
+        className="pk-row" aria-level={Math.max(1, r.level)} aria-expanded={hasKids ? isOpen : undefined} aria-selected={st === 'full'} aria-description={st === 'some' ? 'Partly selected' : undefined}
         tabIndex={i === tabStop ? 0 : -1} onFocus={() => setFocus(i)}
-        onPointerDown={e => { if (browse || e.button !== 0 || e.pointerType === 'touch') return; drag.current = { start: i, base: selected, add: st !== 'full', moved: false }; }}
+        onPointerDown={e => { if (e.button !== 0 || e.pointerType === 'touch') return; drag.current = { start: i, base: selected, add: st !== 'full', moved: false }; }}
         onPointerEnter={e => { const dr = drag.current; if (!dr) return; if (e.buttons !== 1) { drag.current = null; return; } dr.moved = true; onChange(paintSelection(dr.base, rows, m, dr.start, i, dr.add)); }}
-        onClick={() => { if (browse) { if (hasKids) flip(r.id); return; } const dr = drag.current; if (dr?.moved) { drag.current = null; return; } toggle(i); }}>
+        onClick={() => { const dr = drag.current; if (dr?.moved) { drag.current = null; return; } toggle(i); }}>
         {hasKids ? <button type="button" tabIndex={-1} aria-hidden className="pk-chev" data-open={isOpen || undefined} title={isOpen ? 'Collapse' : `Show ${m.kids[i].length} more`}
           onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); flip(r.id); }}><Icon icon={ArrowRight01Icon} size={14} /></button> : <span className="pk-chev" />}
-        <span className="pk-title">{r.title}</span><span className="pk-pages">{r.pages}</span>
+        <span className="pk-tick" aria-hidden /><span className="pk-title">{r.title}</span>
+        {r.video && <button type="button" tabIndex={-1} className="pk-video" aria-label={`Play ${r.video.title}`} title={r.video.title} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); r.video!.onOpen(); }}><Icon icon={PlayIcon} size={12} className="fill-current" />{r.video.length}</button>}
+        <span className="pk-pages">{r.pages}</span>
       </div>
       {isOpen && <div role="group" className="pk-kids">
-        <Brace state={st} label={browse ? r.title : `Select all of “${r.title}”`} onClick={browse ? undefined : () => toggle(i)} />
+        <Brace state={st} label={`Select all of “${r.title}”`} onClick={() => toggle(i)} />
         {m.kids[i].map(k => renderNode(k))}
       </div>}
     </div>;
   };
   const roots = rows.flatMap((_r, i) => m.parent[i] < 0 ? [i] : []);
   return <div className="tl-picker" onPointerDownCapture={() => setKb(false)}>
-    <div role="tree" aria-label={label} aria-multiselectable={browse ? undefined : true} className="pk-tree" onKeyDown={onKey}>
+    <div role="tree" aria-label={label} aria-multiselectable className="pk-tree" onKeyDown={onKey}>
       {roots.map(i => renderNode(i))}
     </div>
   </div>;

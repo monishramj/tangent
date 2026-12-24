@@ -13,6 +13,10 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Scrollbars hidden app-wide (`src/index.css`); scrolling still works.
 
 ## Log
+- 2026-12-24 New look, from the mockups the owner picked: sidebar with chalk course drawings, Home with one resume card and all videos, and a course page with a chapter strip over a chalk trail (`CourseTrail.tsx`, model in `chapters.ts`). Sections without a video are checkboxes on the trail; the bar at the bottom makes the video. Folders use the same page.
+  Pictures come from the film (`src/media/thumbs.ts`): one frame per video, drawn once while the library is open, stored as `thumb-<videoId>`. Older videos show the course drawing. The chalk line is a set of ready-made tiles (`src/home/chalk`), placed by `trailLine.ts`; nothing animates.
+  Gone: course filter chips (courses are in the sidebar, search matches their names), emoji for courses, the separate selecting mode on a book's page.
+  Evidence: full Vitest; every screen checked in the browser on `src/dev/home-ui-check.html`. Not verified: WKWebView.
 - 2026-12-23 Home now shows a searchable video grid, course filters, Continue watching, and upload status. Courses default to a map of cached sections, with a Playlist option in Settings and Sources in both views.
   Progress saves locally, resumes on the playback clock, and marks videos watched at 95%. Cards reuse cached source previews or show CSS title cards. Source deletion follows the existing bundle policy.
   Evidence: TypeScript clean, full Vitest 1294 passed and 3 skipped. Native rendering, audio resume, and screen-reader output were not verified.

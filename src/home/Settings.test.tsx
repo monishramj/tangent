@@ -128,9 +128,9 @@ it('shows installed providers and uses the saved choice for Setup', async () => 
     installed: 'ok', version: '0.167.2', signedIn: 'ok', installations: ['codex', 'agy'],
   });
   render(<Settings />);
-  expect(await screen.findByRole('option', { name: 'Claude Code · Not installed' })).toBeTruthy();
-  expect(screen.getByRole('option', { name: 'Codex · Installed' })).toBeTruthy();
-  expect((screen.getByRole('option', { name: 'Antigravity · Installed · Experimental' }) as HTMLOptionElement).disabled).toBe(false);
+  expect(await screen.findByRole('option', { name: 'Claude Code, not installed' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Codex, installed' })).toBeTruthy();
+  expect((screen.getByRole('option', { name: 'Antigravity, installed, experimental' }) as HTMLOptionElement).disabled).toBe(false);
   fireEvent.change(screen.getByLabelText('AI provider'), { target: { value: 'codex' } });
   expect(localStorage.getItem('tangent.provider')).toBe('codex');
   fireEvent.click(screen.getByRole('button', { name: 'Setup' }));

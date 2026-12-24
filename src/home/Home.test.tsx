@@ -39,57 +39,56 @@ function setup(options: Partial<Parameters<typeof Home>[0]> = {}) {
 async function upload(container: HTMLElement, path = '/book.pdf') {
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
   fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [{ name: 'book.pdf', path }] } });
-  fireEvent.click(await screen.findByRole('button', { name: /^book.pdf/ }));
+  // The row moves from Uploads to Files once it is read; open it there.
+  await screen.findByRole('button', { name: /^book.pdf/ });
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Being read' })).toBeNull());
+  if (!screen.queryByRole('list', { name: 'Reading material' })) fireEvent.click(screen.getByRole('button', { name: 'Sources' }));
+  fireEvent.click(screen.getByRole('button', { name: /^book.pdf/ }));
   await screen.findByText('Heaps');
   await waitFor(() => expect(screen.queryByText('Tidying section titles…')).toBeNull());
 }
-it('has a dropzone, an empty study desk and no demo', async () => {
+it('has a dropzone, a first page that says how to start, and no demo', async () => {
   setup();
-  expect(screen.getByRole('heading', { name: 'All videos' })).toBeTruthy();
   expect(screen.getByTestId('dropzone')).toBeTruthy();
   expect(screen.queryByRole('button', { name: /demo/i })).toBeNull();
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
-  expect(screen.getByText('No videos yet.')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Welcome to Tangent' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Choose files' })).toBeTruthy();
 });
 it('imports once into durable sources and displays sections without generating on click', async () => {
   const { container, jsonStore, onStart } = setup();
   await upload(container);
   expect(await screen.findByText('pp. 3-5')).toBeTruthy();
   fireEvent.click(screen.getByText('Heapify'));
+  expect(screen.getByRole('treeitem', { name: /Heapify/ }).getAttribute('aria-selected')).toBe('true');
   expect(onStart).not.toHaveBeenCalled();
-  expect(screen.queryByRole('checkbox')).toBeNull();
   expect(vi.mocked(loadIr)).toHaveBeenCalledWith('/book.pdf', expect.any(Function), jsonStore);
   expect((jsonStore.data.get('library') as { sources: unknown[] }).sources).toHaveLength(1);
 });
-it('selection mode deduplicates selected descendants and passes detail through onStart', async () => {
+it('picking a section deduplicates selected descendants and passes detail through onStart', async () => {
   const words = Array.from({ length: 2400 }, () => 'word').join(' ');
   const rich = { sections: [{ id: 's1', title: 'Heaps', level: 1, anchors: [], children: [{ id: 's2', title: 'Heapify', level: 2, anchors: [], children: [], markdown: words }], markdown: '' }] };
   vi.mocked(loadIr).mockResolvedValue(rich);
   const { container, onStart, jsonStore } = setup();
   await upload(container);
-  fireEvent.click(screen.getByRole('button', { name: 'Make a video' }));
   fireEvent.click(screen.getByRole('treeitem', { name: /Heaps/ }));
   expect(screen.getByRole('treeitem', { name: /Heapify/ }).getAttribute('aria-selected')).toBe('true');
   expect(screen.getByRole('radio', { name: 'Standard, about 2 min' })).toBeTruthy();
-  expect(screen.getByText(/Sections and detail set the length/)).toBeTruthy();
   fireEvent.click(screen.getByRole('radio', { name: /^Complete/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Make video · 1 selected' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Make video' }));
   expect(onStart).toHaveBeenCalledWith(['s1'], rich, { pdfPath: '/book.pdf', title: 'Heaps', detail: 'complete' });
   await waitFor(() => expect(jsonStore.data.get('video-detail')).toBe('complete'));
 });
-it('Select all and cancel clear selection without starting generation', async () => {
+it('Select all and Clear change the selection without starting generation', async () => {
   const { container, onStart } = setup(); await upload(container);
-  fireEvent.click(screen.getByRole('button', { name: 'Make a video' }));
   fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
   expect(screen.getAllByRole('treeitem').every(el => el.getAttribute('aria-selected') === 'true')).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
   expect(screen.getAllByRole('treeitem').every(el => el.getAttribute('aria-selected') === 'false')).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(screen.getAllByRole('treeitem').every(el => !el.hasAttribute('aria-selected'))).toBe(true); expect(onStart).not.toHaveBeenCalled();
+  expect(screen.queryByRole('region', { name: 'Picked sections' })).toBeNull(); expect(onStart).not.toHaveBeenCalled();
 });
 it('drag selects a contiguous range and pointerup ends it', async () => {
   const { container } = setup(); await upload(container);
-  fireEvent.click(screen.getByRole('button', { name: 'Make a video' }));
   const rows = container.querySelectorAll('.pk-row');
   fireEvent.pointerDown(rows[0], { button: 0, buttons: 1, pointerType: 'mouse' });
   fireEvent.pointerEnter(rows[1], { buttons: 1, pointerType: 'mouse' });
@@ -107,10 +106,11 @@ it('lists saved bundles only and opens the full saved bundle without generating'
 });
 it('delete requires confirmation and removes the stored bundle', async () => {
   const store = fakeVideoStore([video]); setup({ store });
-  fireEvent.click(await screen.findByRole('button', { name: 'Delete Saved heaps' }));
+  const ask = async () => { fireEvent.click(await screen.findByRole('button', { name: 'Actions for Saved heaps' })); fireEvent.click(screen.getByRole('menuitem', { name: 'Delete video…' })); };
+  await ask();
   fireEvent.click(screen.getByRole('button', { name: 'Keep' })); expect(store.bundles.size).toBe(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Delete Saved heaps' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+  await ask();
+  fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
   await waitFor(() => expect(store.bundles.size).toBe(0));
 });
 it('creates a course and a folder inside it, imports there, renames and deletes without deleting the PDF', async () => {
@@ -120,7 +120,8 @@ it('creates a course and a folder inside it, imports there, renames and deletes 
   fireEvent.change(screen.getByLabelText('Course name'), { target: { value: 'CS 251' } });
   fireEvent.click(screen.getByRole('button', { name: 'Create course' }));
   await screen.findByRole('heading', { name: /CS 251/ });
-  fireEvent.click(screen.getByRole('button', { name: 'New folder' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Course actions' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'New folder' }));
   fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'Exam 2' } });
   fireEvent.click(screen.getByRole('button', { name: 'Create folder' }));
   await screen.findByRole('heading', { name: 'Exam 2' });
@@ -144,8 +145,7 @@ it('creates a course and a folder inside it, imports there, renames and deletes 
   fireEvent.click(screen.getByRole('button', { name: 'Course actions' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Delete course…' }));
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete course' })).getByRole('button', { name: 'Delete course' }));
-  await screen.findByRole('heading', { name: 'All videos' });
-  expect(screen.getByRole('button', { name: /^book.pdf/ })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: /^book.pdf/ })).toBeTruthy();
   expect((jsonStore.data.get('library') as { sources: unknown[] }).sources).toHaveLength(1);
 });
 it('falls back to parser titles after cleanup failure and offers retry', async () => {
@@ -181,7 +181,9 @@ it('move-to-folder persists the chosen folder', async () => {
   const source = sourceFor('/book.pdf');
   const store = memoryJsonStore({ library: { folders: [{ id: 'f1', name: 'Course', emoji: '📚', openedAt: 1 }], sources: [source] } });
   setup({ jsonStore: store });
-  fireEvent.click(await screen.findByRole('button', { name: 'Actions for book.pdf' }));
+  await screen.findByRole('list', { name: 'Reading material' });
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Being read' })).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for book.pdf' }));
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'Course' }));
   await waitFor(() => expect((store.data.get('library') as { sources: { folderId: string }[] }).sources[0].folderId).toBe('f1'));
 });
@@ -190,7 +192,9 @@ it('deleting a source asks first, then removes it, its cached IR and its videos'
   const store = memoryJsonStore({ library: { folders: [], sources: [source, other] }, [`ir-${source.id}`]: { sections: [] } });
   const videos = fakeVideoStore([bundle('/book.pdf', 'v1'), bundle('/notes.pdf', 'v2')]);
   setup({ jsonStore: store, store: videos });
-  fireEvent.click(await screen.findByRole('button', { name: 'Actions for book.pdf' }));
+  await screen.findByRole('list', { name: 'Reading material' });
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Being read' })).toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for book.pdf' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
   expect((store.data.get('library') as { sources: unknown[] }).sources).toHaveLength(2); // nothing until confirmed
   fireEvent.click(within(screen.getByRole('group', { name: 'Delete book.pdf' })).getByRole('button', { name: 'Delete' }));
@@ -216,11 +220,11 @@ it("the settings screen saves a GIPHY key", async () => {
   render(<Home />);
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
   const dlg = screen.getByRole("main");
-  expect(within(dlg).getByText(/reaction gifs · off/i)).toBeTruthy();
+  expect(within(dlg).getByText(/^Off\. Add a free key/)).toBeTruthy();
   fireEvent.change(within(dlg).getByLabelText("GIPHY API key"), { target: { value: " abc " } });
   await act(async () => { fireEvent.click(within(dlg).getByRole("button", { name: "Save" })); });
   expect(invoke).toHaveBeenCalledWith("set_secret", { name: "giphy", value: "abc" });
-  expect(within(dlg).getByText(/reaction gifs · on/i)).toBeTruthy();
+  expect(within(dlg).getByText(/^On\./)).toBeTruthy();
   expect(localStorage.getItem("tangent.giphy.set")).toBe("1");
   expect(invoke).not.toHaveBeenCalledWith("get_secret", expect.anything());
 });
@@ -230,7 +234,7 @@ it("shows gif on/off from the local flag without reading the secret", async () =
   localStorage.setItem("tangent.giphy.set", "1");
   render(<Home />);
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-  expect(screen.getByText(/reaction gifs · on/i)).toBeTruthy();
+  expect(screen.getByText(/^On\./)).toBeTruthy();
   expect(invoke).not.toHaveBeenCalledWith("get_secret", expect.anything());
 });
 
@@ -239,7 +243,7 @@ it('shows honest progress while ingest is pending', async () => {
   const { container } = setup();
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
   fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [{ name: 'book.pdf', path: '/book.pdf' }] } });
-  expect(await screen.findByText('Reading 12 pages · ~8 s')).toBeTruthy();
+  expect((await screen.findAllByText('Reading 12 pages · ~8 s')).length).toBeGreaterThan(0);
   expect((screen.getByRole('progressbar', { name: 'Reading book.pdf' }) as HTMLProgressElement).value).toBe(.4);
 });
 
@@ -272,14 +276,14 @@ it('opens a Settings screen, persists playback defaults, and returns to the libr
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Playback' }));
   fireEvent.change(screen.getByLabelText(/^Speed/), { target: { value: '1.5' } });
-  fireEvent.change(screen.getByLabelText(/^Captions/), { target: { value: 'off' } });
+  fireEvent.click(screen.getByLabelText(/^Captions/));
   expect(localStorage.getItem('tangent.speed')).toBe('1.5');
   expect(localStorage.getItem('tangent.cc')).toBe('off');
   fireEvent.click(screen.getByRole('button', { name: 'Updates & About' }));
   expect(screen.getByText(/^Version /)).toBeTruthy();
   expect(screen.getByText('Updates are available in the installed app')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Home' }));
-  expect(screen.getByRole('heading', { name: 'All videos' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Welcome to Tangent' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   expect((screen.getByLabelText(/^Speed/) as HTMLSelectElement).value).toBe('1.5');
 });
@@ -307,7 +311,7 @@ it('multi-drops PDFs immediately, skips duplicates and rejects other files while
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [{ name: 'c.pdf', path: '/c.pdf' }, { name: 'b.PDF', path: '/b.PDF' }] } });
   await screen.findByText('c.pdf');
   await waitFor(() => expect(screen.getAllByText(/Queued/).length).toBeGreaterThan(1));
-  expect(screen.getByRole('button', { name: 'Add files' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Add a textbook' })).toBeTruthy();
   expect(screen.getByRole('list', { name: 'All videos' })).toBeTruthy();
   await act(async () => { finish(ir); });
   await waitFor(() => expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/b.PDF', '/c.pdf']));
@@ -327,7 +331,7 @@ it('multi-selects into the current folder and failure leaves the next file usabl
   await waitFor(() => expect(vi.mocked(loadIr)).toHaveBeenCalledTimes(3));
   expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/b.pdf', '/a.pdf']);
   expect((jsonStore.data.get('library') as { sources: { folderId: string }[] }).sources.map(s => s.folderId)).toEqual(['f1', 'f1']);
-  await waitFor(() => expect(screen.getAllByText(/Ready/)).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByText('PDF, 8 pages, 2 sections')).toHaveLength(2));
 });
 
 it('opening a queued PDF shares the background job instead of starting another ingest', async () => {
@@ -350,7 +354,7 @@ it('requests native multi-selection and imports every returned PDF', async () =>
   vi.mocked(open).mockResolvedValue(['/a.pdf', '/b.pdf']);
   setup();
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
-  fireEvent.click(screen.getByRole('button', { name: 'Add files' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Choose files' }));
   await screen.findByText('b.pdf');
   expect(open).toHaveBeenCalledWith({ multiple: true, filters: [{ name: 'Documents and photos', extensions: ['pdf', 'pptx', 'docx', 'jpg', 'jpeg', 'png', 'heic', 'webp'] }] });
   await waitFor(() => expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/b.pdf']));
@@ -397,10 +401,10 @@ it('resumes unfinished library sources at startup without opening them', async (
   const jsonStore = memoryJsonStore({ library: { folders: [], sources: [source] } });
   setup({ jsonStore });
   await waitFor(() => expect(provider.complete).toHaveBeenCalledTimes(1));
-  await screen.findByText(/Ready/);
+  await screen.findByText('PDF, 8 pages, 2 sections');
   expect(loadIr).toHaveBeenCalledTimes(1);
   expect(pdfPreview).toHaveBeenCalledWith('/unfinished.pdf');
-  expect(screen.getByRole('heading', { name: 'All videos' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Home' })).toBeTruthy();
 });
 
 it('library shortcuts open the new course sheet, file picker and Settings', async () => {
@@ -414,7 +418,7 @@ it('library shortcuts open the new course sheet, file picker and Settings', asyn
   fireEvent.keyDown(window, { key: ',', ctrlKey: true });
   expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
   fireEvent.keyDown(window, { key: '[', ctrlKey: true });
-  expect(screen.getByRole('heading', { name: 'All videos' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Welcome to Tangent' })).toBeTruthy();
 });
 it('accepts slides and Word docs and still rejects other files', async () => {
   setup();
@@ -469,18 +473,21 @@ it('does not re-transcribe a restored photo on launch; Transcribe again does it 
 });
 
 it('defaults to the course map, opens a preselected section, and switches to the playlist in Settings', async () => {
+  const flat = [['s1', 'Heaps', 1], ['s2', 'Heapify', 2], ['s3', 'Building a heap', 2]].map(([id, title, level]) => ({ id: `${id}`, title: `${title}`, level: Number(level), anchors: [{ page: 3 }] }));
+  vi.mocked(listSections).mockResolvedValue(flat);
   const source = { ...sourceFor('/book.pdf'), folderId: 'stat' };
   const jsonStore = memoryJsonStore({
     library: { folders: [{ id: 'stat', name: 'Statistics', emoji: '', openedAt: 1 }], sources: [source] },
     [`ir-${source.id}`]: { ...ir, outline_version: 1 },
     [`titles-${source.id}`]: { signature: JSON.stringify(flat.map(s => [s.id, s.title])), titles: flat.map(s => s.title) },
   });
-  setup({ jsonStore, store: fakeVideoStore([video]) });
+  setup({ jsonStore, store: fakeVideoStore([{ ...video, source: { ...video.source, sectionId: 's2' } }]) });
   const sidebar = within(screen.getByRole('navigation', { name: 'Library' }));
   fireEvent.click(await sidebar.findByRole('button', { name: 'Statistics' }));
-  expect(await screen.findByText('1 of 2 sections made · 0 watched')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Make Heapify' }));
-  expect((screen.getByRole('treeitem', { name: /Heapify/ })).getAttribute('aria-selected')).toBe('true');
+  expect(await screen.findByText('1 of 2 sections made, 0 watched')).toBeTruthy();
+  fireEvent.contextMenu(screen.getByRole('checkbox', { name: /Building/ }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Open in the book' }));
+  expect((screen.getByRole('treeitem', { name: /Building/ })).getAttribute('aria-selected')).toBe('true');
   expect(provider.complete).not.toHaveBeenCalled();
   fireEvent.click(sidebar.getByRole('button', { name: 'Settings' }));
   const choice = screen.getByLabelText('Course page') as HTMLSelectElement;
@@ -495,7 +502,7 @@ it('defaults to the course map, opens a preselected section, and switches to the
   expect((screen.getByLabelText('Course page') as HTMLSelectElement).value).toBe('playlist');
   fireEvent.change(screen.getByLabelText('Course page'), { target: { value: 'map' } });
   fireEvent.click(sidebar.getByRole('button', { name: 'Statistics' }));
-  expect(screen.getByRole('region', { name: 'Course map' })).toBeTruthy();
+  expect(screen.getByRole('navigation', { name: 'Chapters' })).toBeTruthy();
 });
 
 it('shows failed uploads in a course on Home', async () => {

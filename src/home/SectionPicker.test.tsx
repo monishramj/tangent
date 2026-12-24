@@ -32,35 +32,18 @@ it('selects a section from its title or brace, shows partial, and moves by keybo
   expect(screen.getByRole('treeitem', { name: /Heapify/ }).getAttribute('aria-selected')).toBe('true');
 });
 
-it('browses the same hierarchy without selection state or selection gestures', () => {
-  const selected = new Set(rows.map(row => row.id));
-  const changes: Set<string>[] = [];
-  const onChange = (next: Set<string>) => changes.push(next);
-  const view = render(<SectionPicker rows={rows} selected={selected} onChange={onChange} browse />);
-  const tree = screen.getByRole('tree');
+it('drags over a range, and moves with Home and End', () => {
+  render(<Harness />);
   const items = screen.getAllByRole('treeitem');
-  const brace = view.container.querySelector('.pk-brace') as HTMLButtonElement;
-  expect(brace.disabled).toBe(true);
-  expect(tree.hasAttribute('aria-multiselectable')).toBe(false);
-  expect(items.every(item => !item.hasAttribute('aria-selected') && !item.hasAttribute('data-state'))).toBe(true);
-  fireEvent.pointerDown(items[0], { button: 0, buttons: 1 });
-  fireEvent.pointerEnter(items[1], { buttons: 1 });
-  fireEvent.keyDown(items[0], { key: 'ArrowRight', shiftKey: true });
-  expect(document.activeElement).toBe(items[1]);
-  fireEvent.keyDown(items[1], { key: ' ' });
-  fireEvent.keyDown(items[1], { key: 'Enter' });
+  fireEvent.pointerDown(items[1], { button: 0, buttons: 1, pointerType: 'mouse' });
+  fireEvent.pointerEnter(items[2], { buttons: 1, pointerType: 'mouse' });
+  fireEvent.pointerUp(window);
+  expect(items.every(item => item.getAttribute('aria-selected') === 'true')).toBe(true); // both children picked: so is the chapter
+  items[1].focus();
   fireEvent.keyDown(items[1], { key: 'End' });
   expect(document.activeElement).toBe(items[2]);
   fireEvent.keyDown(items[2], { key: 'Home' });
   expect(document.activeElement).toBe(items[0]);
-  expect(changes).toHaveLength(0);
-  view.rerender(<SectionPicker rows={rows} selected={selected} onChange={onChange} />);
-  expect(screen.getByRole('tree')).toBe(tree);
-  expect(view.container.querySelector('.pk-brace')).toBe(brace);
-  expect(brace.disabled).toBe(false);
-  expect(items.every(item => item.getAttribute('aria-selected') === 'true')).toBe(true);
-  fireEvent.click(items[0]);
-  expect(changes).toHaveLength(1);
 });
 
 it('a long outline starts folded at the chapters; arrows skip hidden rows', () => {
@@ -68,7 +51,7 @@ it('a long outline starts folded at the chapters; arrows skip hidden rows', () =
     { id: `c${c}`, title: `Chapter ${c}`, level: 1, pages: '' },
     { id: `c${c}.1`, title: `Section ${c}.1`, level: 2, pages: '' },
   ]).flat();
-  render(<SectionPicker rows={book} selected={new Set()} onChange={() => {}} browse />);
+  render(<SectionPicker rows={book} selected={new Set()} onChange={() => {}} />);
   expect(screen.getAllByRole('treeitem')).toHaveLength(7);
   const first = screen.getByRole('treeitem', { name: /Chapter 0/ });
   first.focus();
@@ -78,7 +61,7 @@ it('a long outline starts folded at the chapters; arrows skip hidden rows', () =
   expect(screen.getByRole('treeitem', { name: /Section 1\.1/ })).toBeTruthy();
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
   expect(screen.queryByRole('treeitem', { name: /Section 1\.1/ })).toBeNull();
-  fireEvent.click(first); // browsing: a click opens or folds a chapter
+  fireEvent.keyDown(first, { key: 'ArrowRight' });
   expect(first.getAttribute('aria-expanded')).toBe('true');
   expect(screen.getAllByRole('treeitem')).toHaveLength(8);
 });

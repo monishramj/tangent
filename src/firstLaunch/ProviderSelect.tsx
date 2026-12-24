@@ -10,7 +10,7 @@ export default function ProviderSelect({ value, onChange, installations }: {
     <span>AI provider</span>
     <Select value={value} onChange={e => onChange(e.target.value as ProviderName)}>
       {providerNames.map(name => <option key={name} value={name} >
-        {providerLabels[name]}{installations && (installations.includes(name) ? " · Installed" : " · Not installed")}{name === "agy" && " · Experimental"}
+        {providerLabels[name]}{installations && (installations.includes(name) ? ", installed" : ", not installed")}{name === "agy" && ", experimental"}
       </option>)}
     </Select>
   </label>;

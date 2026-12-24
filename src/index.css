@@ -1,17 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: dark; /* light-dark() in GlassSurface etc. picks the dark values */
-  --bg: #000000;
-  --surface: #0a0a0a;
-  --surface-2: #171717;
-  --fg: #ffffff;
-  --fg-muted: rgba(255, 255, 255, 0.72); /* ~11:1 on black */
-  --fg-subtle: rgba(255, 255, 255, 0.56); /* ~6.5:1 on black */
-  --line: rgba(255, 255, 255, 0.11);
-  --line-hover: rgba(255, 255, 255, 0.22);
-  --focus: rgba(255, 255, 255, 0.55);
-  --accent: #ffffff;
+  color-scheme: dark;
+  --bg: #101112;
+  --surface: #1b1c1f;
+  --surface-2: #26272b;
+  --fg: #f3f2ee;
+  --fg-muted: #cfcec9;
+  --fg-subtle: #a6a5a0; /* 7.6:1 on the background */
+  --line: #2e3034;
+  --line-hover: #55575c;
+  --focus: #ffffff;
+  --accent: #f3f2ee;
+  --orange: #ff7a3d; /* only for active, picked and in progress */
+  --on-orange: #1a0b04;
+  --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
 }
 
 @theme inline {
@@ -23,6 +26,7 @@
   --color-subtle: var(--fg-subtle);
   --color-line: var(--line);
   --color-accent: var(--accent);
+  --color-orange: var(--orange);
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
@@ -31,8 +35,8 @@ body {
 }
 
 :focus-visible {
-  outline: 1px solid var(--focus);
-  outline-offset: 2px;
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
 }
 
 @keyframes slide-in {
@@ -42,8 +46,8 @@ body {
   animation: slide-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /* Grow only on mount; changing the chosen width does not restart the animation. */
-@keyframes panel-grow { from { width: 0; padding-right: 0; } }
-.panel-open { width: calc(var(--panel-width, 400px) + 0.75rem); animation: panel-grow 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes panel-grow { from { width: 0; } }
+.panel-open { width: var(--panel-width, 400px); animation: panel-grow 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 
 /* invisible native range on top of the transform-drawn bar; thumb is a thin hit strip */
 .scrubber { appearance: none; background: transparent; cursor: pointer; }
@@ -59,19 +63,7 @@ body {
   }
 }
 
-/* Tinted glass (React Bits GlassSurface look, monochrome) */
-.glass {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 12px 40px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-}
-.glass-strong {
-  background: linear-gradient(180deg, rgba(23, 23, 23, 0.82), rgba(10, 10, 10, 0.72));
-}
-
-/* Paused play button: plain frosted glass (GlassSurface's url() backdrop refraction is unsupported in WKWebView). */
+/* Paused play button: plain frosted glass. */
 .play-glass {
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid var(--line);
@@ -89,12 +81,6 @@ body {
 @keyframes fade-in { from { opacity: 0; } }
 .fade-in { animation: fade-in 200ms ease-out both; }
 
-/* Solid translucent surface for anything over/near the video: no backdrop-filter (it re-composites every frame). */
-.glass-solid {
-  background: rgba(10, 10, 10, 0.85);
-  border: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.5);
-}
 
 @keyframes captions-in { from { opacity: 0; } }
 .captions-in { animation: captions-in 160ms ease-out both; }
@@ -131,12 +117,11 @@ html, body, * { scrollbar-width: none; }
 html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 [data-sizing="true"] .passage-highlight { transition: none; }
-/* Skip the large backdrop filter while the panel edge moves. */
-.panel-open[data-resizing="true"] > :last-child { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 
 /* Shared house controls: one hairline, including focus, without a second outline. */
 @layer components {
-.ui-field { min-width:0;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:10px 12px;color:var(--fg);font:inherit;font-size:14px;transition:border-color 150ms; }
+.round { font-family:var(--round); }
+.ui-field { min-width:0;min-height:44px;border:1px solid var(--line-hover);border-radius:10px;background:var(--bg);padding:10px 12px;color:var(--fg);font:inherit;font-size:14px;transition:border-color 150ms; }
 .ui-field::placeholder { color:var(--fg-subtle); }
 .ui-field:hover:not(:disabled) { border-color:var(--line-hover); }
 .ui-field:disabled { opacity:.4;cursor:default; }
@@ -146,10 +131,10 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
 .ui-menu { position:relative;flex-shrink:0; }
 .ui-menu-trigger { display:grid;place-items:center;width:44px;min-height:44px;border-radius:8px;color:var(--fg-subtle);cursor:pointer; }
 .ui-menu-trigger:hover,.ui-menu-trigger[aria-expanded=true] { background:var(--surface-2);color:var(--fg); }
-.ui-menu-content { position:absolute;right:0;top:100%;z-index:30;min-width:190px;max-width:min(280px,85vw);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 8px 24px #0008; }
+.ui-menu-content { position:absolute;right:0;top:100%;z-index:30;min-width:190px;max-width:min(300px,85vw);background:#2b2c30;border:1px solid #45474c;border-radius:14px;padding:6px;box-shadow:0 14px 34px #000b;font-family:var(--round); }
 .ui-menu-above { top:auto;bottom:100%;margin-bottom:8px; }
-.ui-menu-content > button { display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;text-align:left;width:100%;padding:8px 12px;font-size:13px;border-radius:6px;color:var(--fg-muted); }
-.ui-menu-content > button:hover,.ui-menu-content > button:focus-visible { background:#ffffff0d;color:var(--fg); }
+.ui-menu-content > button { display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px;text-align:left;width:100%;padding:6px 12px;font-size:14px;font-weight:500;border-radius:9px;color:var(--fg);cursor:pointer; }
+.ui-menu-content > button:hover:not(:disabled),.ui-menu-content > button:focus-visible { background:var(--fg);color:var(--bg);outline:0; }
 .ui-menu-content label { display:block;font-size:12px;color:var(--fg-muted);padding:6px; }
 .ui-menu-content select { display:block;width:100%;margin-top:8px; }
 
