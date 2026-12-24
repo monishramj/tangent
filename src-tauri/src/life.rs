@@ -174,7 +174,8 @@ mod tests {
         assert!(claim(&dir, Duration::ZERO, || panic!("the second copy never listens")).unwrap().is_none());
         rx.recv_timeout(Duration::from_secs(3)).unwrap();
         drop(first);
-        assert!(claim(&dir, Duration::ZERO, || {}).unwrap().is_some());
+        // As in the app: a child process being started shares the lock for a moment.
+        assert!(claim(&dir, Duration::from_millis(1500), || {}).unwrap().is_some());
         let _ = fs::remove_dir_all(&dir);
     }
 

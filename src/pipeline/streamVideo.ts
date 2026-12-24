@@ -40,7 +40,7 @@ export type PipelineEvent =
 /** "formulas" is set by the caller (App) while the section's formulas decode, before the pipeline starts. */
 export type Progress = { step: "formulas" | "script" | "narration" | "animation" | "ready"; scene: number; scenesReady: number; scenesTotal: number; beats: string[]; formulas?: number };
 
-type SceneEvent = Extract<PipelineEvent, { type: "scene" }>;
+export type SceneEvent = Extract<PipelineEvent, { type: "scene" }>;
 /** Everything paid for so far that is not a finished scene. Saved as it grows; given back as `resume` to go on. */
 export type FilmRun = { plan: string[]; scripts: ({ beats: Beat[]; drawings: Drawing[]; art?: string } | null)[] };
 /** `finished` holds scenes by their place in the plan, from 0. */

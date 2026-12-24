@@ -15,7 +15,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - One is made at a time, the others wait in order. The same file, sections and level of detail is the same video; another level of detail is another one.
 - Stop pauses. Remove takes it off the list and keeps the scenes that play from the start as a shorter video; with none, nothing stays. Deleting the video or its file ends the making first, then deletes.
 - On disk as soon as it exists: finished scenes in the video (`ahead` holds those finished before an earlier one), scripts and drawings in `store/job-<id>.json`, the list in `store/jobs.json`. Continue asks for nothing twice. A crash loses at most the scene in progress.
-- After a restart everything unfinished is paused. No AI is used before the user presses Continue.
+- After a restart everything unfinished is paused. No AI is used before the user presses Continue. The first one offers it and the waiting ones follow; removing it passes the offer on.
 - A used-up limit, sign-in, no connection or a full disk pauses the video with the reason and holds the ones behind it. Trouble with one video only pauses that one. A scene that fails is skipped and Continue tries it again.
 - Nothing is written or shown after a stop: every result is checked against the job's signal.
 - Files being read wait while a video is made (`video_making`). The narrator, the file reader and quick questions have a process each, so a small question never waits for a long job.
