@@ -2,7 +2,7 @@ import { factCheckBeats } from "../gen/factCheck";
 import { generateScript, type ScriptResult, type Beat, type DetailLevel } from "../gen/script";
 import { generateGroupScene, recentFor } from "../gen/scene";
 import { chunkBeats, type Figure, type ScenePlan } from "../gen/plan";
-import { breathOf, filmTiming, finishFilm, generateCueSheet, generateFilmArt, generateFilmScript, type Drawing, type FilmScript } from "../gen/film";
+import { breathOf, cuesStillMatch, filmTiming, finishFilm, generateCueSheet, generateFilmArt, generateFilmScript, type Drawing, type FilmScript, type CueSheet } from "../gen/film";
 import type { FilmTools } from "../film/inspect";
 import type { FilmScene } from "../film/types";
 import { generateCheckpoints, type Checkpoint, type Exercise } from "../gen/checkpoints";
@@ -24,6 +24,8 @@ const scenesAtOnce = knob("gen.concurrency", 3, { group: GROUP, label: "Scenes m
 const scenesAhead = knob("gen.lookahead", 3, { group: GROUP, label: "Scenes made ahead of the one playing", min: 1, max: 10 });
 const factChecking = knob("gen.factCheck", true, { group: GROUP, label: "Check facts against the source" });
 const factSeconds = knob("gen.factSeconds", 20, { group: GROUP, label: "Longest wait for the fact check (s)", min: 2, max: 120 });
+const speculativeFilm = knob("gen.speculativeFilm", false, { group: GROUP, label: "Start film narration and cues during fact checking" });
+const deadlineReview = knob("gen.deadlineReview", false, { group: GROUP, label: "Fit visual checks and local repairs into playback deadlines" });
 const reviewFrom = knob("gen.reviewFrom", 2, { group: GROUP, label: "First scene that gets a visual check", help: "1 checks every scene and makes the start slower; 99 never checks.", min: 1, max: 99 });
 
 export type PipelineEvent =
@@ -121,7 +123,8 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
     complete(prompt, opts) {
       checkAbort();
       signal.throwIfAborted();
-      return Promise.race([provider.complete(prompt, { ...opts, signal }), aborted]);
+      const callSignal = opts?.signal ? AbortSignal.any([signal, opts.signal]) : signal;
+      return Promise.race([provider.complete(prompt, { ...opts, signal: callSignal }), aborted]);
     },
   });
   const complete = providerWithSignal(controller.signal);
@@ -134,6 +137,14 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
   let groups: Group[] = [];
   let planned = 0; // film scenes the plan promises, before their scripts exist
   let failedScenes = 0;
+  const audioMs = new Map<number, number>();
+  let openingReadyAt: number | undefined;
+  const reviewBudget = (index: number) => {
+    const now = clock.now();
+    let needed = openingReadyAt ?? now;
+    for (let previous = 0; previous < index; previous++) needed += audioMs.get(previous) ?? 0;
+    return needed - now - 250;
+  };
   let ready_ = 0, says: string[] = [];
   const progress = (step: Progress["step"], scene: number) => onProgress?.({ step, scene, scenesReady: ready_, scenesTotal: Math.max(groups.length, planned), beats: says });
 
@@ -172,36 +183,65 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
     onStatus?.("generating narration");
     let error = new Error("Scene generation failed");
     try {
-      const verdict = factCheck ? await checkScene(group.beats, index) : undefined;
-      checkAbort();
-      if (verdict?.log.length) devlog(`fact-check scene ${index + 1}: ${verdict.log.join("; ")}`);
-      const beats = verdict?.beats ?? group.beats;
-      const spoken = beats.map(beat => mathToSpeech(beat.say));
-      const voice = keep(async () => {
+      const checking = factCheck ? checkScene(group.beats, index) : undefined;
+      const original = group.beats;
+      const initialSpoken = original.map(beat => mathToSpeech(beat.say));
+      const makeVoice = (beats: Beat[], spoken: string[]) => keep(async () => {
         const audio = await Promise.race([ttsAlign(spoken, { sceneId, signal: controller.signal, gapSec: beats.map(breathOf) }), aborted]);
         checkAudio(audio, spoken);
         return audio;
       });
-      let cues = keep(async () => generateCueSheet({ art: await art(), beats, spoken, provider: complete }));
+      const makeCues = async (beats: Beat[], spoken: string[], storyboard: boolean): Promise<CueSheet> => {
+        const drawings = group.drawings;
+        const pieces = storyboard && drawings?.length && drawings.every(drawing => drawing.layout)
+          ? { drawings } : { art: await art() };
+        return generateCueSheet({ ...pieces, beats, spoken, provider: complete });
+      };
+      const speculative = !!checking && speculativeFilm();
+      const initialVoice = makeVoice(original, initialSpoken);
+      const initialCues = keep(() => makeCues(original, initialSpoken, true));
+      if (speculative) {
+        void initialVoice();
+        void initialCues();
+      }
+      const verdict = await checking;
+      checkAbort();
+      if (verdict?.log.length) devlog(`fact-check scene ${index + 1}: ${verdict.log.join("; ")}`);
+      const beats = verdict?.beats ?? original;
+      const spoken = beats.map(beat => mathToSpeech(beat.say));
+      const narrationChanged = spoken.length !== initialSpoken.length || spoken.some((say, i) => say !== initialSpoken[i]);
+      const pictureChanged = beats.length !== original.length || beats.some((beat, i) => beat.visualIntent !== original[i].visualIntent);
+      const voice = narrationChanged ? makeVoice(beats, spoken) : initialVoice;
+      let cues = keep(async () => {
+        if (speculative && !pictureChanged) {
+          const candidate = await initialCues();
+          if (cuesStillMatch(candidate, initialSpoken, spoken)) return candidate;
+        }
+        return makeCues(beats, spoken, !pictureChanged);
+      });
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const [audio, sheet, drawn] = await Promise.all([voice().then(a => { progress("animation", index); onStatus?.("building scenes"); return a; }), cues(), art()]);
           checkAbort();
           const clips = splitBeatAudio(spoken, audio);
           const timing = filmTiming(spoken, clips, audio.segments);
+          audioMs.set(index, clips.reduce((total, clip) => total + clip.duration * 1000, 0));
           // Scene 1 plays as soon as its geometry is clean; later scenes have the time for a look at real frames.
-          const finished = await finishFilm({ cues: sheet, art: drawn, beats, drawings: group.drawings, timing, tools, provider: complete, review: index + 1 >= reviewFrom(), source: sectionMarkdown });
+          const finished = await finishFilm({ cues: sheet, art: drawn, beats, drawings: group.drawings, timing, tools, provider: complete, review: index + 1 >= reviewFrom(), ...(deadlineReview() ? { reviewBudgetMs: () => reviewBudget(index), localEdits: true, opening: index === 0 } : {}), source: sectionMarkdown });
           checkAbort();
           const scene: Scene = { scene: sceneId, objects: [], beats: spoken.map(say => ({ say, actions: [] })) };
           group.beats = beats;
           ready_++; progress("ready", index);
-          if (index === 0) devlog(`generation: first-scene-ready +${clock.now() - started}ms`);
+          if (index === 0) {
+            openingReadyAt = clock.now();
+            devlog(`generation: first-scene-ready +${openingReadyAt - started}ms`);
+          }
           return { type: "scene", sceneId, scene, timeline: compileOps(scene, clips, 0), film: finished, wavPath: audio.wavPath, generationMs: clock.now() - start,
             ...(factCheck ? { factCheck: verdict?.checked ? "checked" as const : "unchecked" as const } : {}), ...origins(beats) };
         } catch (cause) {
           checkAbort();
           error = cause instanceof Error ? cause : new Error(String(cause));
-          if (/^Cue sheet/.test(error.message)) cues = keep(async () => generateCueSheet({ art: await art(), beats, spoken, provider: complete }));
+          if (/^Cue sheet/.test(error.message)) cues = keep(() => makeCues(beats, spoken, false));
         }
       }
     } catch (cause) {

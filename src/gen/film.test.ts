@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
+import { setDevOn, setKnob } from "../devmode/knobs";
 import type { LLMProvider } from "../llm/provider";
 import { supportSet } from "./grounding";
 import type { FilmTools } from "../film/inspect";
 import { streamVideo, type PipelineEvent } from "../pipeline/streamVideo";
-import { applyEdits, describePieces, filmTiming, generateFilmScript, inventedNumbers, neverShow, targetScenes, tidySheet } from "./film";
+import { applyEdits, describePieces, filmTiming, fitDrawingLayout, finishFilm, generateFilmScript, inventedNumbers, neverShow, rampSceneSeconds, targetScenes, tidySheet } from "./film";
 
 const art = `<svg id="block" viewBox="0 0 120 120" data-spots="top:60,0"><g id="block-lid"><rect x="0" y="0" width="120" height="20" fill="#F5F5F4"/></g><rect x="0" y="20" width="120" height="100" fill="#F5F5F4"/></svg>`;
 const line = (say: string, extra = {}) => ({ say, treatment: "process", see: "the block", breath: 0.5, during_breath: "it rests", ...extra });
@@ -36,6 +37,17 @@ describe("cue sheet text", () => {
 
   it("applies line edits and ignores ones that quote nothing real", () => {
     expect(applyEdits("a 1\nb 2\nc 3", "- b  2\n+ b 4\n= c 3\n+ d 5\n- nope\n+ lost")).toEqual({ sheet: "a 1\nb 4\nc 3\nd 5", applied: 3 });
+  });
+
+  it("rescales drawn spots and falls back to planned spots that the artist omitted", () => {
+    const fitted = fitDrawingLayout(art, [{
+      id: "block", what: "block", parts: ["lid", "handle"],
+      layout: { width: 240, height: 60, spots: { top: [10, 30], centre: [120, 30] } },
+    }]);
+    expect(describePieces(fitted)).toBe("block 240x60. spots (from its top left, unscaled): top:120,0 centre:120,30. parts: lid.");
+    expect(fitted).toContain('transform="scale(2 0.5)"');
+    expect(fitted).toContain('id="block-lid"');
+    expect(fitted).not.toContain('id="block-handle"');
   });
 
   it("describes what was really drawn", () => {
@@ -70,6 +82,14 @@ it("gives every spoken token a time, also those the aligner skipped", () => {
 });
 
 describe("film script", () => {
+  it("preserves the film duration while shortening the opening", () => {
+    expect(rampSceneSeconds(195, "25,25,35,50", 65, 14)).toEqual([25, 25, 35, 50, 60]);
+    expect(rampSceneSeconds(65, "25,25,35,50", 65, 14)).toEqual([25, 25, 15]);
+    expect(rampSceneSeconds(65, "", 65, 14)).toEqual([]);
+    expect(rampSceneSeconds(65, "25,-1", 65, 14)).toEqual([]);
+    expect(rampSceneSeconds(195, "25,25,35,50", 65, 2)).toEqual([25, 170]);
+  });
+
   it("cuts a line whose number the source never states when the rewrite keeps it", async () => {
     const complete = vi.fn(async (prompt: string) => prompt.includes("These broke the rules") ? '{"1":"It is still 97 percent faster."}'
       : script(["The block rests on a shelf.", "That makes 97 percent of them faster.", "Then the block moves away.", "The shelf stays."], { plan: ["all"] }));
@@ -82,6 +102,35 @@ describe("film script", () => {
   it("plans at least one scene and more for longer text", () => {
     expect(targetScenes("short text", "standard")).toBe(1);
     expect(targetScenes("word ".repeat(4000), "standard")).toBeGreaterThan(2);
+  });
+});
+
+describe("film finishing", () => {
+  const timing = { says: ["The block rests here."], segs: [[0, 4]] as [number, number][], t: [[0, 1, 2, 3]] };
+  const beats = [{ say: timing.says[0], visualIntent: "a block" }];
+
+  it("uses the spoken part of a missing cue and shifts a crowded label without model repairs", async () => {
+    const crowded = sheet.replace("STEPS", 'label name 800 600 20 "block"\nSTEPS').replace('"The block" show b', '"This block" show b name');
+    const complete = vi.fn(async () => "OK");
+    const inspect = vi.fn(async (film: { sheet: string }) => [
+      ...(film.sheet.includes('"This block"') ? ['cue not spoken: 1 "This block" show b name'] : []),
+      ...(film.sheet.includes("600 20") ? ["name too small (0.6–2 s, 7 frames)"] : []),
+      ...(film.sheet.includes("name 800 600") ? ["name overlaps b (0.6–2 s, 7 frames)"] : []),
+    ]);
+    const result = await finishFilm({ cues: { sheet: crowded, prompt: "" }, art, timing, beats,
+      tools: { ...clean, inspect }, provider: { complete }, source: timing.says[0], review: false, localEdits: true });
+    expect(result.sheet).toContain('1 "block" show b name');
+    expect(result.sheet).toContain('label name 800 680 46 "block"');
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it("skips frames when the later scene is already needed", async () => {
+    const frames = vi.fn(async () => "png");
+    const complete = vi.fn(async () => "OK");
+    expect((await finishFilm({ cues: { sheet, prompt: "" }, art, timing, beats,
+      tools: { ...clean, frames }, provider: { complete }, source: timing.says[0], review: true, reviewBudgetMs: () => 0 })).sheet).toBe(sheet);
+    expect(frames).not.toHaveBeenCalled();
+    expect(complete).not.toHaveBeenCalled();
   });
 });
 
@@ -126,6 +175,46 @@ describe("film pipeline", () => {
     expect(events.filter(e => e.type === "error")).toMatchObject([{ sceneId: "scene-1", scope: "scene" }, { sceneId: "scene-2", scope: "scene" }]);
     expect(ttsAlign).toHaveBeenCalledTimes(2); // once per scene: good audio survives the retry
     expect(draws).toBeGreaterThan(2);
+  });
+
+  it("starts voice and cues before the fact check, then replaces changed narration and lost cues", async () => {
+    setDevOn(true);
+    setKnob("gen.speculativeFilm", true);
+    let release!: (result: string) => void;
+    let announced!: () => void;
+    const check = new Promise<string>(resolve => { release = resolve; });
+    const cueStarted = new Promise<void>(resolve => { announced = resolve; });
+    const block = "The block rests here.", shelf = "The shelf rests here.", tail = "Then the room goes dark.";
+    const reviewed = JSON.stringify([{ beat: 0, verdict: "supported" }]);
+    const complete = vi.fn(async (prompt: string) => {
+      if (prompt.startsWith("Fact-check narration")) return prompt.includes(block)
+        ? check : reviewed;
+      if (prompt.startsWith("These narration beats were judged unsupported"))
+        return JSON.stringify({ 0: { say: shelf, visualIntent: "the block" } });
+      if (kind(prompt) === "script") return script([block, tail], { plan: ["one"] });
+      if (kind(prompt) === "art") return art;
+      if (kind(prompt) === "motion") {
+        announced();
+        return prompt.includes(shelf) ? sheet.replace("The block", "The shelf") : sheet;
+      }
+      return "[]";
+    });
+    try {
+      ttsAlign.mockClear();
+      const stream = streamVideo({ sectionMarkdown: shelf + " " + tail, provider: { complete }, ttsAlign, film: clean, factCheck: true });
+      const pending = stream.next();
+      await cueStarted;
+      expect(ttsAlign).toHaveBeenCalledWith([block, tail], expect.anything());
+      release(JSON.stringify([{ beat: 0, verdict: "unsupported" }, { beat: 1, verdict: "supported" }]));
+      const { value } = await pending;
+      expect(value).toMatchObject({ type: "scene", film: { timing: { says: [shelf, tail] } } });
+      expect(ttsAlign).toHaveBeenCalledWith([shelf, tail], expect.anything());
+      expect(complete.mock.calls.filter(([prompt]) => kind(prompt) === "motion")).toHaveLength(2);
+      await stream.return();
+    } finally {
+      setKnob("gen.speculativeFilm", undefined);
+      setDevOn(false);
+    }
   });
 
   it("looks at real frames from the second scene on", async () => {
