@@ -15,6 +15,7 @@
       {
         "title": "Tangent",
         "create": false,
+        "backgroundThrottling": "disabled",
         "width": 1100,
         "height": 720,
         "minWidth": 720,

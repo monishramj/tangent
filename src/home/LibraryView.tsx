@@ -140,7 +140,7 @@ export default function LibraryView(props: LibraryViewProps) {
     {loading || <>
       {showing !== 'sources' && pending.length > 0 && <div className="tl-pending">{fileRows(pending, 'Being read')}</div>}
       {showing === 'map' && (counts.all || groups.some(g => g.extra.length)
-        ? <Trail key={scopeId} groups={groups} make={props.make} drawing={drawing} {...actions} onChoose={props.onChooseSections ?? props.onOpenSource} onOpenSource={props.onOpenSource} />
+        ? <Trail key={scopeId} course={scope.name} groups={groups} make={props.make} drawing={drawing} {...actions} onChoose={props.onChooseSections ?? props.onOpenSource} onOpenSource={props.onOpenSource} />
         : !groups.length ? <DropHere name={scope.name} onAddFiles={props.onAddFiles} />
           : !pending.length && <p className="tl-empty">No sections to show yet. Open a file under Sources to see what’s in it.</p>)}
       {showing === 'playlist' && (playlist.length ? <VideoList layout="playlist" videos={playlist} {...actions} appearances={props.appearances} label="Lessons" />
