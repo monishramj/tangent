@@ -8,6 +8,8 @@ export type CompleteOpts = {
   /** A provider model ID or the legacy fast (haiku) and strong (sonnet) tiers. */
   model?: string;
   effort?: "low" | "medium" | "high";
+  /** What the call is for; shown in the developer panel. */
+  step?: string;
 };
 export interface LLMProvider {
   /** Returns the raw text completion. `system` is optional. Rejects on timeout/failure. */

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { setDevOn } from "./devmode/knobs";
 // Forwards webview events to Rust dev_log: the terminal in `tauri dev`, plus <app log dir>/dev.log when
 // Developer mode is on (Settings), so a failed generation can be diagnosed from an installed build.
 const desktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -9,6 +10,7 @@ export const devMode = async (): Promise<[boolean, string]> => (await invoke<[bo
 export async function setDevMode(value: boolean) {
   await invoke("set_dev_mode", { on: value });
   on = value || import.meta.env.DEV;
+  setDevOn(value);
 }
 
 async function invokeRequest<T>(cmd: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
@@ -48,7 +50,7 @@ export async function traced<T>(cmd: string, label: string, args: Record<string,
 }
 
 if (desktop) {
-  void devMode().then(([value]) => { if (value) on = true; }).catch(() => {});
+  void devMode().then(([value]) => { if (value) on = true; setDevOn(value); }).catch(() => {});
   window.addEventListener("error", e => devlog(`window.error ${e.message} @${e.filename}:${e.lineno}`));
   window.addEventListener("unhandledrejection", e => devlog(`unhandledrejection ${String(e.reason)}`));
   // CSP (tauri.conf.json devCsp) blocks show up here instead of silently breaking a gif, figure or audio load.

@@ -1,12 +1,14 @@
 import { StrictMode, createRef } from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { setDevOn, setKnob } from "../devmode/knobs";
 import { MASCOT_ART, mountFilm, parseFilmArt } from "@motion/film";
 import FilmStage from "./FilmStage";
 import type { FilmScene } from "./types";
 
 vi.mock("@motion/film", () => ({
   MASCOT_ART: "<svg id='mascot'></svg>",
+  LETTER_CHALK: 0.65,
   mountFilm: vi.fn(),
   parseFilm: vi.fn(),
   parseFilmArt: vi.fn(),
@@ -116,4 +118,16 @@ it("keeps the current frame during a debounced resize and ignores StrictMode's d
   expect(initial.destroy).toHaveBeenCalledOnce();
   await act(async () => replacement.resolve());
   expect(view.container.querySelector("canvas")).toMatchObject({ width: 1100, height: 619 });
+});
+
+it("redraws the open film when a look variable changes in developer mode", async () => {
+  setDevOn(true);
+  vi.mocked(mountFilm).mockImplementation(() => { const engine = instance(); engine.resolve(); return engine; });
+  render(<FilmStage film={film} />);
+  await act(async () => {});
+  expect(vi.mocked(mountFilm).mock.lastCall?.[5]).toMatchObject({ letterChalk: 0.65 });
+  await act(async () => { setKnob("look.letters", 0.3); });
+  expect(vi.mocked(mountFilm).mock.lastCall?.[5]).toMatchObject({ letterChalk: 0.3 });
+  setKnob("look.letters", undefined);
+  setDevOn(false);
 });

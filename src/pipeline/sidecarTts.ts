@@ -1,9 +1,11 @@
+import { knob } from "../devmode/knobs";
 import { traced } from "../devlog";
 import { join, tempDir } from "@tauri-apps/api/path";
 import { z } from "zod";
 
 /** Silence the sidecar puts after every beat but the last (s). Scene-to-scene pauses come from SceneQueue.gapSec. */
 export const BEAT_GAP_SEC = 0.45;
+const voice = knob("voice.name", "alba", { group: "Voice", label: "Voice", help: "A PocketTTS voice name; an unknown one makes scenes fail." });
 
 const gap = z.number().min(0).max(5);
 const span = z.object({ start: z.number().nonnegative(), end: z.number().nonnegative() });
@@ -31,7 +33,7 @@ export async function sidecarTts(segments: string[], options?: { signal?: AbortS
   checkAbort();
   const response = await traced<unknown>("sidecar_call", "tts_align", {
     method: "tts_align",
-    params: { segments, out_path: outPath, voice: "alba", gap_sec: gaps },
+    params: { segments, out_path: outPath, voice: voice(), gap_sec: gaps },
     timeoutMs: 300_000,
   }, options?.signal);
   checkAbort();

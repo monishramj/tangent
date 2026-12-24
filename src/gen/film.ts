@@ -2,9 +2,10 @@
 // computes positions, slopes and numbers, and times every move from the narration words.
 import { z } from "zod";
 import { parseFilm, parseFilmArt, prepareFilmTex, type FilmTiming } from "@motion/film";
-import type { LLMProvider } from "../llm/provider";
-import { modelFor } from "../llm/models";
+import type { CompleteOpts, LLMProvider } from "../llm/provider";
+import { modelFor, type VideoStep } from "../llm/models";
 import { devlog } from "../devlog";
+import { knob, prompt as promptKnob } from "../devmode/knobs";
 import type { BeatAudio } from "@motion/dsl/compile";
 import type { FilmScene } from "../film/types";
 import type { FilmTools } from "../film/inspect";
@@ -18,15 +19,27 @@ export type FilmBeatPlan = { treatment: string; breath: number; duringBreath: st
 export type FilmBeat = Beat & { film: FilmBeatPlan };
 export type FilmScript = { beats: FilmBeat[]; drawings: Drawing[]; plan: string[] };
 
-const SYSTEM = "You are an award-winning animation director. Output only what is asked.";
-const SCENE_SECONDS = 65;
-const MAX_SCENES = 14;
+const system = promptKnob("system", "System prompt (every film step)", "You are an award-winning animation director. Output only what is asked.");
+const GROUP = "Generation";
+const sceneSeconds = knob("film.sceneSeconds", 65, { group: GROUP, label: "Seconds per scene", help: "Decides how many scenes a section gets. The length the writer aims for is in the scene length prompt.", min: 15, max: 180 });
+const maxScenes = knob("film.maxScenes", 14, { group: GROUP, label: "Most scenes per video", min: 1, max: 40 });
+const minBreath = knob("film.minBreath", 0.25, { group: GROUP, label: "Shortest pause after a line (s)", min: 0, max: 5, step: 0.05 });
+const maxBreath = knob("film.maxBreath", 2.6, { group: GROUP, label: "Longest pause after a line (s)", min: 0, max: 5, step: 0.1 });
+const autoRepair = knob("film.repair", true, { group: GROUP, label: "Repair a scene when the geometry check finds problems" });
+const patience = knob("film.patience", 1, { group: GROUP, label: "Time limit for AI calls (times normal)", min: 0.5, max: 5, step: 0.5 });
+const EFFORTS = ["low", "medium", "high"] as const;
+const effort = Object.fromEntries((["script", "art", "motion", "check", "repair"] as const).map((step, i) =>
+  [step, knob(`effort.${step}`, "low", { group: "Thinking effort", label: ["Script", "Drawings", "Animation", "Visual check", "Repairs"][i], options: EFFORTS })])) as Record<VideoStep, () => string>;
+
+/** One model call for a step of the film, with that step's model, effort and time limit. */
+const ask = (provider: LLMProvider, step: VideoStep, prompt: string, seconds: number, extra: Partial<CompleteOpts> = {}) =>
+  provider.complete(prompt, { system: system(), model: modelFor(step), effort: effort[step]() as CompleteOpts["effort"], timeoutMs: seconds * 1000 * patience(), step, ...extra });
 
 /** Scenes for the chosen level of detail, from the same words-per-beat table the length estimate uses. */
 export const targetScenes = (markdown: string, detail: DetailLevel) =>
-  Math.min(MAX_SCENES, Math.max(1, Math.round(targetBeats(markdown, detail) * SECONDS_PER_BEAT / SCENE_SECONDS)));
+  Math.min(maxScenes(), Math.max(1, Math.round(targetBeats(markdown, detail) * SECONDS_PER_BEAT / sceneSeconds())));
 
-export const breathOf = (beat: Beat) => Math.min(2.6, Math.max(0.25, (beat as Partial<FilmBeat>).film?.breath ?? 0.45));
+export const breathOf = (beat: Beat) => Math.min(maxBreath(), Math.max(minBreath(), (beat as Partial<FilmBeat>).film?.breath ?? 0.45));
 
 // ---- Script -------------------------------------------------------------------------------------
 
@@ -41,7 +54,7 @@ const ScriptAnswer = z.object({
   beats: z.array(ScriptBeat).min(1).max(14),
 });
 
-const LOOK = `You write and storyboard short animated explainers: a voice that talks like a sharp friend, and quiet, exact motion graphics that make the actual subject visible.
+const look = promptKnob("script", "Script and storyboard", `You write and storyboard short animated explainers: a voice that talks like a sharp friend, and quiet, exact motion graphics that make the actual subject visible.
 
 Look. Black background, white and grey flat shapes, lots of empty space. One accent colour exists; it only marks the single thing to watch right now. So things are told apart by SHAPE and shade, never by colour.
 Pictures. Every beat shows ONE idea with the one treatment that explains it best:
@@ -62,7 +75,8 @@ Narration.
 - Say the technical term only after the viewer has seen it happen.
 - No announcing ("here's the key", "the takeaway"), no rhetorical fragments, no puns.
 - Every fact, number, name and definition comes from the source, with its meaning unchanged. Comparisons must be plainly comparisons. If the source gives no number, use none.
-- When "see" puts a number, count or equation on screen, write its exact value from the source there (the drawing shows as many parts as the source says). The animator sees only what you write.`;
+- When "see" puts a number, count or equation on screen, write its exact value from the source there (the drawing shows as many parts as the source says). The animator sees only what you write.`);
+const sceneLength = promptKnob("sceneLength", "Scene length", "One scene is 60-75 seconds including silences: 115-140 spoken words in 7-9 beats.");
 
 type Source = { id: string; markdown: string };
 export type FilmPart = { index: number; plan: string[]; previous: Beat[] };
@@ -70,14 +84,14 @@ export type FilmPart = { index: number; plan: string[]; previous: Beat[] };
 function scriptPrompt(o: { source: string; scenes: number; tagged: boolean; several: boolean; part?: FilmPart }): string {
   const { part, scenes } = o;
   const fields = `{"say","treatment","see":"what is on screen, what moves, what is marked in the accent colour","breath":seconds,"during_breath":"what plays out in the silence"${o.tagged ? ',"passages":["ids of the source blocks this beat rewrites, usually 1 or 2"]' : ""},"cite":"only if the source prints a page like p. 12"}`;
-  const scene = "One scene is 60-75 seconds including silences: 115-140 spoken words in 7-9 beats.";
+  const scene = sceneLength();
   const job = !part
     ? scenes === 1
       ? `Make ONE scene that covers the source. ${scene} Open on something surprising that is true in the source. No greeting, no "imagine", no definition. Set "plan" to one line that says what the scene covers.`
       : `The whole film has about ${scenes} scenes. First split the source into that many scenes, one main idea each, in an order where each one needs only what came before; "plan" is one line per scene (at most 20 words) saying what it covers. Then write scene 1 only. ${scene} Open on something surprising that is true in the source. No greeting, no "imagine", no definition. Do not wrap up; the film goes on.`
     : `The film is being made scene by scene. Write scene ${part.index + 1} of ${part.plan.length} only, the one the plan describes in that place. ${scene} Continue straight from the narration so far, in the same voice: no new opening, nothing already said or defined again.${part.index === part.plan.length - 1 ? " This is the last scene: let its final beat return to the picture the film opened with, now understood." : " Do not wrap up; the film goes on."}`;
   const tags = part ? ["source", "previous_answer"] as const : ["source"] as const;
-  return `${LOOK}
+  return `${look()}
 
 Your job. ${job}
 
@@ -100,7 +114,6 @@ export async function generateFilmScript(o: {
   const support = stripWatermarks(sectionMarkdown);
   const source = tagged ? passages.map(p => `[${p.id}] ${stripWatermarks(p.markdown)}`).join("\n\n") : support;
   const prompt = scriptPrompt({ source, scenes: targetScenes(sectionMarkdown, detail), tagged, several, part });
-  const opts = { system: SYSTEM, model: modelFor("script"), effort: "low" as const, timeoutMs: 300_000 };
 
   const toBeat = (b: z.infer<typeof ScriptBeat>): FilmBeat => {
     const ids = tagged ? [...new Set((b.passages ?? []).filter(id => known.has(id)))] : undefined;
@@ -112,7 +125,7 @@ export async function generateFilmScript(o: {
   let answer: z.infer<typeof ScriptAnswer> | undefined;
   let problem = "";
   for (let attempt = 0; attempt < 2 && !answer; attempt++) {
-    const text = await provider.complete(problem ? `${prompt}\n\nYour last answer could not be read (${problem}). Return the whole JSON object again.` : prompt, opts);
+    const text = await ask(provider, "script", problem ? `${prompt}\n\nYour last answer could not be read (${problem}). Return the whole JSON object again.` : prompt, 300);
     try { answer = ScriptAnswer.parse(json(text)); } catch (e) { problem = (e instanceof Error ? e.message : String(e)).slice(0, 200); }
   }
   if (!answer) throw new Error("Invalid film script: " + problem);
@@ -123,7 +136,7 @@ export async function generateFilmScript(o: {
   if (bad.length) {
     const indexes = [...new Set(bad.map(v => v.beat))];
     try {
-      const fixed = json(await provider.complete(`${prompt}\n\nYou wrote these lines:\n${dataBlock("previous_answer", JSON.stringify(beats.map((b, i) => ({ beat: i, say: b.say }))))}\nThese broke the rules: ${JSON.stringify(bad)}\nRewrite only the "say" of beats ${indexes.join(", ")}, keeping their meaning and place. Return JSON only, like {"${indexes[0]}":"new line"}.`, opts)) as Record<string, unknown>;
+      const fixed = json(await ask(provider, "script", `${prompt}\n\nYou wrote these lines:\n${dataBlock("previous_answer", JSON.stringify(beats.map((b, i) => ({ beat: i, say: b.say }))))}\nThese broke the rules: ${JSON.stringify(bad)}\nRewrite only the "say" of beats ${indexes.join(", ")}, keeping their meaning and place. Return JSON only, like {"${indexes[0]}":"new line"}.`, 300)) as Record<string, unknown>;
       beats = beats.map((b, i) => indexes.includes(i) && typeof fixed[i] === "string" && fixed[i] ? { ...b, say: cleanSay(fixed[i] as string) } : b);
     } catch (e) { devlog(`film script: repair unusable (${String(e).slice(0, 80)})`); }
     bad = check();
@@ -133,14 +146,14 @@ export async function generateFilmScript(o: {
     if (cut.size) devlog(`film script: cut ${cut.size} beat(s): ${JSON.stringify(beats.filter((_, i) => cut.has(i)).map(b => b.say)).slice(0, 300)}`);
     beats = beats.filter((_, i) => !cut.has(i));
   }
-  const plan = part?.plan ?? (answer.plan?.length ? answer.plan.slice(0, MAX_SCENES).map(line => line.slice(0, 240)) : [""]);
+  const plan = part?.plan ?? (answer.plan?.length ? answer.plan.slice(0, maxScenes()).map(line => line.slice(0, 240)) : [""]);
   const drawings = answer.drawings.map(d => ({ ...d, id: d.id.toLowerCase().replace(/[^a-z]/g, "") })).filter(d => d.id && !/tangenter|mascot|bars|curve|graph|chart|tick/.test(d.id)).slice(0, 10);
   return { beats, drawings, plan };
 }
 
 // ---- Drawings -----------------------------------------------------------------------------------
 
-const ART = `You draw the pieces for a minimalist black-and-white explainer film as hand-written SVG. House style, follow exactly:
+const artRules = promptKnob("art", "Drawings", `You draw the pieces for a minimalist black-and-white explainer film as hand-written SVG. House style, follow exactly:
 - Flat shapes only: no gradients, no glossy highlights, no filters, no <image>, no CSS, no scripts, no patterns of detail. Only g, path, circle, ellipse, rect.
 - The stage is black #0C0C0D. Use ONLY these colours: white #F5F5F4 (the main face of a thing), light grey #C9C9C7 (its one shaded side, a single simple shape), mid grey #6F6F6D (secondary things), dark grey #2A2A2C (large containers, insides, backgrounds of things) and #0C0C0D (eyes, holes, print). Never an accent colour; the engine adds it by repainting white parts.
 - Say it with one strong silhouette. 3-10 shapes per piece. Rounded corners, generous curves, the same confident line weight (6-8) wherever a line is needed. If a detail doesn't help recognition, leave it out.
@@ -153,21 +166,20 @@ Draw every piece the film below needs, as separate <svg id="NAME" viewBox="0 0 W
 - Things that move independently of each other are separate pieces (each shape of a set is its own piece). Something that only lights up, opens or disappears in place is a nested <g id="NAME-part">; parts that start invisible are named <g id="NAME-glowSOMETHING">.
 - A container that holds actors has its near edge in <g id="NAME-front"> so actors sit inside it, and one spot per place.
 - data-spots lists the points where other pieces sit, dock or enter, in viewBox units (a spot is where the visitor's bottom centre goes).
-- Do not draw charts, axes, tick marks, arrows, labels, a background, or the mascot; the engine makes those.`;
+- Do not draw charts, axes, tick marks, arrows, labels, a background, or the mascot; the engine makes those.`);
 
 const planOf = (b: Beat) => (b as Partial<FilmBeat>).film ?? { treatment: "drawing", breath: 0.45, duringBreath: "" };
 
 /** Returns "" when the scene needs no drawn pieces (pure maths or charts). */
 export async function generateFilmArt({ drawings, beats, provider }: { drawings: Drawing[]; beats: Beat[]; provider: LLMProvider }): Promise<string> {
   if (!drawings.length) return "";
-  const prompt = `${ART}
+  const prompt = `${artRules()}
 ${dataRule(["scenes"])}
 ${dataBlock("scenes", `Drawings wanted: ${JSON.stringify(drawings)}\nWhat happens to them:\n${beats.map((b, i) => `${i + 1}. ${b.visualIntent} Then: ${planOf(b).duringBreath}`).join("\n")}`)}
 ${dataReminder(["scenes"])}
 At most 10 pieces. Output only the <svg> elements.`;
-  const opts = { system: SYSTEM, model: modelFor("art"), effort: "low" as const, timeoutMs: 240_000 };
   for (let attempt = 0; attempt < 2; attempt++) {
-    const text = await provider.complete(prompt, opts);
+    const text = await ask(provider, "art", prompt, 240);
     if (Object.keys(parseFilmArt(text)).length) return [...text.matchAll(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/g)].map(m => m[0]).join("\n");
   }
   throw new Error("The drawings could not be read");
@@ -175,7 +187,7 @@ At most 10 pieces. Output only the <svg> elements.`;
 
 // ---- Cue sheet ----------------------------------------------------------------------------------
 
-const MATHS = String.raw`Maths (the engine computes every position, slope and number from the function, so never work them out or type them yourself)
+const mathRules = promptKnob("maths", "Animation: maths and graphs (added when a scene needs them)", String.raw`Maths (the engine computes every position, slope and number from the function, so never work them out or type them yourself)
 In PLACE:
 axes ID x y w h xmin xmax ymin ymax     x,y is the bottom centre of the box; the axis lines are drawn inside it
 mark ID AXES value "text"               small tick on the x axis with its text under it
@@ -197,7 +209,7 @@ light EQ.name | off EQ.name | strike EQ.name     a term lights up, disappears, o
 put mascot DOT                          he stands on the dot and rides along with it
 Layout: the graph gets the left or centre 60 percent, big (at least 800 wide, 600 high); the equation or number gets its own black area beside it, never on top of a curve or a line's path. Long lines leave the box, so mind what they cross. Give the same quantity the same accent in the picture and in the equation at the same moment. Do not use piece/bar/label for anything these can draw.
 
-`;
+`);
 
 /** One line per drawn piece: size, spots and parts, so the model stages what was actually drawn. */
 export function describePieces(art: string): string {
@@ -208,14 +220,12 @@ export function describePieces(art: string): string {
   }).join("\n");
 }
 
-function motionPrompt(art: string, beats: Beat[], spoken: string[]): string {
-  const maths = beats.some(b => /math|graph/.test(planOf(b).treatment));
-  return `You animate a narrated, minimalist black-and-white explainer. The art is drawn and an engine does the acting: every move already has anticipation, arcs, weight and settle, and living things blink. You decide staging, timing and camera.
+const motionRules = promptKnob("motion", "Animation (cue sheet)", `You animate a narrated, minimalist black-and-white explainer. The art is drawn and an engine does the acting: every move already has anticipation, arcs, weight and settle, and living things blink. You decide staging, timing and camera.
 
 THE WORLD is a big black canvas; y grows downward. At zoom 1 the camera frame is 1600 wide and 900 tall. Leave the bottom 90 units of any frame empty. Different ideas may live in different areas of the world.
 
 PIECES (natural size, scaled when placed; x,y is always the bottom centre). Parts named glow... are hidden until on.
-${neutralize(describePieces(art))}
+{{pieces}}
 mascot 150x200, the Tangenter: a chibi stick figure with a huge round head. Place him at scale 1.4-2 so his face reads.
 
 Output two blocks of plain text, nothing else.
@@ -252,7 +262,7 @@ Look
 - A label has 60 units of clear black around it and names what is right above it. When it stops being true, it goes.
 - Bar charts: bars at most 180 wide and 350 high, the bar that matters white, the others #6F6F6D, a label under each.
 
-${maths ? MATHS : ""}Rhythm
+{{maths}}Rhythm
 - One thing moves at a time. Give each move at least 0.7 s before the next one starts, and let an important change sit still for half a second.
 - Never pile several events on the same words. If a beat has more to show than its words can carry, play the rest in its silence with end+0.2, end+1.0 and so on, inside the seconds you are given.
 - 2-4 steps per beat is normal. Setup steps for the same instant may share a cue.
@@ -261,7 +271,14 @@ ${maths ? MATHS : ""}Rhythm
 - A number or equation on screen uses only values given in the narration block below. If it gives none, show none; never make one up.
 - Everything on screen must agree with the narration at every moment. Hide what the previous idea leaves behind.
 
-${dataRule(["narration"])}
+`, "{{pieces}} becomes the list of drawings, {{maths}} the maths rules.");
+
+function motionPrompt(art: string, beats: Beat[], spoken: string[]): string {
+  const maths = beats.some(b => /math|graph/.test(planOf(b).treatment));
+  const parts: Record<string, string> = { pieces: neutralize(describePieces(art)), maths: maths ? mathRules() : "" };
+  // The drawn pieces must reach the model even when an edited prompt lost its {{pieces}}.
+  const rules = motionRules(), text = rules.includes("{{pieces}}") ? rules : `${rules}\nPIECES\n{{pieces}}\n`;
+  return `${text.replace(/\{\{(pieces|maths)\}\}/g, (_, name: string) => parts[name])}${dataRule(["narration"])}
 ${dataBlock("narration", beats.map((b, i) => `${i + 1}. ${spoken[i]}\n   (${planOf(b).treatment}) ${b.visualIntent}\n   silence of ${breathOf(b)} s after it: ${planOf(b).duringBreath}`).join("\n"))}
 ${dataReminder(["narration"])}
 `;
@@ -292,9 +309,8 @@ export type CueSheet = { sheet: string; prompt: string };
 
 export async function generateCueSheet({ art, beats, spoken, provider }: { art: string; beats: Beat[]; spoken: string[]; provider: LLMProvider }): Promise<CueSheet> {
   const prompt = motionPrompt(art, beats, spoken);
-  const opts = { system: SYSTEM, model: modelFor("motion"), effort: "low" as const, timeoutMs: 240_000 };
   for (let attempt = 0; attempt < 2; attempt++) {
-    const sheet = tidySheet(await provider.complete(prompt + "Output PLACE then STEPS.", opts), Object.keys(parseFilmArt(art)), spoken);
+    const sheet = tidySheet(await ask(provider, "motion", prompt + "Output PLACE then STEPS.", 240), Object.keys(parseFilmArt(art)), spoken);
     const film = parseFilm(sheet);
     if (film.items.length && film.steps.length) return { sheet, prompt };
   }
@@ -354,31 +370,35 @@ export function applyEdits(sheet: string, edits: string): { sheet: string; appli
   return { sheet: lines.join("\n"), applied };
 }
 
+const repairRules = promptKnob("repair", "Repairs", `Things you may use to fix them: bigger scale for small pieces, closer or better centred camera, moving labels, hiding leftovers, starting an action earlier. Moving parts can only be faded, not moved. The mascot sitting on or riding a graph is fine if he covers nothing important.
+Output only edits, one per line, nothing else:
+- <exact existing line>        removes it
++ <new line>                   put it directly after the line it replaces or follows; a + line goes where the previous - line was, or after a line quoted as = <exact existing line>
+Fix the worst problems; do not rewrite the scene.`);
+
 /** One round of targeted edits for concrete problems. Returns the old sheet when the answer is unusable. */
 export async function repairCueSheet({ cues, notes, provider }: { cues: CueSheet; notes: string[]; provider: LLMProvider }): Promise<string> {
   if (!notes.length) return cues.sheet;
-  const edits = await provider.complete(`${cues.prompt}
+  const edits = await ask(provider, "repair", `${cues.prompt}
 You already wrote this cue sheet:
 ${dataBlock("previous_answer", cues.sheet)}
 A geometry check and a supervisor who watched it found these problems (some notes may be mistaken; use your judgement, and keep what already works):
 ${neutralize(notes.slice(0, 24).join("\n"))}
-Things you may use to fix them: bigger scale for small pieces, closer or better centred camera, moving labels, hiding leftovers, starting an action earlier. Moving parts can only be faded, not moved. The mascot sitting on or riding a graph is fine if he covers nothing important.
-Output only edits, one per line, nothing else:
-- <exact existing line>        removes it
-+ <new line>                   put it directly after the line it replaces or follows; a + line goes where the previous - line was, or after a line quoted as = <exact existing line>
-Fix the worst problems; do not rewrite the scene.`, { system: SYSTEM, model: modelFor("repair"), effort: "low", timeoutMs: 180_000 });
+${repairRules()}`, 180);
   const next = applyEdits(cues.sheet, edits);
   const film = parseFilm(next.sheet);
   return next.applied && film.items.length && film.steps.length ? next.sheet : cues.sheet;
 }
 
+const reviewRules = promptKnob("review", "Visual check", `You are the last check before release. List only mistakes a viewer would notice: something said that is not shown, a thing in the wrong place, a subject that is tiny, off to one side or cropped by the frame edge, labels touching things or covered, leftovers from an earlier idea, a sentence contradicted by the picture. Be concrete. At most 8 lines, worst first, each: TIME | what is wrong | what it should look like. If nothing is wrong answer OK.`);
+
 /** The supervisor: a cheap vision model looks at frames of the finished scene and lists what a viewer would notice. */
 export async function reviewFrames({ image, beats, timing, provider }: { image: string; beats: Beat[]; timing: FilmTiming; provider: LLMProvider }): Promise<string[]> {
-  const answer = await provider.complete(`The image shows frames of an animated explainer, each with its time above it. The look is meant to be minimal: white shapes and quiet grey outlines on black, one orange accent. The bottom strip is left empty on purpose.
+  const answer = await ask(provider, "check", `The image shows frames of an animated explainer, each with its time above it. The look is meant to be minimal: white shapes and quiet grey outlines on black, one orange accent. The bottom strip is left empty on purpose.
 ${dataRule(["narration"])}
 ${dataBlock("narration", beats.map((b, i) => `${timing.segs[i][0].toFixed(1)}-${timing.segs[i][1].toFixed(1)} s: ${timing.says[i]} [${b.visualIntent} Then: ${planOf(b).duringBreath}]`).join("\n"))}
 ${dataReminder(["narration"])}
-You are the last check before release. List only mistakes a viewer would notice: something said that is not shown, a thing in the wrong place, a subject that is tiny, off to one side or cropped by the frame edge, labels touching things or covered, leftovers from an earlier idea, a sentence contradicted by the picture. Be concrete. At most 8 lines, worst first, each: TIME | what is wrong | what it should look like. If nothing is wrong answer OK.`, { images: [image], model: modelFor("check"), effort: "low", timeoutMs: 120_000 });
+${reviewRules()}`, 120, { images: [image], system: undefined });
   return answer.split("\n").map(line => line.trim()).filter(line => line.split("|").length >= 3).slice(0, 8);
 }
 
@@ -438,7 +458,7 @@ export async function finishFilm({ cues, art, beats, timing, tools, provider, re
       if (left.length <= allowed && unusable(left) <= unusable(notes)) { film = next; notes = left; }
     } catch (e) { devlog(`film: repair skipped (${String(e).slice(0, 80)})`); }
   };
-  if (notes.length) await repair(notes, notes.length - 1);
+  if (notes.length && autoRepair()) await repair(notes, notes.length - 1);
   if (unusable(notes) > parseFilm(film.sheet).steps.length / 4) throw new Error(`Cue sheet has ${notes.length} problems: ${notes[0]}`);
   if (review) try {
     const image = await tools.frames(film);

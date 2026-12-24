@@ -40,7 +40,8 @@ export function createDraw(
   pose: (drawItem: LiveItem, time: number) => ItemPose,
   camAt: (time: number) => Camera,
   effects: Effect[],
-  reducedMotion: boolean,
+  shimmer: number,
+  accent: string,
 ) {
   let variant = 0;
   const drawRaster = (raster: Raster, highlight: number) => {
@@ -261,7 +262,7 @@ export function createDraw(
       ctx.fill();
     }
   }
-  const tone = (c: string, k: number) => (k > 0 ? hexmix(c, "#FF7A3D", k) : c),
+  const tone = (c: string, k: number) => (k > 0 ? hexmix(c, accent, k) : c),
     hexmix = (a: string, b: string, p: number) =>
       "#" +
       [1, 3, 5]
@@ -451,7 +452,7 @@ export function createDraw(
           chalk(
             [start, [lerp(start[0], end[0], p), lerp(start[1], end[1], p)]],
             7,
-            "#FF7A3D",
+            accent,
             3,
           );
       }
@@ -746,9 +747,9 @@ export function createDraw(
     const state = pose(item, time);
     if (state.opacity <= 0.001) return;
     variant =
-      reducedMotion
-        ? 0
-        : Math.floor(time * 4 + item.index * 0.37) % VAR;
+      shimmer > 0
+        ? Math.floor(time * shimmer + item.index * 0.37) % VAR
+        : 0;
     ctx.save();
     ctx.globalAlpha = cl(state.opacity);
     const highlight = lightAmount(state, "*", 0);

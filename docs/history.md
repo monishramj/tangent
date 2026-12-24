@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-23 Prompts, limits, voice and look became live variables for developer mode.
 - 2026-12-23 Default is now Haiku with Sonnet for the animation step.
 - 2026-12-23 Words, numbers and equations in films are drawn in chalk, a little calmer than the drawings.
 - 2026-12-23 First full film runs compared: Sonnet is clearer and quicker than Haiku; repeated lines and empty screens are now caught.

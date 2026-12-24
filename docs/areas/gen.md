@@ -74,6 +74,8 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-23 Live variables (`src/devmode/knobs.ts`): code declares `knob(id, default, …)` or `prompt(id, …)` and calls it to read the value; changes sit in localStorage (`tangent.knobs`) and count only in developer mode. Covers the film prompts, effort per step, scene length, pauses, checks, voice name and the look (`src/film/look.ts`, redrawn at once).
+  Evidence: all film prompts and call options compared with the previous version, identical.
 - 2026-12-23 Default models (owner's decision): Haiku for the video, Sonnet for the animation step (`STEP_DEFAULTS` in `models.ts`). It applies while the video model is the default one; Settings says so under the picker, and "Same as video" in Advanced turns it off.
 - 2026-12-23 Same test text, whole pipeline on one model: first scene in 125 s on Sonnet (correct worked example, clear pictures) against 157-159 s on Haiku (thin pictures). Two more faults from the Haiku run fixed: a fact-check rewrite that repeats a neighbouring line is cut (`repeats`), and more than 2 s of empty screen is reported to the repair (`emptySpells`).
   Not verified: a film in the real app, films with several scenes.
