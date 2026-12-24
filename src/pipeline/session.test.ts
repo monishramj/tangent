@@ -26,7 +26,7 @@ it.each(["claude", "codex"])("generates playable scenes with %s through fake IPC
     if (command === "llm_complete") return route(a.prompt);
     return { wav_path: a.params.out_path, sec: audio.sec, words: audio.words, segments: audio.segments };
   });
-  const session = startSession({ irSection: { markdown: "Source arrays." } });
+  const session = startSession({ film: null, irSection: { markdown: "Source arrays." } });
   expect(session.status()).toBe("idle");
   const events: PipelineEvent[] = [];
   for await (const event of session) events.push(event);
@@ -43,7 +43,7 @@ it.each(["claude", "codex"])("generates playable scenes with %s through fake IPC
 it("accepts provider and TTS overrides without IPC", async () => {
   const complete = vi.fn(async (prompt: string) => route(prompt));
   const ttsAlign = vi.fn().mockResolvedValue(audio);
-  const session = startSession({ irSection: { markdown: "Arrays" }, provider: { complete }, ttsAlign });
+  const session = startSession({ film: null, irSection: { markdown: "Arrays" }, provider: { complete }, ttsAlign });
   expect((await session.next()).value).toMatchObject({ type: "scene", wavPath: audio.wavPath });
   expect(ttsAlign).toHaveBeenCalledWith([say, say, say], expect.objectContaining({ sceneId: "scene-1", signal: expect.any(AbortSignal) }));
   await session.return();
@@ -53,20 +53,20 @@ it("accepts provider and TTS overrides without IPC", async () => {
 it("forwards cancellation without starting real work", async () => {
   const controller = new AbortController();
   controller.abort();
-  const session = startSession({ irSection: { markdown: "Arrays" }, signal: controller.signal });
+  const session = startSession({ film: null, irSection: { markdown: "Arrays" }, signal: controller.signal });
   await expect(session.next()).rejects.toMatchObject({ name: "AbortError" });
   expect(session.status()).toBe("aborted");
   expect(invoke).not.toHaveBeenCalled();
 });
 
 it("rejects an empty section before starting work", () => {
-  expect(() => startSession({ irSection: { markdown: "  " } })).toThrow(/section/i);
+  expect(() => startSession({ film: null, irSection: { markdown: "  " } })).toThrow(/section/i);
   expect(invoke).not.toHaveBeenCalled();
 });
 
 it("offers section figures to the model as asset-protocol sources", async () => {
   const complete = vi.fn(async (prompt: string) => route(prompt));
-  const session = startSession({ irSection: { markdown: "Arrays", figures: [{ id: "figure-1", caption: "An array", image_path: "/img/a.png" }] },
+  const session = startSession({ film: null, irSection: { markdown: "Arrays", figures: [{ id: "figure-1", caption: "An array", image_path: "/img/a.png" }] },
     provider: { complete }, ttsAlign: vi.fn().mockResolvedValue(audio) });
   await session.next();
   await session.return();

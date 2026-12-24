@@ -6,9 +6,10 @@ import {
   validPath,
   type FilmArt,
 } from "./art";
-import { auditFilm, hold } from "./audit";
+import { activeMorph, auditFilm, boundsAt, hold, type Bounds } from "./audit";
 import { createBaker, emptyRaster } from "./bake";
 import { createDraw } from "./draw";
+import { fillNumbers } from "./math";
 import { mathFn } from "./mathExpr";
 import type { Film, FilmItem } from "./parse";
 import { createPose } from "./pose";
@@ -22,6 +23,7 @@ import type {
 } from "./state";
 import { prepareFilmTex, type FilmEquation, type FilmTex } from "./tex";
 
+export { default as MASCOT_ART } from "./mascot.svg.txt?raw";
 export { parseFilm, type Film, type FilmItem, type FilmStep } from "./parse";
 export { parseFilmArt, type FilmArt } from "./art";
 export { mathFn, type MathFunction } from "./mathExpr";
@@ -31,7 +33,11 @@ export type { Camera, FilmTiming, ItemPose } from "./state";
 
 export interface FilmMountOptions {
   reducedMotion?: boolean;
+  /** Lay out and time the film for `problems` and `audit()` only: nothing is rasterised, so `draw` shows no artwork. */
+  measureOnly?: boolean;
 }
+export type VisibleFilmItem = { id: string; type: string; state?: string; box: Bounds };
+
 export interface MountedFilm {
   ready: Promise<void>;
   draw(time: number): void;
@@ -40,6 +46,7 @@ export interface MountedFilm {
   problems: readonly string[];
   pose(id: string, time: number): ItemPose | undefined;
   cameraAt(time: number): Camera;
+  visible(time: number): VisibleFilmItem[];
 }
 
 function runtimeItem(item: FilmItem, index: number): LiveItem {
@@ -393,7 +400,7 @@ export function mountFilm(
         motion.fx,
         reducedMotion,
       );
-      await baker.finish();
+      if (!options.measureOnly) await baker.finish();
     } finally {
       baker.measuringSvg.remove();
     }
@@ -421,6 +428,26 @@ export function mountFilm(
     },
     pose(id, time) {
       return by[id] && motion?.pose(by[id], time);
+    },
+    visible(time) {
+      if (!motion || !Number.isFinite(time)) return [];
+      const { pose, camAt } = motion;
+      const camera = camAt(time);
+      return items.flatMap((item) => {
+        if (item.kind === "none" || !item.events.length) return [];
+        const frame = pose(item, time);
+        if (frame.opacity <= 0.05) return [];
+        const box = boundsAt(item, frame, camera, time);
+        if (!box.every(Number.isFinite) || box[2] <= 0 || box[0] >= 1600 || box[3] <= 0 || box[1] >= 900) return [];
+        const current = activeMorph(item, time);
+        const detail = item.kind === "num" ? fillNumbers(item.text, time, by)
+          : current.text || current.tex || current.piece || current.fx
+            || (item.plot && activeMorph(item.plot, time).fx);
+        const lit = Object.values(frame.lighting ?? {}).some(light =>
+          (light.on ? light.progress : light.was ? 1 - light.progress : 0) > 0.05);
+        const state = [detail, lit && "lit"].filter(Boolean).join(", ");
+        return [{ id: item.id, type: item.kind === "num" ? "live number" : item.kind, ...(state ? { state } : {}), box }];
+      });
     },
     cameraAt(time) {
       return motion?.camAt(time) ?? { x: 800, y: 450, z: 1 };

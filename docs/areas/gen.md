@@ -74,6 +74,9 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-23 Chalk films are now the default for new videos (`src/gen/film.ts`, `buildFilm` in `streamVideo.ts`): script and storyboard one scene at a time, then drawings beside the fact check, voice beside the cue sheet, a geometry check, and one repair kept only if it leaves fewer problems. Scenes after the first also get a look at real frames.
+  `startSession({ film: null })` still makes the older templated scenes. A retry redoes only the step that failed.
+  Measured on two one-minute scenes (cue sheet step, effort low): Sonnet 52 s and about $0.09; Haiku 119-293 s and $0.015-0.035, usable but with leftover shapes and covered labels. `MAX_THINKING_TOKENS=0` does not stop Haiku thinking.
 - 2026-12-23 Model choice: `src/llm/models.ts` lists every model per provider; `modelFor(step)` gives the picked one (one for the whole video, optional per step: script, art, motion, check, repair). `CompleteOpts.effort` reaches Claude and Codex.
   Three lists must stay in sync: `models.ts`, `claudeCli.ts`, `llm.rs`. Settings shows a rough cost only for measured models.
   Evidence: Settings/llm tests, 18 Rust llm tests. Not verified: a live call to every listed model.

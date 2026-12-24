@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cueAt,
+  MASCOT_ART,
   mathFn,
   mountFilm,
   parseFilm,
@@ -19,7 +20,6 @@ import derivMotion from "./fixtures/deriv-motion.txt?raw";
 import derivArt from "./fixtures/deriv-art.txt?raw";
 import derivTiming from "./fixtures/deriv-timing.json";
 import derivTex from "./fixtures/deriv-tex.json";
-import mascot from "./fixtures/mascot.svg.txt?raw";
 
 const timing: FilmTiming = {
   says: ["Start after that then finish"],
@@ -157,7 +157,7 @@ describe("cue sheets", () => {
     "mounts the %s fixture",
     async (_name, source, art, timestamps, tex) => {
       expect(parseFilm(source).unreadable).toEqual([]);
-      const film = mount(source, art + mascot, timestamps as FilmTiming, tex);
+      const film = mount(source, art + MASCOT_ART, timestamps as FilmTiming, tex);
       await film.ready;
       expect(
         film.problems.filter((problem) => !problem.startsWith("unknown part:")),
@@ -375,4 +375,36 @@ describe("art and LaTeX", () => {
   it("reproduces the saved derivative-film outlines", async () => {
     expect(await prepareFilmTex(Object.keys(derivTex))).toEqual(derivTex);
   });
+});
+
+it("describes visible film elements and projects their bounds through the camera", async () => {
+  const film = mount(`
+axes ax 800 700 600 400 0 3 0 4
+plot curve ax "x" 0 3
+dot marker curve 1
+area shaded curve 0 2
+num value 800 120 50 "x = {x marker 1}"
+math equation 800 235 90 "x"
+label hidden 800 450 60 "Hidden"
+STEPS
+1 after show ax curve marker shaded value equation
+1 that cam 800 450 1.2
+1 that light value
+1 finish hide value
+`, "", timing, equation);
+  await film.ready;
+  expect(film.problems).toEqual([]);
+  expect(film.visible(0)).toEqual([]);
+  const time = 3.8;
+  const items = film.visible(time);
+  const get = (id: string) => items.find(item => item.id === id);
+  const { z, x, y } = film.cameraAt(time);
+  expect(get("ax")?.box).toEqual([(500 - x) * z + 800, (300 - y) * z + 450, (1100 - x) * z + 800, (700 - y) * z + 450]);
+  expect(get("curve")).toMatchObject({ type: "plot", state: "x", box: get("ax")?.box });
+  expect(get("shaded")?.box).toEqual(get("ax")?.box);
+  expect(get("marker")?.box[0]).toBeCloseTo((700 - 22 - x) * z + 800);
+  expect(get("value")).toMatchObject({ type: "live number", state: "x = 1.0, lit" });
+  expect(get("equation")).toMatchObject({ type: "math", state: "x" });
+  expect(get("hidden")).toBeUndefined();
+  expect(film.visible(6).some(item => item.id === "value")).toBe(false);
 });
