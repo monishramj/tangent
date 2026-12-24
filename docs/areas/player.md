@@ -43,6 +43,9 @@ Visuals are scheduled *to* the audio, never the reverse.
 - `Stage` keeps one Pixi app across scenes. `Player` smooths the coarse `currentTime` between updates (capped at 0.25 s) but ends scenes on the raw clock.
 
 ## Log
+- 2026-12-23 `src/film/FilmStage.tsx` plays chalk films on the audio clock: draws at most every 30 ms, preloads the next film, holds the old picture until the new one is ready. The tutor gets the visible pieces, a frame and annotations. Saved videos keep the film (`film` on StoredScene); older videos still use the Pixi stage.
+  Pauses are per beat (`gap_sec` list in the sidecar, trailing silence included). `src/dev/film.html` plays the three fixtures.
+  Evidence: full Vitest and 35 sidecar tests. Not verified: WKWebView playback.
 - 2026-11-18 Audio: (1) prod CSP `connect-src` gains `data:`; skip cards' silent WAV is a data: URL fetched by bufferClock, so every skipped scene paused with "Unable to play … Load failed" (seen in dev.log). (2) Player retires the shared AudioContext on unmount; the next click swaps in a fresh one (installed app played silently with a ticking clock after ~4 h uptime, no error, cause unknown). Tests: bufferClock retire test. Not verified: installed build, whether (2) cures the silence.
 - 2026-11-17 A preparation error (formulas, section text) now remounts the player on an ended stream so "Couldn't start this section" shows; since 81eed65 it loaded forever. Test in App.generation.test.tsx.
 

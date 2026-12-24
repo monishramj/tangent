@@ -21,3 +21,8 @@ def test_merge_offsets_word_times_by_segment_start():
 
 def test_alignable_drops_tokens_without_letters():
     assert alignable("Hello, 42 !!! it's") == [("Hello,", "hello"), ("it's", "it's")]
+
+
+def test_layout_uses_each_gap_including_the_final_silence():
+    assert layout_segments([100, 50, 10], [20, 0, 70]) == ([(0, 100), (120, 170), (170, 180)], 250)
+    assert layout_segments([100], [30]) == ([(0, 100)], 130)

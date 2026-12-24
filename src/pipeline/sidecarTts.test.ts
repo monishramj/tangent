@@ -52,3 +52,21 @@ it("rejects empty text and pre-aborted work before IPC", async () => {
   await expect(sidecarTts(["Hello."], { sceneId: "s", signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
   expect(invoke).not.toHaveBeenCalled();
 });
+
+it("forwards per-beat pauses and preserves the WAV duration with trailing silence", async () => {
+  vi.mocked(invoke).mockImplementation(async (_cmd, args) => ({
+    wav_path: (args as { params: { out_path: string } }).params.out_path, sec: 5.5,
+    words: [{ word: "One.", start: 0, end: 1 }, { word: "Two.", start: 1.5, end: 2.5 }],
+    segments: [{ start: 0, end: 1 }, { start: 1.5, end: 2.5 }],
+  }));
+  const audio = await sidecarTts(["One.", "Two."], { sceneId: "s", gapSec: [0.5, 3] });
+  expect(audio.sec).toBe(5.5);
+  expect(invoke).toHaveBeenCalledWith("sidecar_call", expect.objectContaining({
+    params: expect.objectContaining({ gap_sec: [0.5, 3] }),
+  }));
+});
+
+it.each([[], [0], [NaN, 1], [0, Infinity], [0, -1], [0, 5.01]].map(gapSec => ({ gapSec })))("rejects gap list $gapSec before IPC", async ({ gapSec }) => {
+  await expect(sidecarTts(["One.", "Two."], { sceneId: "s", gapSec })).rejects.toThrow();
+  expect(invoke).not.toHaveBeenCalled();
+});

@@ -7,6 +7,8 @@ import { syncMenu } from "@/menu";
 import Menu from "@/components/ui/Menu";
 import Icon from "@/components/Icon";
 import Stage from "@/Stage";
+import FilmStage from "@/film/FilmStage";
+import type { VisibleFilmItem } from "@motion/film";
 import type { LLMProvider } from "@/llm/provider";
 import { selectedProvider } from "@/llm/registry";
 import type { PipelineEvent, Progress } from "@/pipeline/streamVideo";
@@ -78,6 +80,7 @@ export type PlayerProps = {
 export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, progress, onRetry, onBack, autoPlay = false, initialError, textbook, followSources, trackWatch = false }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
+  const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -103,6 +106,11 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const drawRef = useRef<((t: number) => void) | null>(null);
   const annotateRef = useRef<((a: Annotation[]) => void) | null>(null);
   const snapshotRef = useRef<((maxW?: number) => Promise<string | null>) | null>(null);
+  const filmDrawRef = useRef<typeof drawRef.current>(null);
+  const filmAnnotateRef = useRef<typeof annotateRef.current>(null);
+  const filmSnapshotRef = useRef<typeof snapshotRef.current>(null);
+  const filmVisibleRef = useRef<((t: number) => VisibleFilmItem[]) | null>(null);
+  const annotate = (annotations: Annotation[]) => (currentRef.current?.film ? filmAnnotateRef : annotateRef).current?.(annotations);
   const shownCps = useRef(new Set<string>());
   const cpsRef = useRef<Checkpoint[]>([]);
   const resultsRef = useRef<Record<string, CheckpointResult>>({});
@@ -131,7 +139,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const captureThumb = useCallback((sceneIndex: number) => {
     const sceneId = queue.sceneBeats[sceneIndex]?.sceneId, live = currentRef.current;
     if (sceneIndex < 0 || thumbsRef.current[sceneIndex] || !live || live.sceneId !== sceneId || localTime.current < live.timeline.totalSec - 0.2) return;
-    void snapshotRef.current?.(THUMB_W).then(b64 => {
+    void (live.film ? filmSnapshotRef : snapshotRef).current?.(THUMB_W).then(b64 => {
       if (b64) setThumbs(p => p[sceneIndex] ? p : { ...p, [sceneIndex]: `data:image/png;base64,${b64}` });
     }, () => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -155,7 +163,11 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
         if (prev?.sceneId !== data.sceneId) devlog(`render scene ${data.sceneId}`);
         return prev?.sceneId === data.sceneId ? prev : data;
       });
-      drawRef.current?.(t);
+      if (data.film) {
+        if (currentRef.current === data) filmDrawRef.current?.(t);
+      } else {
+        drawRef.current?.(t);
+      }
       if (t < data.timeline.totalSec) return;
       // The scene's last frame: keep a thumbnail, and if playback ran into the end (not a seek), its checkpoint.
       const beats = queue.sceneBeats, i = beats.findIndex(b => b.sceneId === data.sceneId);
@@ -163,6 +175,9 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
       if (i >= 0 && queue.playing && queue.time >= beats[i].offset + data.timeline.totalSec - 1e-6) queueMicrotask(() => showCheckpointAfter(i));
     },
     onChange: () => {
+      if (!queue.playing && currentRef.current?.film && currentRef.current === queue.current) {
+        filmDrawRef.current?.(localTime.current);
+      }
       recordPosition.current();
       setTime(p => Math.abs(p - queue.time) < 0.1 ? p : queue.time);
       setDuration(queue.duration);
@@ -215,7 +230,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     void Promise.resolve().then(async () => { // deferred so StrictMode's discarded effect can't abort the live stream
       if (!live) return;
       it = stream[Symbol.asyncIterator]();
-      setScenes([]); rawCps.current = []; skippedAt.current = []; setDone(false); setError(initialError ?? null); // a re-run (Fast Refresh, new stream) starts from an empty queue
+      setScenes([]); setPresentedFilm(null); rawCps.current = []; skippedAt.current = []; setDone(false); setError(initialError ?? null); // a re-run (Fast Refresh, new stream) starts from an empty queue
       if (autoPlay && !waitingToResume) queue.play();
       try {
         while (live) {
@@ -295,7 +310,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const seek = (s: number) => { const t = Math.min(duration, Math.max(0, s)); queue.seek(t); setTime(t); };
   const pause = () => { queue.pause(); setPlaying(false); };
   const play = () => {
-    annotateRef.current?.([]);
+    annotate([]);
     if (activeCp) { // Play over an open card = skipping it (unless it was answered)
       if (!resultsRef.current[activeCp.id]) saveResult(activeCp.id, { response: "", correct: false, at: Date.now(), skipped: true });
       autoScene.current = null;
@@ -304,7 +319,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     if (duration > 0 && queue.time >= duration - 0.05 && !buffering) queue.seek(0);
     queue.play(); setPlaying(true);
   };
-  const resume = (t: number) => { annotateRef.current?.([]); setActiveCp(null); queue.seek(resumeTime(queue.beatStarts, t)); setTime(queue.time); queue.play(); setPlaying(true); };
+  const resume = (t: number) => { annotate([]); setActiveCp(null); queue.seek(resumeTime(queue.beatStarts, t)); setTime(queue.time); queue.play(); setPlaying(true); };
 
   /** Open a checkpoint on demand (list / marker): park on the last frame of its scene, paused. */
   const openCp = (cp: Checkpoint) => {
@@ -342,17 +357,20 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     try {
       // What the student sees and hears right now: the live scene graph, its description, the line being said, and a frame.
       const live = isSkip(queue.current) ? undefined : queue.current;
-      const state = live ? applyEventsAt(live.scene, live.timeline, localTime.current) : null;
+      const filmObjects = live?.film ? filmVisibleRef.current?.(localTime.current) ?? [] : undefined;
+      const filmDescription = filmObjects?.map(({ id, type, state }) =>
+        `${id} (${type})${state ? `: ${state}` : ""}`.slice(0, 240)).join("\n").slice(0, 4000);
+      const state = live && !live.film ? applyEventsAt(live.scene, live.timeline, localTime.current) : null;
       const context = buildTutorContext({
-        objects: live && state ? visibleObjects(live.scene, state) : [],
+        objects: filmObjects ?? (live && state ? visibleObjects(live.scene, state) : []),
         transcript: transcriptUntil(lines, t), section, priorQuestions: threads.map(x => x.title),
-        sceneDescription: live && state ? describeScene(live.scene, state) : undefined,
+        sceneDescription: filmDescription ?? (live && state ? describeScene(live.scene, state) : undefined),
         nowSaying: nowSayingAt(lines, t),
         currentPassages: currentPassageIds(scenes, t).flatMap(id => passages.find(p => p.id === id)?.markdown ?? []),
       });
-      const image = (await snapshotRef.current?.().catch(() => null)) ?? undefined;
+      const image = (await (live?.film ? filmSnapshotRef : snapshotRef).current?.().catch(() => null)) ?? undefined;
       const r = await ask({ question, context, provider, history: base.messages, image });
-      annotateRef.current?.(r.annotations);
+      if (queue.current === live) annotate(r.annotations);
       thread = { ...thread, messages: [...thread.messages, { role: "tutor", text: r.answer, at: Date.now() }] };
     } catch (e) {
       devlog(`tutor failed ${String(e)}`);
@@ -395,6 +413,19 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     return r;
   });
   const fullscreen = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  const sceneIndex = current ? scenes.indexOf(current) : -1;
+  const previousScene = sceneIndex > 0 ? scenes.slice(0, sceneIndex).reverse().find(s => !isSkip(s)) : undefined;
+  const nextScene = sceneIndex >= 0 ? scenes[sceneIndex + 1] : undefined;
+  const outgoingFilm = current?.film && presentedFilm !== current && presentedFilm && scenes.includes(presentedFilm)
+    ? presentedFilm : null;
+  const filmStages = [
+    outgoingFilm,
+    current?.film ? current : null,
+    !outgoingFilm && nextScene?.film ? nextScene : null,
+  ];
+  useEffect(() => {
+    if (!current?.film) setPresentedFilm(null);
+  }, [current]);
   const waiting = !current && !error;
   const p = barDuration ? time / barDuration * 100 : 0;
   const toggle = playing ? pause : play;
@@ -459,7 +490,15 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
           <div data-testid="video" onClick={canPlay && !activeCp ? toggle : undefined}
             className={`relative aspect-video w-full overflow-hidden bg-bg ${canPlay && !activeCp ? "cursor-pointer" : ""}`}>
             {isSkip(current) && <SkipCard />}
-            {current && !isSkip(current) && <Stage previous={scenes.slice(0, scenes.findIndex(s => s.sceneId === current.sceneId)).reverse().find(s => !isSkip(s))} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotateRef={annotateRef} timeRef={localTime} snapshotRef={snapshotRef} />}
+            {current && !current.film && !isSkip(current) && <Stage previous={previousScene?.film ? undefined : previousScene} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotateRef={annotateRef} timeRef={localTime} snapshotRef={snapshotRef} />}
+            {filmStages.map(s => s?.film && <FilmStage key={s.sceneId} film={s.film}
+              hidden={s !== current && s !== outgoingFilm}
+              {...(s === current ? {
+                drawRef: filmDrawRef, annotateRef: filmAnnotateRef, timeRef: localTime,
+                snapshotRef: filmSnapshotRef, visibleRef: filmVisibleRef, isPlaying: () => queue.playing,
+                onPresented: () => { setPresentedFilm(s); captureThumb(sceneIndex); },
+                onError: (err: unknown) => { queue.pause(); setError(plainError(err)); },
+              } : {})} />)}
             {waiting && <Loading percent={generationPercent} progress={progress} />}
             {buffering && current && !activeCp && <Loading percent={generationPercent} progress={progress} compact />}
             {error && <div className="absolute inset-0 grid place-items-center p-6 text-center">
