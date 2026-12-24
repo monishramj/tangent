@@ -16,7 +16,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 ## Packaging: one downloadable app
 - Goal: a single installer. Nothing the user must install or hunt for (no brew, no separate Python, no ollama).
 - Bundle uv, PDFium, and the sidecar project as Tauri resources in `runtime/`. No Python, checkout, package manager, or system PDFium is required on the user’s machine. Python and ML packages are installed into app data on first launch.
-- Large model weights (TTS, VLM, alignment) are NOT in the installer. Download once on first run into the app data dir, with a progress UI and checksum. Small models (PocketTTS English ~225 MB including the Alba preset) may be bundled if installer size allows.
+- Large model weights (TTS, VLM, alignment) are NOT in the installer. Download once on first run into the app data dir, with a progress UI and checksum. Small models may be bundled if installer size allows.
 - Licence limits what we bundle: Marker weights are restricted (no bundle, opt-in only); Docling is MIT and can ship.
 - Packaged builds never fall back to a developer checkout or PATH uv. Development still resolves `uv` from PATH and runs `uv run --project sidecar python -m tangent_sidecar`; `TANGENT_SIDECAR_DIR` remains a dev override.
 - PDFium is resolved from `TANGENT_PDFIUM` (explicit override), then bundled `runtime/libpdfium.dylib`, `runtime/pdfium.dll`, or `runtime/libpdfium.so`. Dev/tests can still use pypdfium2’s copy in a checkout venv. There is no system-library search.
