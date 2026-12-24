@@ -89,7 +89,8 @@ const RADIUS = 56, CIRCLE: XY[] = steps(48).slice(0, -1).map(k => [Math.cos(k * 
 // ---- face
 
 /** `ring` 0..1 turns a feature into a piece of a turning ring: his loading face. */
-type Ring = { k: number; at: number; span: number; radius: number; /** half width at its back and front end */ fat: XY };
+type Ring = { k: number; at: number; span: number };
+const RING = 31, RING_LINE = 4.6;
 /** The feature first gathers into a dot where it is, then runs out to the ring and stretches along it. */
 function toRing(at: number[][], cx: number, cy: number, ring: Ring): number[][] {
   const dot = smooth(cl(ring.k / .4)), run = smooth(cl((ring.k - .35) / .65)), n = at.length - 1, c = Math.cos(ring.at), i = Math.sin(ring.at);
@@ -97,8 +98,8 @@ function toRing(at: number[][], cx: number, cy: number, ring: Ring): number[][] 
     const u = -Math.cos(Math.PI * j / n), w = Math.sin(Math.PI * j / n);
     if (!run) return [cx + u * 4.8, cy, 0, w * 4.8].map((v, m) => mix(p[m], v, dot));
     // A line with round ends, laid along the ring (whose middle is his face's middle, 3 above 0).
-    const R = ring.radius, r = mix(4.8, u < 0 ? ring.fat[0] : ring.fat[1], run), L = R * ring.span / 2 * run, along = u * (L + r), past = cl((Math.abs(along) - L) / r);
-    const a = ring.at + along / R, half = mix(r, mix(4.8, mix(ring.fat[0], ring.fat[1], cl(along / (L || 1) / 2 + .5)), run), 1 - past) * Math.sqrt(1 - past * past);
+    const R = RING, r = mix(4.8, RING_LINE, run), L = R * ring.span / 2 * run, along = u * (L + r), past = cl((Math.abs(along) - L) / r);
+    const a = ring.at + along / R, half = r * Math.sqrt(1 - past * past);
     return [mix(cx, c * R, run) + (Math.cos(a) - c) * R, mix(cy, i * R - 3, run) + (Math.sin(a) - i) * R, -Math.cos(a) * half, -Math.sin(a) * half];
   });
 }
@@ -127,7 +128,7 @@ function mouth(m: Mouth, ring?: Ring): Shape[] {
   return [{ tone: "ink", points: [...at.map(([x, y, ox, oy]) => [x - ox, y - oy] as XY), ...at.reverse().map(([x, y, ox, oy]) => [x + ox, y + oy] as XY)] }];
 }
 /** The three rings are for his far eye, his near eye and his mouth. */
-export type Loading = (Ring | undefined)[];
+type Loading = Ring[];
 /** His head alone, around 0,0. `load` gathers the face into a turning ring. */
 export function drawHead(face: Face, load?: Loading): Shape[] {
   const y = EYE_Y + face.y;
@@ -334,22 +335,12 @@ export function act(a: Acting): { pose: Pose; flip: boolean } {
 
 // ---- loading: his face alone, around 0,0 (about 116 wide)
 
-/** Turning forms his eyes and mouth can take; `spin` in radians, `k` how far they are from being a face. */
-export const SPINNERS = {
-  thirds: (k: number, spin: number) => [2, 0, 1].map(i => ({ k, at: spin + i * TAU / 3 - .7, span: 1.35, radius: 27, fat: [4.4, 4.4] as XY })),
-  rim: (k: number, spin: number) => [2, 0, 1].map(i => ({ k, at: spin + i * TAU / 3 - .7, span: 1.55, radius: 41, fat: [4.6, 4.6] as XY })),
-  stretch: (k: number, spin: number) => [2, 0, 1].map(i => ({ k, at: spin * .8 + i * TAU / 3 - .7, span: 1.05 + Math.sin(spin * 1.1) * .75, radius: 31, fat: [4.6, 4.6] as XY })),
-  comet: (k: number, spin: number) => [1, 0, 2].map(i => ({ k, at: spin * 1.1 - .7 - i * 1.3, span: 1.42, radius: 30, fat: [[4, 6.4], [2.1, 4.2], [.4, 2.3]][i] as XY })),
-  dots: (k: number, spin: number) => [1, 0, 2].map(i => ({ k, at: spin * 1.05 - .7 - i * .62, span: 0, radius: 30, fat: [[7, 7], [5.4, 5.4], [3.8, 3.8]][i] as XY })),
-  lap: (k: number, spin: number) => [undefined, undefined, { k, at: spin * .95 + Math.PI / 2, span: 1.35, radius: 46, fat: [3.6, 3.6] as XY }],
-};
-export type Spinner = keyof typeof SPINNERS;
-/** His eyes and mouth gather into dots, chase each other round his face, and come back as a smile. */
-export function drawLoading(t: number, style: Spinner = "thirds"): Shape[] {
-  const c = t % 3.4, ring = smooth(cl((c - .5) / .55)) * (1 - smooth(cl((c - 2.5) / .5))), land = Math.max(0, 1 - Math.abs(c - 3.02) / .16) * .04, spin = (c - .5) * 5.4;
-  const smile = c > 2.9 || c < .3, a = spin * .95 + Math.PI / 2, look = style === "lap" ? ring : 0;
-  const face = over(REST.face, { x: look * (Math.cos(a) * 4 - 9), y: look * (Math.sin(a) * 4 - 10), ...both({ dx: look * Math.cos(a) * 1.5, dy: look * Math.sin(a) * 3, ...(smile ? { shut: c > 2.9 ? 1 : 1 - cl(c / .2), bend: 7 } : {}) }) });
-  return drawHead(face, ring ? SPINNERS[style](ring, spin) : undefined).map(s => ({ ...s, points: place(s.points.map(([x, y]) => [x * (1 + land), 50 + (y - 50) * (1 - land)]), 0, 0, Math.sin(ring * Math.PI) * 3) }));
+/** His eyes and mouth gather into dots, chase each other round his face, growing and shrinking, and come back as a smile. */
+export function drawLoading(t: number): Shape[] {
+  const c = t % 3.4, k = smooth(cl((c - .5) / .55)) * (1 - smooth(cl((c - 2.5) / .5))), land = Math.max(0, 1 - Math.abs(c - 3.02) / .16) * .04, spin = (c - .5) * 5.4;
+  const face = c > 2.9 || c < .3 ? over(REST.face, both({ shut: c > 2.9 ? 1 : 1 - cl(c / .2), bend: 7 })) : REST.face;
+  const rings = k ? [2, 0, 1].map(i => ({ k, at: spin * .8 + i * TAU / 3 - .7, span: 1.05 + Math.sin(spin * 1.1) * .75 })) : undefined;
+  return drawHead(face, rings).map(s => ({ ...s, points: place(s.points.map(([x, y]) => [x * (1 + land), 50 + (y - 50) * (1 - land)]), 0, 0, Math.sin(k * Math.PI) * 3) }));
 }
 
 const TONES: Record<Tone, string> = { white: "#F5F5F4", grey: "#C9C9C7", ink: "#0C0C0D", gap: "#0F1011" };
