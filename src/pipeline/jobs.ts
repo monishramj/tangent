@@ -249,7 +249,7 @@ export function videoJobs({ store = tauriJsonStore, videoStore = tauriVideoStore
     if (!job) return;
     const ended = release(id);
     forget(id);
-    if (job.state === "paused" && jobs.every(j => j.state === "waiting")) offer();
+    if (job.state === "paused") offer(); // someone else must be able to wake those that wait behind it
     await ended;
     await store.remove(runDoc(id)).catch(() => {});
   }
