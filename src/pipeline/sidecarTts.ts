@@ -1,4 +1,6 @@
 import { traced } from "../devlog";
+import { Blocked, CLOSING, within } from "../llm/steady";
+import { plainError } from "../plainError";
 import { join, tempDir } from "@tauri-apps/api/path";
 import { z } from "zod";
 
@@ -21,11 +23,32 @@ export type Mood = typeof MOODS[number];
 export type Delivery = { moods?: Mood[]; pauses?: number[][] };
 
 /** Load the narrator while the script is being written, so scene 1 does not wait for it. Never fails a video.
- *  The long limit covers a computer whose setup could not download the voice: the first scene waits for it here. */
+ *  If setup could not download the voice it does so here, reporting as it goes, so the usual limit on silence holds. */
 export async function warmVoice(signal?: AbortSignal) {
   if (signal?.aborted) return;
-  try { await traced<unknown>("sidecar_call", "tts_warm", { method: "tts_warm", params: {}, timeoutMs: 3_600_000 }, signal); } catch { /* the scene's own call reports it */ }
+  try { await traced<unknown>("sidecar_call", "tts_warm", { method: "tts_warm", params: {} }, signal); } catch { /* the scene's own call reports it */ }
 }
+
+let speaking = false;
+const line: { order: number; go: () => void }[] = [];
+/** The narrator speaks one scene at a time, the earliest waiting one first: the viewer needs it soonest. */
+async function takeTurn<T>(order: number, signal: AbortSignal | undefined, work: () => Promise<T>): Promise<T> {
+  if (speaking) await new Promise<void>((resolve, reject) => {
+    const leave = () => { line.splice(line.indexOf(entry), 1); reject(signal!.reason); };
+    const entry = { order, go: () => { signal?.removeEventListener("abort", leave); resolve(); } };
+    line.push(entry);
+    signal?.addEventListener("abort", leave, { once: true });
+  });
+  speaking = true;
+  try { return await work(); } finally {
+    line.sort((a, b) => a.order - b.order); // stable: a rewritten line comes after its first version
+    const next = line.shift();
+    if (next) next.go(); else speaking = false;
+  }
+}
+
+/** Longer than any scene takes; only for a call that is lost on the way (the sidecar has its own limits). */
+const LOST_MS = 30 * 60_000;
 
 /**
  * One WAV per scene: each segment (spoken beat) is synthesized separately and joined with `gapSec` of silence. A list specifies a pause after every beat, including the last.
@@ -42,15 +65,20 @@ export async function sidecarTts(segments: string[], options?: { signal?: AbortS
   const gaps = z.union([gap, z.array(gap).length(segments.length)]).parse(gapSec);
   const outPath = await join(await tempDir(), `tangent-${crypto.randomUUID()}.wav`);
   checkAbort();
-  const response = await traced<unknown>("sidecar_call", "tts_align", {
+  const response = await takeTurn(Number(options?.sceneId.match(/\d+$/)?.[0] ?? 0), options?.signal, () => within(LOST_MS, options?.signal, signal => traced<unknown>("sidecar_call", "tts_align", {
     method: "tts_align",
     params: { segments, out_path: outPath, gap_sec: gaps, ...(options?.moods ? { moods: options.moods } : {}), ...(options?.pauses ? { pauses: options.pauses } : {}) },
     timeoutMs: 300_000,
-  }, options?.signal);
+  }, options?.signal && signal))).catch(e => {
+    checkAbort();
+    // Without a narrator or a disk every scene would fail, and each one costs AI calls.
+    if (/sidecar (stopped|did not start)|No space left|os error (28|112)\b/i.test(String(e))) throw new Blocked(plainError(e).replace("try again", "continue").replace("Try again", "Continue to try again"));
+    if (String(e).includes(CLOSING)) throw new Blocked(CLOSING, true);
+    throw e;
+  });
   checkAbort();
   const audio = alignment.parse(response);
   if (audio.wav_path !== outPath) throw new Error("TTS returned an unexpected WAV path");
   if (audio.segments.length !== segments.length) throw new Error("TTS returned the wrong number of segments");
-  // shortcut: temp WAVs live until OS cleanup; add session cleanup when sessions own saved assets.
   return { wavPath: audio.wav_path, sec: audio.sec, words: audio.words, segments: audio.segments }; // raw path: the player converts it, and save copies it
 }

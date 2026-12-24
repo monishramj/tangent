@@ -10,6 +10,8 @@ const W = 640, H = 360, FILM_W = 1600, FILM_H = 900;
 const urls = new Map<string, string>();
 /** What each video's picture was last tried from, so a failed or finished one is not tried again. */
 const tried = new Map<string, string>();
+/** Deleted videos: a picture still being drawn for one is dropped. */
+const gone = new Set<string>();
 const listeners = new Set<() => void>();
 type Stored = { of: string; url: string };
 export const thumbKey = (videoId: string) => `thumb-${videoId}`;
@@ -71,6 +73,7 @@ export async function prepareThumbs(videos: VideoBundle[], store: JsonStore, sig
       if (signal.aborted) return;
       try {
         url = await draw(scene);
+        if (gone.has(video.id)) continue;
         await store.write(thumbKey(video.id), { of, url } satisfies Stored).catch(() => {});
       } catch (e) { devlog(`thumbnail failed ${video.id}: ${String(e)}`); }
     }
@@ -79,7 +82,7 @@ export async function prepareThumbs(videos: VideoBundle[], store: JsonStore, sig
   }
 }
 export function forgetThumb(videoId: string, store: JsonStore) {
-  urls.delete(videoId); tried.delete(videoId);
+  gone.add(videoId); urls.delete(videoId); tried.delete(videoId);
   void store.remove(thumbKey(videoId)).catch(() => {});
 }
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };

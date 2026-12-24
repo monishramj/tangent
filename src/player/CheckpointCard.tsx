@@ -6,12 +6,12 @@ import BlurText from "@/components/BlurText";
 import ShinyText from "@/components/ShinyText";
 import type { LLMProvider } from "@/llm/provider";
 import { gradeAnswer, type Checkpoint, type Grade } from "@/gen/checkpoints";
-import type { JsonStore } from "@/storage/store";
+import { update, type JsonStore } from "@/storage/store";
 
 export type CheckpointResult = { response: string; correct: boolean; at: number; skipped?: boolean };
 export const results = (s: JsonStore) => ({
   get: async (videoId: string) => (await s.read<Record<string, CheckpointResult>>(`checks-${videoId}`)) ?? {},
-  async put(videoId: string, id: string, r: CheckpointResult) { await s.write(`checks-${videoId}`, { ...(await this.get(videoId)), [id]: r }); },
+  put: (videoId: string, id: string, r: CheckpointResult) => update<Record<string, CheckpointResult>>(s, `checks-${videoId}`, all => ({ ...all, [id]: r })),
 });
 
 /** Optional context a checkpoint can carry (src/gen/checkpoints.ts). Read through this type so the card works either way. */

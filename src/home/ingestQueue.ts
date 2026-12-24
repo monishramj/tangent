@@ -15,9 +15,9 @@ export type IngestItem<T> = {
 /** One worker, including reads requested by opening an existing source.
  * `warn` records a soft, non-blocking issue (e.g. missing preview, untidied titles): the
  * item still finishes `done` and shows a muted note. Only a thrown error marks it `failed`. */
-export function ingestQueue<T>(read: (path: string, report: (progress: LoadProgress) => void, stage: (status: 'tidying' | 'preview', value: T) => void, warn: (message: string) => void) => Promise<T>) {
+export function ingestQueue<T>(read: (path: string, report: (progress: LoadProgress) => void, stage: (status: 'tidying' | 'preview', value: T) => void, warn: (message: string) => void, signal: AbortSignal) => Promise<T>) {
   let items: IngestItem<T>[] = [];
-  let running = false;
+  let running = false, reading: { item: IngestItem<T>; controller: AbortController } | undefined;
   const listeners = new Set<() => void>();
   const pending: { item: IngestItem<T>; resolve: (value: T) => void; reject: (error: unknown) => void }[] = [];
   const publish = () => { items = [...items]; listeners.forEach(fn => fn()); };
@@ -27,9 +27,12 @@ export function ingestQueue<T>(read: (path: string, report: (progress: LoadProgr
     try {
       while (pending.length) {
         const { item, resolve, reject } = pending.shift()!;
+        const controller = new AbortController();
+        reading = { item, controller };
         item.status = 'reading'; publish();
         try {
-          const value = await read(item.path, progress => { item.progress = progress; publish(); }, (status, value) => { item.status = status; item.value = value; publish(); }, message => { item.warning = message; publish(); });
+          const value = await read(item.path, progress => { item.progress = progress; publish(); }, (status, value) => { item.status = status; item.value = value; publish(); }, message => { item.warning = message; publish(); }, controller.signal);
+          controller.signal.throwIfAborted();
           item.value = value; item.status = 'done'; resolve(value);
         } catch (error) {
           item.status = 'failed'; item.error = String(error); reject(error);
@@ -53,24 +56,33 @@ export function ingestQueue<T>(read: (path: string, report: (progress: LoadProgr
     void Promise.resolve().then(drain);
     return item;
   };
+  /** The file left the library: drop its place in the line, or end its reading. */
+  const remove = (path: string) => {
+    items = items.filter(item => item.path !== path);
+    for (const waiting of pending.filter(p => p.item.path === path)) { pending.splice(pending.indexOf(waiting), 1); waiting.reject(new Error('Removed')); }
+    if (reading?.item.path === path) reading.controller.abort();
+    publish();
+  };
   const restore = (path: string, value: T, warning?: string) => {
     if (!items.some(item => item.path === path)) { items = [...items, { path, status: 'done', value, warning, result: Promise.resolve(value) }]; publish(); }
   };
-  return { enqueue, restore, snapshot: () => items, subscribe: (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; } };
+  return { enqueue, remove, restore, snapshot: () => items, subscribe: (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; } };
 }
 
 export type PreparedSource = { ir: IR; sections: SectionRef[] };
 
 /** Every expensive stage stays inside the same FIFO, including explicit retries. */
 export function sourceQueue(store: JsonStore, provider: LLMProvider, savePreview: (path: string, preview: Awaited<ReturnType<typeof pdfPreview>>) => Promise<void>) {
-  const queue = ingestQueue<PreparedSource>(async (path, report, stage, warn) => {
+  const queue = ingestQueue<PreparedSource>(async (path, report, stage, warn, signal) => {
     // Only a failed ingest (loadIr) marks the source Failed; a missing preview or
     // untidied titles are usable (sections/IR exist), so they warn instead of throwing.
-    const ir = await loadIr(path, report, store);
+    const ir = await loadIr(path, report, store, signal);
     const sections = await listSections(ir);
+    signal.throwIfAborted();
     if (isPhotoSource(path) || ir.transcribed) return { ir, sections }; // page/photo titles need no tidying
     stage('tidying', { ir, sections });
     const cleaned = await sectionTitles(sourceFor(path).id, sections, ir, store, provider, true);
+    signal.throwIfAborted();
     const value = { ir, sections: cleaned.sections };
     stage('preview', value);
     const source = sources.get(path);

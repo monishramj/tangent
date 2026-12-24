@@ -16,11 +16,33 @@ export type JsonStore = {
   remove(name: string): Promise<void>;
 };
 
+const turns = new WeakMap<object, Map<string, Promise<unknown>>>();
+/** Run `work` once everything asked for earlier under the same owner and key has ended. */
+export function inTurn<T>(owner: object, key: string, work: () => Promise<T>): Promise<T> {
+  let mine = turns.get(owner);
+  if (!mine) turns.set(owner, mine = new Map());
+  const run = (mine.get(key) ?? Promise.resolve()).then(() => work());
+  const ended = run.then(() => {}, () => {});
+  mine.set(key, ended);
+  void ended.then(() => { if (mine.get(key) === ended) mine.delete(key); });
+  return run;
+}
+
+// Rust reads and writes on several threads, so the calls for one document are sent one after the other.
+const disk = {};
 export const tauriJsonStore: JsonStore = {
-  read: <T>(name: string) => invoke<T | null>("store_read", { name }),
-  write: (name, value) => invoke("store_write", { name, value }),
-  remove: name => invoke("store_delete", { name }),
+  read: <T>(name: string) => inTurn(disk, name, () => invoke<T | null>("store_read", { name })),
+  write: (name, value) => inTurn(disk, name, () => invoke("store_write", { name, value })),
+  remove: name => inTurn(disk, name, () => invoke("store_delete", { name })),
 };
+
+/** Change part of a document. Everything that reads one to write it back goes through here, so no change is lost. */
+export const update = <T>(store: JsonStore, name: string, change: (now: T | null) => T): Promise<T> =>
+  inTurn(store, name, async () => {
+    const next = change(await store.read<T>(name));
+    await store.write(name, next);
+    return next;
+  });
 
 export function memoryJsonStore(seed: Record<string, unknown> = {}): JsonStore & { data: Map<string, unknown> } {
   const data = new Map(Object.entries(seed));
@@ -50,5 +72,6 @@ export const irCache = (s: JsonStore) => ({
 
 export const threads = (s: JsonStore) => ({
   list: async (videoId: string) => (await s.read<Thread[]>(`threads-${videoId}`)) ?? [],
-  save: (videoId: string, all: Thread[]) => s.write(`threads-${videoId}`, all),
+  /** Put one thread first, leaving the others as they are on disk by now. */
+  put: (videoId: string, thread: Thread) => update<Thread[]>(s, `threads-${videoId}`, all => [thread, ...(all ?? []).filter(t => t.id !== thread.id)]),
 });

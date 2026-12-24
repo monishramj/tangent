@@ -18,6 +18,8 @@ export type VideoBundle = {
     also?: { id: string; pdfPath: string; sectionId: string; sectionTitle: string }[];
   };
   scenes: StoredScene[];
+  /** While it is being made: scenes that finished before an earlier one did. Never played until that one is there. */
+  ahead?: StoredScene[];
   checkpoints?: Checkpoint[];
   detail?: DetailLevel; // how granular the script was (overview … complete)
 };
@@ -39,7 +41,8 @@ export const tauriVideoStore: VideoStore = {
 /** In-memory stand-in with the same contract (audioFile resolved to videos/<id>/<sceneId>.wav). */
 export function fakeVideoStore(seed: VideoBundle[] = []): VideoStore & { bundles: Map<string, VideoBundle> } {
   const bundles = new Map(seed.map(b => [b.id, b]));
-  const resolved = (b: VideoBundle): VideoBundle => structuredClone({ ...b, scenes: b.scenes.map(s => ({ ...s, audioFile: `/data/videos/${b.id}/${s.sceneId}.wav` })) });
+  const inside = (id: string) => (s: StoredScene) => ({ ...s, audioFile: `/data/videos/${id}/${s.sceneId}.wav` });
+  const resolved = (b: VideoBundle): VideoBundle => structuredClone({ ...b, scenes: b.scenes.map(inside(b.id)), ...(b.ahead ? { ahead: b.ahead.map(inside(b.id)) } : {}) });
   return {
     bundles,
     async save(b) { const r = resolved(b); bundles.set(b.id, r); return structuredClone(r); },
@@ -81,6 +84,12 @@ export function recordStream(stream: AsyncIterable<PipelineEvent>, meta: { id?: 
   })();
 }
 
+/** Checkpoints count the scenes that were planned. Where one was never made, move them to the scenes that are here. */
+function checkpointsIn({ scenes, checkpoints }: VideoBundle) {
+  if (!scenes.every(s => /^scene-\d+$/.test(s.sceneId))) return checkpoints;
+  return checkpoints?.map(c => ({ ...c, afterScene: scenes.findIndex(s => s.sceneId === `scene-${c.afterScene + 1}`) })).filter(c => c.afterScene >= 0);
+}
+
 /** Stored scenes as pipeline events: no LLM, no TTS. */
 export async function* replayStream(b: VideoBundle, gifSearch?: GifSearch | null): AsyncGenerator<PipelineEvent> {
   let search: Promise<GifSearch | null> | undefined;
@@ -100,5 +109,6 @@ export async function* replayStream(b: VideoBundle, gifSearch?: GifSearch | null
     }
     yield { type: "scene", sceneId: s.sceneId, scene, timeline: s.timeline, wavPath: s.audioFile, generationMs: 0, ...(s.film ? { film: s.film } : {}), ...(s.factCheck ? { factCheck: s.factCheck } : {}), ...(s.passages ? { passages: s.passages } : {}), ...(s.passageIds ? { passageIds: s.passageIds } : {}), ...(s.sourceIds?.length ? { sourceIds: s.sourceIds } : {}) };
   }
-  if (b.checkpoints?.length) yield { type: "checkpoints", items: b.checkpoints };
+  const items = checkpointsIn(b);
+  if (items?.length) yield { type: "checkpoints", items };
 }
