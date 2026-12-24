@@ -3,7 +3,7 @@ import sys
 from typing import Any, NotRequired, TypedDict
 
 from .limits import apply_limits, start_watchdog
-from .tts import tts_align
+from .tts import tts_align, tts_warm
 from .ingest import ingest_pdf, pdf_info, list_sections, section_text, repair_sections, enrich_formulas
 
 
@@ -19,7 +19,7 @@ class Response(TypedDict):
     error: NotRequired[str]
 
 
-HANDLERS = {"ping": lambda params: "pong", "tts_align": tts_align,
+HANDLERS = {"ping": lambda params: "pong", "tts_align": tts_align, "tts_warm": tts_warm,
             "ingest_pdf": ingest_pdf, "list_sections": list_sections,
             "section_text": section_text, "repair_sections": repair_sections, "pdf_info": pdf_info,
             "enrich_formulas": enrich_formulas}

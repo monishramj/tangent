@@ -1,11 +1,9 @@
-import { knob } from "../devmode/knobs";
 import { traced } from "../devlog";
 import { join, tempDir } from "@tauri-apps/api/path";
 import { z } from "zod";
 
 /** Silence the sidecar puts after every beat but the last (s). Scene-to-scene pauses come from SceneQueue.gapSec. */
 export const BEAT_GAP_SEC = 0.45;
-const voice = knob("voice.name", "alba", { group: "Voice", label: "Voice", help: "A PocketTTS voice name; an unknown one makes scenes fail." });
 
 const gap = z.number().min(0).max(5);
 const span = z.object({ start: z.number().nonnegative(), end: z.number().nonnegative() });
@@ -16,12 +14,25 @@ const alignment = z.object({
   segments: z.array(span).min(1),
 });
 
+/** How each line is said. The sidecar picks the narrator (Caramel-2 or NeuTTS) and gives it these. */
+export const MOODS = ["calm", "curious", "confident", "amused", "serious"] as const;
+export type Mood = typeof MOODS[number];
+/** `pauses[i]` lists the words of segment i (by position) that get a short pause after them. */
+export type Delivery = { moods?: Mood[]; pauses?: number[][] };
+
+/** Load the narrator while the script is being written, so scene 1 does not wait for it. Never fails a video.
+ *  The long limit covers a computer whose setup could not download the voice: the first scene waits for it here. */
+export async function warmVoice(signal?: AbortSignal) {
+  if (signal?.aborted) return;
+  try { await traced<unknown>("sidecar_call", "tts_warm", { method: "tts_warm", params: {}, timeoutMs: 3_600_000 }, signal); } catch { /* the scene's own call reports it */ }
+}
+
 /**
  * One WAV per scene: each segment (spoken beat) is synthesized separately and joined with `gapSec` of silence. A list specifies a pause after every beat, including the last.
  * Returns word times and each segment's {start, end} on the WAV's clock.
  * Temp WAVs are played through the scoped Tauri asset protocol (SceneQueue converts the path).
  */
-export async function sidecarTts(segments: string[], options?: { signal?: AbortSignal; sceneId: string; gapSec?: number | number[] }) {
+export async function sidecarTts(segments: string[], options?: { signal?: AbortSignal; sceneId: string; gapSec?: number | number[] } & Delivery) {
   const checkAbort = () => {
     if (options?.signal?.aborted) throw new DOMException("TTS aborted", "AbortError");
   };
@@ -33,7 +44,7 @@ export async function sidecarTts(segments: string[], options?: { signal?: AbortS
   checkAbort();
   const response = await traced<unknown>("sidecar_call", "tts_align", {
     method: "tts_align",
-    params: { segments, out_path: outPath, voice: voice(), gap_sec: gaps },
+    params: { segments, out_path: outPath, gap_sec: gaps, ...(options?.moods ? { moods: options.moods } : {}), ...(options?.pauses ? { pauses: options.pauses } : {}) },
     timeoutMs: 300_000,
   }, options?.signal);
   checkAbort();

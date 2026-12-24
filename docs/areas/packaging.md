@@ -23,7 +23,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 
 ### First-launch bootstrap (step 20)
 - `bootstrap.rs` opens a separate accessible setup window before exposing the main window. It says **about 2–3 GB**, provides Set up / Cancel / Resume, and shows indeterminate progress by real phase rather than invented byte percentages. Closing setup quits safely. After that window hands off, the main window's first screen checks Claude Code (`launch_checks` on the main capability only).
-- Bundled uv first runs `python install 3.12`, then `sync --frozen --no-dev --python 3.12 --managed-python --project <resources>/runtime/sidecar`. Environment, managed Python, download cache, log, and later Hugging Face weights stay under `<app data>/runtime/{env,python,cache,setup.log,models}`. Model weights still download lazily when their tools first run; no models run during bootstrap.
+- Bundled uv first runs `python install 3.12`, then `sync --frozen --no-dev --python 3.12 --managed-python --project <resources>/runtime/sidecar`. Environment, managed Python, download cache, log, and later Hugging Face weights stay under `<app data>/runtime/{env,python,cache,setup.log,models}`. The narrator is downloaded in setup; other model weights still download when their tools first run. No models run during bootstrap.
 - A matching `complete` marker **and** interpreter are required before sidecar calls. The marker fingerprints the project, lock, and bootstrap Python version; it is written by atomic rename only after successful sync. Stale markers are removed before retry. Partial envs and uv cache remain reusable after interruption, cancellation, failure, or relaunch. No user content is deleted.
 - Each phase retries up to three times; uv also retries HTTP failures three times. Final errors show a Retry/Resume action and point to `setup.log`. Cancel terminates the installer process tree and never writes completion. One setup runs per app instance.
 - Installer downloads/installs/builds have concurrency caps (2/2/1). Unix installer runs at nice 10 in a process group with an app-PID watchdog; Windows uses a kill-on-close Job Object with below-normal priority and no console. Runtime Python keeps the latest shared thread/job caps, separate ingest work-class priorities, parent watchdog, process-group cleanup, and no mid-job respawn. Windows runtime lifecycle hardening remains step 21.
@@ -42,7 +42,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 ```ts
 type RuntimeSetup = {
   status: 'needed' | 'installing' | 'retrying' | 'cancelled' | 'failed' | 'complete';
-  phase: 'python' | 'packages';
+  phase: 'python' | 'packages' | 'voice';
   attempt: number;       // 1–3 while running; 0 for initial/final snapshots
   downloadGb: [2, 3];    // estimate, not measured transferred bytes
   message: string;      // user-facing phase, error, or resume guidance
@@ -66,6 +66,9 @@ Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-
 - Merged (2026-11-10, via `review/merge-all`): the audio fix, the Settings side panel + file-based secrets, PocketTTS replacing Kokoro, and the homepage dev design pages (`src/dev/home-design*`).
 
 ## Log
+- 2026-12-24 Setup has a third phase, `voice`: `python -m tangent_sidecar.voices` downloads the narrator (Caramel 2.39 GB + aligner 1.26 GB on Apple Silicon, NeuTTS 80 MB elsewhere) with byte progress and resume. Files are pinned by size and SHA-256 in `voice-assets.json`. If it fails three times setup still finishes, and the first video downloads the rest.
+  NeuTTS's model page needs an account, so `scripts/prepare-voice.py` packs it as a release asset the owner uploads (docs/release.md).
+  Neither narrator installs on Intel Macs (no wheels), and torch 2.15 has none either, so setup already failed there. Evidence: 9 bootstrap tests, a real interrupted and resumed Caramel download. Not verified: a packaged app, Windows, Linux.
 - 2026-11-18 First launch and Settings check the selected CLI without model calls. Claude uses `auth status --json`; Codex uses `login status`.
   Claude uses empty tools/settings, strict MCP, disabled slash commands and no session persistence in an empty cwd.
   Codex exec uses read-only and no approvals, ignores user config/rules, disables shell, file-image tools, hooks, MCP, plugins, apps, web and agent features, and uses ephemeral sessions.

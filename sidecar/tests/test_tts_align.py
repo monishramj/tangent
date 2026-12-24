@@ -2,8 +2,6 @@ import json
 import sys
 import time
 import wave
-from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -12,72 +10,60 @@ from tangent_sidecar import handle, main
 
 @pytest.fixture
 def models(monkeypatch):
-    import torch
-    from tangent_sidecar import tts
+    """A narrator that says every line in one second, half a second per word."""
+    import numpy as np
+    from tangent_sidecar import tts, voices
 
-    calls = {"tts_load": 0, "align_load": 0, "voices": [], "texts": []}
+    calls = {"loads": 0, "lines": []}
 
-    class TTSModel:
-        sample_rate = 24000
+    class Narrator:
+        def __init__(self):
+            calls["loads"] += 1
 
-        @classmethod
-        def load_model(cls):
-            calls["tts_load"] += 1
-            return cls()
-
-        def get_state_for_audio_prompt(self, voice):
-            calls["voices"].append(voice)
-            return voice
-
-        def generate_audio(self, state, text):
-            assert not torch.is_inference_mode_enabled()
+        def say(self, text, mood, pauses):
             print("model diagnostic")
-            assert state in ("alba", "vera")
-            calls["texts"].append(text)
-            return torch.zeros(24000)
+            calls["lines"].append((text, mood, pauses))
+            times = [{"word": w, "start": .02 + .24 * k, "end": .2 + .24 * k} for k, (w, _) in enumerate(voices.tokens(text))]
+            return np.zeros(48000, dtype=np.float32), times
 
-    def get_model():
-        calls["align_load"] += 1
-        return lambda wav: (torch.zeros((1, 50, 2)), None)
-
-    def align(emission, tokens):
-        calls.setdefault("tokens", []).append(tokens)
-        return [[SimpleNamespace(start=1 + 12 * i, end=10 + 12 * i + (8 if i else 0))] for i in range(len(tokens))]
-
-    import torchaudio
-    monkeypatch.setitem(sys.modules, "pocket_tts", SimpleNamespace(TTSModel=TTSModel))
-    monkeypatch.setattr(torchaudio.pipelines, "MMS_FA", SimpleNamespace(
-        sample_rate=16000, get_model=get_model,
-        get_tokenizer=lambda: lambda words: words, get_aligner=lambda: align,
-    ))
-    tts._load_tts.cache_clear()
-    tts._load_voice.cache_clear()
-    tts._load_aligner.cache_clear()
+    monkeypatch.setattr(voices, "choose", lambda: ("neutts", "test"))
+    monkeypatch.setattr(voices, "Neutts", Narrator)
+    monkeypatch.setattr(voices, "_current", None)
+    voices._say.cache_clear()
     yield calls
-    tts._load_tts.cache_clear()
-    tts._load_voice.cache_clear()
-    tts._load_aligner.cache_clear()
+    if tts._idle:
+        tts._idle.cancel()
 
 
-def test_rpc_wav_alignment_and_warm_models(models, tmp_path):
-    paths = [tmp_path / "first.wav", tmp_path / "second.wav", tmp_path / "third.wav"]
-    for i, path in enumerate(paths):
-        params = {"text": "Hello, !!! world!", "out_path": str(path)}
-        if i == 2:
-            params["voice"] = "vera"
-        result = handle({"id": i, "method": "tts_align", "params": params})
+def test_rpc_wav_word_times_and_warm_models(models, tmp_path):
+    assert handle({"id": 0, "method": "tts_warm", "params": {}}) == {"id": 0, "result": "ready"}
+    for i in range(3):
+        path = tmp_path / f"{i}.wav"
+        result = handle({"id": i, "method": "tts_align", "params": {"text": "Hello, !!! world!", "out_path": str(path)}})
         assert result == {"id": i, "result": {
             "wav_path": str(path), "sec": 1.0,
-            "words": [{"word": "Hello,", "start": 0.02, "end": 0.2},
-                      {"word": "world!", "start": 0.26, "end": 0.6}],
+            "words": [{"word": "Hello,", "start": 0.02, "end": 0.2}, {"word": "world!", "start": 0.26, "end": 0.44}],
             "segments": [{"start": 0.0, "end": 1.0}],
         }}
         with wave.open(str(path)) as wav:
-            assert (wav.getframerate(), wav.getnframes(), wav.getnchannels()) == (24000, 24000, 1)
-    assert models["tts_load"] == models["align_load"] == 1
-    assert models["voices"] == ["alba", "vera"]
-    assert models["texts"] == ["Hello, !!! world!"] * 3
-    assert models["tokens"] == [["hello", "world"]] * 3
+            assert (wav.getframerate(), wav.getnframes(), wav.getnchannels()) == (48000, 48000, 1)
+    assert models["loads"] == 1
+    assert models["lines"] == [("Hello, !!! world!", "calm", ())]  # the same line is not said twice
+
+
+def test_moods_and_pauses_reach_the_narrator_and_a_quiet_spell_frees_it(models, tmp_path):
+    from tangent_sidecar import tts, voices
+    result = handle({"id": 1, "method": "tts_align", "params": {
+        "segments": ["Wait, look closer.", "It fell."], "moods": ["curious", "amused"], "pauses": [[0], []],
+        "out_path": str(tmp_path / "x.wav")}})
+    assert "error" not in result
+    assert models["lines"] == [("Wait, look closer.", "curious", (0,)), ("It fell.", "amused", ())]
+    tts._speaking.acquire()
+    tts._unload()  # never in the middle of a scene
+    assert voices._current is not None
+    tts._speaking.release()
+    tts._unload()
+    assert voices._current is None
 
 
 def test_segments_get_gaps_and_offset_alignment(models, tmp_path):
@@ -89,10 +75,8 @@ def test_segments_get_gaps_and_offset_alignment(models, tmp_path):
     assert result["segments"] == [{"start": 0.0, "end": 1.0}, {"start": 1.5, "end": 2.5}]
     assert [w["word"] for w in result["words"]] == ["Hello", "world.", "Again,", "times."]
     assert [w["start"] for w in result["words"]] == [0.02, 0.26, 1.52, 1.76]
-    assert models["texts"] == ["Hello world.", "Again, 42 times."]
-    assert models["tokens"] == [["hello", "world"], ["again", "times"]]
     with wave.open(str(path)) as wav:
-        assert wav.getnframes() == 60000
+        assert wav.getnframes() == 120000
 
 
 def test_default_gap(models, tmp_path):
@@ -101,22 +85,14 @@ def test_default_gap(models, tmp_path):
     assert result["segments"][1]["start"] == 1.45
 
 
-def test_unexpected_sample_rate_is_rejected(models, monkeypatch, tmp_path):
-    monkeypatch.setattr(sys.modules["pocket_tts"].TTSModel, "sample_rate", 22050)
-    path = tmp_path / "wrong-rate.wav"
-    reply = handle({"id": 1, "method": "tts_align", "params": {
-        "text": "Hello world.", "out_path": str(path)}})
-    assert "Expected 24000 Hz TTS audio, got 22050" in reply["error"]
-    assert models["align_load"] == 0
-    assert not path.exists()
-
-
 @pytest.mark.parametrize("params", [
     {}, {"text": "", "out_path": "x.wav"},
     {"text": 42, "out_path": "x.wav"}, {"text": "123 !!!", "out_path": "x.wav"},
     {"text": "hello", "out_path": ""}, {"text": "hello", "out_path": 42},
-    {"text": "hello", "out_path": "x.wav", "voice": None},
-    {"text": "hello", "out_path": "x.wav", "voice": ""}, None,
+    {"text": "hello <p:900> there", "out_path": "x.wav"}, {"text": "(whisper) hello", "out_path": "x.wav"}, None,
+    {"segments": ["hello"], "out_path": "x.wav", "moods": ["angry"]}, {"segments": ["hello"], "out_path": "x.wav", "moods": []},
+    {"segments": ["hello there"], "out_path": "x.wav", "pauses": [[1]]}, {"segments": ["hello there"], "out_path": "x.wav", "pauses": [[-1]]},
+    {"segments": ["hello there"], "out_path": "x.wav", "pauses": [["0"]]}, {"segments": ["hello there"], "out_path": "x.wav", "pauses": []},
     {"segments": [], "out_path": "x.wav"}, {"segments": "hello", "out_path": "x.wav"},
     {"segments": ["hello", ""], "out_path": "x.wav"}, {"segments": ["hello", "123"], "out_path": "x.wav"},
     {"segments": ["hello"], "out_path": "x.wav", "gap_sec": -1},
@@ -125,8 +101,8 @@ def test_unexpected_sample_rate_is_rejected(models, monkeypatch, tmp_path):
     {"segments": ["hello"], "out_path": "x.wav", "gap_sec": 99},
 ])
 def test_invalid_params_do_not_load_models(monkeypatch, params):
-    from tangent_sidecar import tts
-    monkeypatch.setattr(tts, "_load_tts", lambda: pytest.fail("loaded models for invalid params"))
+    from tangent_sidecar import voices
+    monkeypatch.setattr(voices, "narrator", lambda: pytest.fail("loaded models for invalid params"))
     result = handle({"id": 8, "method": "tts_align", "params": params})
     assert result["id"] == 8 and "error" in result
 
@@ -150,7 +126,7 @@ def test_json_lines_keeps_stdout_clean_and_recovers(models, tmp_path, monkeypatc
 
 @pytest.mark.slow
 def test_real_tts_align(tmp_path):
-    text = (Path(__file__).resolve().parents[2] / "spikes/tts/script.txt").read_text().splitlines()[0]
+    text = "A scout cell swallows that piece, carries it to a lymph node, and holds bits of it up for inspection."
     started = time.perf_counter()
     reply = handle({"id": 1, "method": "tts_align", "params": {
         "text": text, "out_path": str(tmp_path / "real.wav"),
@@ -180,9 +156,9 @@ def test_list_gaps_are_in_the_wav_but_outside_speech_spans(models, tmp_path):
     ]
     assert [word["start"] for word in result["words"]] == [0.02, 1.52, 2.52]
     with wave.open(str(path)) as wav:
-        assert wav.getnframes() == 156000
-        wav.setpos(84000)
-        assert wav.readframes(72000) == bytes(72000 * wav.getsampwidth())
+        assert wav.getnframes() == 312000
+        wav.setpos(168000)
+        assert wav.readframes(144000) == bytes(144000 * wav.getsampwidth())
 
 
 @pytest.mark.parametrize("gap", [[], [0, 0], [True], [-1], [6], ["0.5"], [float("nan")], [float("inf")]])

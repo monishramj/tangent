@@ -11,7 +11,8 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Local cache of hits + a **banned list** (blocked gifs/terms). Gifs render framed in the style pack (vignette/frame), not raw.
 
 ### Voices (open source, local)
-- **Current choice: PocketTTS `alba`** (MIT code, CC-BY-4.0 weights), local CPU synthesis. Selected in the narration comparison; MMS_FA still supplies word timestamps.
+- **Current choice (2026-12-24, by the owner's ear):** Caramel-2, female, on Apple Silicon; NeuTTS Mini 1 in five moods recorded from Caramel everywhere else. `voices.choose` in the sidecar is the only place that decides. Details: `sidecar/contract/README.md`.
+- The script gives each beat a mood and may quote words a pause follows (`film.mood`, `film.pauses`). Pauses travel as word positions (`deliveryOf`), never inside the text, so they cannot be spoken or captioned.
 - Narration is generated ahead of playback, so it only needs to beat real time on average.
 - **Candidates to benchmark on the M4 Max:**
   - **Chatterbox Turbo** (MIT, 350M): expressive, voice cloning, paralinguistic tags, top open-weight model on TTS Arena; ~1.1× real time on an M4 GPU, which is tight for streaming. Outputs are watermarked (irrelevant for personal use).
@@ -74,6 +75,9 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-24 New narrators: Caramel-2 (16 steps, one take) with a line check, NeuTTS Mini 1 as the fallback, moods and pauses from the script, narrator loaded while the script is written, repeated lines reused.
+  Measured on the M4 Max (4 threads, nice 10): Caramel 0.46 s of work per second of speech, 0.52-0.58 with the check and retries, 3.6 GB; NeuTTS 0.035, 0.66 GB. About a quarter of Caramel takes fail the check; spoken maths fails more often than prose.
+  The aligner cannot hear number words (its training text had none), so numbers are not checked. Not verified: any listening, Windows, Linux, 8 GB Macs.
 - 2026-12-24 The faster start is on by default (owner's decision): opening scenes of 25, 25, 35 and 50 s, drawings beside the cue sheet, voice and cues during the fact check, visual checks only when they fit before playback. First scene in 35-54 s in test runs, down from 100-125 s.
   Known: maths openings skip rise over run, one label was cut off, and a very short film can pause about 5 s before scene 2. Not verified: the real app.
 - 2026-12-23 The script step now defaults to Sonnet too (owner's decision): Haiku only for drawings, checks and repairs. Not timed in this mix yet.

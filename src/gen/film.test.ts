@@ -5,7 +5,7 @@ import type { LLMProvider } from "../llm/provider";
 import { supportSet } from "./grounding";
 import type { FilmTools } from "../film/inspect";
 import { streamVideo, type PipelineEvent } from "../pipeline/streamVideo";
-import { applyEdits, describePieces, filmTiming, fitDrawingLayout, finishFilm, generateFilmScript, inventedNumbers, neverShow, rampSceneSeconds, targetScenes, tidySheet } from "./film";
+import { applyEdits, deliveryOf, describePieces, filmTiming, fitDrawingLayout, finishFilm, generateFilmScript, inventedNumbers, neverShow, rampSceneSeconds, targetScenes, tidySheet } from "./film";
 
 const art = `<svg id="block" viewBox="0 0 120 120" data-spots="top:60,0"><g id="block-lid"><rect x="0" y="0" width="120" height="20" fill="#F5F5F4"/></g><rect x="0" y="20" width="120" height="100" fill="#F5F5F4"/></svg>`;
 const line = (say: string, extra = {}) => ({ say, treatment: "process", see: "the block", breath: 0.5, during_breath: "it rests", ...extra });
@@ -70,6 +70,23 @@ describe("numbers on screen", () => {
     expect(neverShow('PLACE\nmath m 1 2 90 "14"\nSTEPS\n1 "a b" show m\n1 end+0.2 show k m at t.top\n2 "c" morph e m\n2 "c" hide m', ["m"]))
       .toBe('PLACE\nmath m 1 2 90 "14"\nSTEPS\n1 end+0.2 show k at t.top\n2 "c" hide m');
   });
+});
+
+it("turns moods and quoted pauses into delivery, never into words", () => {
+  const plan = { treatment: "drawing", breath: 1, duringBreath: "" };
+  const beats = [
+    { say: "The gap, x^2 wide, closes.", visualIntent: "", film: { ...plan, mood: "serious" as const, pauses: ["x^2 wide,", "not there", "closes."] } },
+    { say: "Older film.", visualIntent: "", film: plan }, { say: "Old scene.", visualIntent: "" },
+  ];
+  const spoken = ["The gap, x squared wide, closes.", "Older film.", "Old scene."];
+  expect(deliveryOf(beats, spoken)).toEqual({ moods: ["serious", "calm", "calm"], pauses: [[4], [], []] });
+});
+
+it("reads mood and pauses from the script and survives bad ones", async () => {
+  const provider: LLMProvider = { complete: async () => JSON.stringify({ drawings: [], beats: [
+    line("The block lands, then it slides away.", { mood: "curious", pauses: ["lands,"] }), line("Another one waits beside the open door.", { mood: "furious", pauses: "lands" })] }) };
+  const { beats } = await generateFilmScript({ sectionMarkdown: "A block lands and slides.", provider });
+  expect(beats.map(b => [b.film.mood, b.film.pauses, b.say.includes("<")])).toEqual([["curious", ["lands,"], false], ["calm", [], false]]);
 });
 
 it("gives every spoken token a time, also those the aligner skipped", () => {
