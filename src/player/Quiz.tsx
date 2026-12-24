@@ -41,7 +41,7 @@ export default function Quiz({ checkpoints, provider, thumbs, onResult, onClose,
   const results = (
     <div className="flex flex-col gap-4 py-2">
       <div>
-        <p className="text-xs font-semibold tracking-[0.16em] text-subtle uppercase">Your score</p>
+        <p className="text-xs font-semibold text-subtle">Your score</p>
         <p className="mt-1 mb-2 flex h-16 items-end gap-2 leading-none tabular-nums" aria-label={`${right} of ${total} right`}>
           <Counter value={right} fontSize={56} fontWeight={800} textColor="var(--fg)" motionBlur={false} />
           <span className="text-2xl font-semibold text-subtle">/ {total}</span>
@@ -58,7 +58,7 @@ export default function Quiz({ checkpoints, provider, thumbs, onResult, onClose,
                 : <span aria-hidden className="grid aspect-video w-28 shrink-0 place-items-center rounded-lg border border-line text-xs text-subtle">Scene {s + 1}</span>}
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold text-fg">Scene {s + 1}</span>
-                <span className="line-clamp-1 text-sm text-subtle">{qs.map(c => c.prompt).join(" · ")}</span>
+                <span className="line-clamp-1 text-sm text-subtle">{qs.map(c => c.prompt).join(", ")}</span>
               </span>
               <span className="flex items-center gap-1 text-sm text-muted"><Icon icon={PlayIcon} size={14} className="fill-current" />Rewatch</span>
             </button>
@@ -73,8 +73,8 @@ export default function Quiz({ checkpoints, provider, thumbs, onResult, onClose,
     <div role="dialog" aria-modal="true" aria-label="Quiz" className="fade-in absolute inset-0 z-40 grid place-items-center bg-black/85 p-3 sm:p-6">
       <div className="@container flex max-h-full w-[min(880px,100%)] flex-col overflow-hidden rounded-3xl border border-line bg-black shadow-2xl">
         <header className="flex items-center gap-3 px-5 pt-4 pb-2">
-          <p className="text-xs font-semibold tracking-[0.16em] text-subtle uppercase">
-            {done ? "Results" : <>Question <span className="text-fg tabular-nums">{step}</span> of {total}{cp ? <span className="tracking-normal normal-case"> · {sourceLabel(cp)} · after scene {cp.afterScene + 1}</span> : null}</>}
+          <p className="text-xs font-semibold text-subtle">
+            {done ? "Results" : <>Question <span className="text-fg tabular-nums">{step}</span> of {total}{cp ? <span>, {sourceLabel(cp)}, after scene {cp.afterScene + 1}</span> : null}</>}
           </p>
           <button type="button" aria-label="Close quiz" title="Close" onClick={onClose} className="ml-auto grid size-10 place-items-center rounded-full text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon={Cancel01Icon} size={18} /></button>
         </header>

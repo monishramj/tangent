@@ -72,7 +72,7 @@ it('reports actual page completion and thermal pauses, ignores other sources and
   expect(report.mock.calls.map(([value]) => value)).toEqual([
     { label: 'Reading PDF' },
     { fraction: 20 / 41, label: 'Read 20 of 41 pages' },
-    { fraction: 20 / 41, label: 'Paused to cool down · 20 of 41 pages' },
+    { fraction: 20 / 41, label: 'Paused to cool down, 20 of 41 pages' },
     { fraction: 1, label: 'Done' },
   ]);
   expect(events.stop).toHaveBeenCalledOnce();
