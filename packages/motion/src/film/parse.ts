@@ -154,6 +154,7 @@ const placements: [
 export function parseFilm(source: string): Film {
   const [placementText, stepText = ""] = source
       .slice(0, 250_000)
+      .replace(/\r\n/g, "\n")
       .replace(/```\w*|^\s*\*\*(PLACE|STEPS)\*\*/gim, "$1")
       .split(/^\s*STEPS\b.*$/im),
     items: FilmItem[] = [],
