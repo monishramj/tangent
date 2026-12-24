@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Select from "@/components/ui/Select";
-import { getModelChoice, MODELS, setModelChoice, type VideoStep } from "@/llm/models";
+import { getModelChoice, MODELS, setModelChoice, stepModel, type VideoStep } from "@/llm/models";
 import type { ProviderName } from "@/llm/registry";
 
 const STEPS: Record<VideoStep, string> = {
@@ -25,21 +25,23 @@ export default function ModelSetting({ provider }: { provider: ProviderName }) {
     }
   };
 
+  const label = (id: string) => MODELS[provider].find(m => m.id === id)?.label;
+  const others = (Object.keys(STEPS) as VideoStep[]).flatMap(step => {
+    const id = stepModel(provider, choice, step);
+    return id && id !== choice.main ? [`${STEPS[step].toLowerCase()} uses ${label(id)}`] : [];
+  }).join(", ");
+
   return <div>
     <label className="tl-setting-row">
       <span>Model</span>
       <Select value={choice.main} onChange={e => save({ ...choice, main: e.target.value })}>{options}</Select>
     </label>
+    {others && <p className="text-sm text-muted">{others[0].toUpperCase() + others.slice(1)}. Change it under Advanced.</p>}
     <details>
       <summary className="cursor-pointer py-2">Advanced</summary>
       {(Object.keys(STEPS) as VideoStep[]).map(step => <label className="tl-setting-row" key={step}>
         <span>{STEPS[step]}</span>
-        <Select value={choice.steps[step] ?? ""} onChange={e => {
-          const steps = { ...choice.steps };
-          if (e.target.value) steps[step] = e.target.value;
-          else delete steps[step];
-          save({ ...choice, steps });
-        }}>
+        <Select value={stepModel(provider, choice, step)} onChange={e => save({ ...choice, steps: { ...choice.steps, [step]: e.target.value } })}>
           <option value="">Same as video</option>
           {options}
         </Select>
