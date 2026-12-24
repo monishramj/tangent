@@ -55,7 +55,7 @@ export function VideoCard({ video, onOpen, onDelete, onShowCourse, course, drawi
   const items = (): MenuItem[] => [
     { label: 'Play', onSelect: () => onOpen(video) },
     ...(course && onShowCourse ? [{ label: 'Show in course', onSelect: () => onShowCourse(course.id) }] : []),
-    ...(onDelete ? ['separator' as const, { label: 'Delete video…', onSelect: () => { setConfirm(true); setError(''); } }] : []),
+    ...(onDelete ? ['separator' as const, { label: 'Delete video…', danger: true, onSelect: () => { setConfirm(true); setError(''); } }] : []),
   ];
   const job = useContext(JobsShown).find(j => j.id === video.id);
   const state = [job ? jobLabel(job) : !video.complete && 'Partial', watchLabel(progress)].filter(Boolean).join(', ');
