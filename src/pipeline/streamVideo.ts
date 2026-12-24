@@ -128,6 +128,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
   let ready_ = 0, says: string[] = [];
   const progress = (step: Progress["step"], scene: number) => onProgress?.({ step, scene, scenesReady: ready_, scenesTotal: Math.max(groups.length, planned), beats: says });
 
+  // A film's drawings take longer than the check, so even scene 1 can wait for it.
   const FACT_WAIT_MS = 20_000;
   async function checkScene(beats: Beat[], index: number) {
     const check = new AbortController();
@@ -137,7 +138,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
     try {
       return await Promise.race([
         factCheckBeats({ beats, sources: passages.length ? passages : [{ id: "section", markdown: sectionMarkdown }], provider: providerWithSignal(check.signal) }).catch(() => null),
-        new Promise<null>(resolve => { timer = setTimeout(() => { resolve(null); abort(); }, index === 0 ? 8_000 : FACT_WAIT_MS); }),
+        new Promise<null>(resolve => { timer = setTimeout(() => { resolve(null); abort(); }, index === 0 && !film ? 8_000 : FACT_WAIT_MS); }),
         aborted,
       ]);
     } finally {
@@ -180,7 +181,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
           const clips = splitBeatAudio(spoken, audio);
           const timing = filmTiming(spoken, clips, audio.segments);
           // Scene 1 plays as soon as its geometry is clean; later scenes have the time for a look at real frames.
-          const finished = await finishFilm({ cues: sheet, art: drawn, beats, timing, tools, provider: complete, review: index > 0 });
+          const finished = await finishFilm({ cues: sheet, art: drawn, beats, timing, tools, provider: complete, review: index > 0, source: sectionMarkdown });
           checkAbort();
           const scene: Scene = { scene: sceneId, objects: [], beats: spoken.map(say => ({ say, actions: [] })) };
           group.beats = beats;

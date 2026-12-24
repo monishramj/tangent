@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import type { LLMProvider } from "../llm/provider";
+import { supportSet } from "./grounding";
 import type { FilmTools } from "../film/inspect";
 import { streamVideo, type PipelineEvent } from "../pipeline/streamVideo";
-import { applyEdits, describePieces, filmTiming, generateFilmScript, targetScenes, tidySheet } from "./film";
+import { applyEdits, describePieces, filmTiming, generateFilmScript, inventedNumbers, neverShow, targetScenes, tidySheet } from "./film";
 
 const art = `<svg id="block" viewBox="0 0 120 120" data-spots="top:60,0"><g id="block-lid"><rect x="0" y="0" width="120" height="20" fill="#F5F5F4"/></g><rect x="0" y="20" width="120" height="100" fill="#F5F5F4"/></svg>`;
 const line = (say: string, extra = {}) => ({ say, treatment: "process", see: "the block", breath: 0.5, during_breath: "it rests", ...extra });
@@ -39,6 +40,23 @@ describe("cue sheet text", () => {
 
   it("describes what was really drawn", () => {
     expect(describePieces(art)).toBe("block 120x120. spots (from its top left, unscaled): top:60,0. parts: lid.");
+  });
+});
+
+describe("numbers on screen", () => {
+  const support = supportSet("42 divided by 8 leaves 2");
+  const found = (line: string) => inventedNumbers(`PLACE\n${line}\nSTEPS`, support).flatMap(i => i.numbers);
+  it("flags values nobody stated and lets computed ones and variables through", () => {
+    expect(found(String.raw`math m 0 0 90 "\frac{[[n|14]]}{[[s|5]]}"`)).toEqual(["14", "5"]);
+    expect(found(String.raw`math m 0 0 90 "\frac{[[n|42]]}{[[s|8]]}"`)).toEqual([]);
+    expect(found(String.raw`math m 0 0 90 "\frac{2xh + h^2}{h}"`)).toEqual([]);
+    expect(found('label l 0 0 40 "97% hits"')).toEqual(["97%"]);
+    expect(found('num n 0 0 40 "slope {slope L 1}"')).toEqual([]);
+  });
+
+  it("takes a thing out of every show and morph, and leaves the rest alone", () => {
+    expect(neverShow('PLACE\nmath m 1 2 90 "14"\nSTEPS\n1 "a b" show m\n1 end+0.2 show k m at t.top\n2 "c" morph e m\n2 "c" hide m', ["m"]))
+      .toBe('PLACE\nmath m 1 2 90 "14"\nSTEPS\n1 end+0.2 show k at t.top\n2 "c" hide m');
   });
 });
 
