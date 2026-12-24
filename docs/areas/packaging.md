@@ -66,6 +66,10 @@ Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-
 - Merged (2026-11-10, via `review/merge-all`): the audio fix, the Settings side panel + file-based secrets, PocketTTS replacing Kokoro, and the homepage dev design pages (`src/dev/home-design*`).
 
 ## Log
+- 2026-12-24 Processes and files that survive trouble (`src-tauri/src/life.rs`). Quitting ends every child process group (AI calls, sidecars) before the app goes, waits for a running write, and refuses new ones. A second copy of the app closes itself and brings the first forward (`running.lock`, `running.port` in the app data).
+  Three sidecars that never wait for each other: narration, reading a new file, short text work. A dead or silent one is replaced once and asked again. Time limits do not count sleep. A failed CLI now reports what it printed on stdout too (Claude's limit and sign-in messages).
+  Library files are flushed before the rename; a damaged one is renamed `.broken-<time>`, and the course list comes back from `library.bak`. A video being made goes before a PDF being read: the reader frees its models and waits between pieces, and the narrator is unloaded when no video is being made.
+  Not verified: Windows and Linux, a real quit during an AI call.
 - 2026-12-24 Setup has a third phase, `voice`: `python -m tangent_sidecar.voices` downloads the narrator (Caramel 2.39 GB + aligner 1.26 GB on Apple Silicon, NeuTTS 80 MB elsewhere) with byte progress and resume. Files are pinned by size and SHA-256 in `voice-assets.json`. If it fails three times setup still finishes, and the first video downloads the rest.
   NeuTTS's model page needs an account, so `scripts/prepare-voice.py` packs it as a release asset the owner uploads (docs/release.md).
   Neither narrator installs on Intel Macs (no wheels), and torch 2.15 has none either, so setup already failed there. Evidence: 9 bootstrap tests, a real interrupted and resumed Caramel download. Not verified: a packaged app, Windows, Linux.
