@@ -28,18 +28,37 @@ pub fn provider_bin(provider: &str) -> Result<&'static str, String> {
     }
 }
 
+// Keep these IDs in sync with src/llm/models.ts.
+const CLAUDE_MODELS: &[&str] = &["haiku", "sonnet", "opus"];
+const CODEX_MODELS: &[&str] = &[
+    "gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.1-sol",
+    "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-luna",
+];
+const AGY_MODELS: &[&str] = &["gemini-3.8-flash-medium", "gemini-3.8-flash-high"];
+
 /// Prompt on stdin. Codex writes its final message separately from diagnostics.
-pub fn build_args(provider: &str, system: Option<&str>, out_file: &Path, with_images: bool, model: Option<&str>) -> Result<(&'static str, Vec<String>), String> {
+pub fn build_args(provider: &str, system: Option<&str>, out_file: &Path, with_images: bool, model: Option<&str>, effort: Option<&str>) -> Result<(&'static str, Vec<String>), String> {
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     let bin = provider_bin(provider)?;
-    let strong = match model.unwrap_or("haiku") {
-        "haiku" => false,
-        "sonnet" => true,
-        m => return Err(format!("unknown model {m}")),
+    let (allowed, fast, strong) = match bin {
+        "claude" => (CLAUDE_MODELS, "haiku", "sonnet"),
+        "codex" => (CODEX_MODELS, "gpt-6.2-sol", "gpt-6.2-astra"),
+        "agy" => (AGY_MODELS, "gemini-3.8-flash-medium", "gemini-3.8-flash-high"),
+        _ => unreachable!(),
     };
+    let model = match model.unwrap_or("haiku") {
+        "haiku" => fast,
+        "sonnet" => strong,
+        id if allowed.contains(&id) => id,
+        id => return Err(format!("unknown model {id} for {provider}")),
+    };
+    if let Some(level) = effort {
+        if !matches!(level, "low" | "medium" | "high") {
+            return Err(format!("unknown thinking effort {level}"));
+        }
+    }
     match bin {
         "claude" => {
-            let model = if strong { "sonnet" } else { "haiku" };
             let mut a = s(&["-p", "--model", model,
                 "--tools", "", "--disallowedTools", CLAUDE_DENIED_TOOLS,
                 "--strict-mcp-config", "--setting-sources", "",
@@ -52,10 +71,12 @@ pub fn build_args(provider: &str, system: Option<&str>, out_file: &Path, with_im
             if let Some(sys) = system {
                 a.extend(s(&["--system-prompt", sys]));
             }
+            if let Some(level) = effort {
+                a.extend(s(&["--effort", level]));
+            }
             Ok(("claude", a))
         }
         "codex" => {
-            let model = if strong { "gpt-6.2-astra" } else { "gpt-6.2-sol" };
             let mut a = s(&["--no-daemon", "--ask-for-approval", "never", "exec",
                 "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral",
                 "--ignore-user-config", "--ignore-rules", "--color", "never", "--model", model,
@@ -66,12 +87,14 @@ pub fn build_args(provider: &str, system: Option<&str>, out_file: &Path, with_im
                 "--disable", "browser_use", "--disable", "computer_use", "--disable", "image_generation",
                 "--enable", "skip_host_skill_discovery", "--output-last-message"]);
             a.push(out_file.to_string_lossy().into_owned());
+            if let Some(level) = effort {
+                a.extend(["--config".into(), format!("model_reasoning_effort=\"{level}\"")]);
+            }
             a.push("-".into());
             Ok((bin, a))
         }
         "agy" => {
             if with_images { return Err(AGY_PHOTOS.into()); }
-            let model = if strong { "gemini-3.8-flash-high" } else { "gemini-3.8-flash-medium" };
             // -p= with stream-json reads the prompt from stdin; --sandbox restricts run_command (not write_file).
             Ok((bin, s(&["--model", model, "--sandbox", "--disable-slash-commands",
                 "--input-format", "stream-json", "--output-format", "stream-json", "-p="])))
@@ -181,16 +204,16 @@ fn resolve_with(bin: &str, dirs: &[PathBuf], exts: &[String]) -> Option<PathBuf>
     }).find(|path| path.is_file())
 }
 
-fn complete(provider: &str, prompt: &str, system: Option<&str>, timeout_ms: Option<u64>, images: &[String], model: Option<&str>, request: Option<&AtomicBool>) -> Result<String, String> {
+fn complete(provider: &str, prompt: &str, system: Option<&str>, timeout_ms: Option<u64>, images: &[String], model: Option<&str>, effort: Option<&str>, request: Option<&AtomicBool>) -> Result<String, String> {
     let cwd = scratch_dir()?;
-    let r = run(provider, prompt, system, timeout_ms, images, &cwd, model, request);
+    let r = run(provider, prompt, system, timeout_ms, images, &cwd, model, effort, request);
     let _ = std::fs::remove_dir_all(&cwd);
     r
 }
 
-fn run(provider: &str, prompt: &str, system: Option<&str>, timeout_ms: Option<u64>, images: &[String], cwd: &Path, model: Option<&str>, request: Option<&AtomicBool>) -> Result<String, String> {
+fn run(provider: &str, prompt: &str, system: Option<&str>, timeout_ms: Option<u64>, images: &[String], cwd: &Path, model: Option<&str>, effort: Option<&str>, request: Option<&AtomicBool>) -> Result<String, String> {
     let out_file = cwd.join("last-message.txt");
-    let (bin, mut args) = build_args(provider, system, &out_file, !images.is_empty(), model)?;
+    let (bin, mut args) = build_args(provider, system, &out_file, !images.is_empty(), model, effort)?;
     if provider == "codex" && !images.is_empty() {
         let stdin = args.pop().unwrap();
         args.extend(codex_images(cwd, images)?);
@@ -305,7 +328,7 @@ fn codex_images(cwd: &Path, images: &[String]) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-pub async fn llm_complete(app: tauri::AppHandle, provider: String, prompt: String, system: Option<String>, timeout_ms: Option<u64>, images: Option<Vec<String>>, model: Option<String>, photo_path: Option<String>, pdf_page: Option<u32>, request_id: Option<u32>) -> Result<String, String> {
+pub async fn llm_complete(app: tauri::AppHandle, provider: String, prompt: String, system: Option<String>, timeout_ms: Option<u64>, images: Option<Vec<String>>, model: Option<String>, effort: Option<String>, photo_path: Option<String>, pdf_page: Option<u32>, request_id: Option<u32>) -> Result<String, String> {
     let request = app.state::<crate::State_>().request(request_id)?;
     tauri::async_runtime::spawn_blocking(move || {
         crate::check_request(request.as_deref())?;
@@ -321,7 +344,7 @@ pub async fn llm_complete(app: tauri::AppHandle, provider: String, prompt: Strin
                 None => photo_image(&base, Path::new(&path))?,
             });
         }
-        complete(&provider, &prompt, system.as_deref(), timeout_ms, &images, model.as_deref(), request.as_deref())
+        complete(&provider, &prompt, system.as_deref(), timeout_ms, &images, model.as_deref(), effort.as_deref(), request.as_deref())
     })
         .await
         .map_err(|e| e.to_string())?
@@ -390,7 +413,7 @@ mod tests {
 
     #[test]
     fn claude_args_locked_down() {
-        let (b, a) = build_args("claude", Some("be brief"), Path::new("/x"), false, None).unwrap();
+        let (b, a) = build_args("claude", Some("be brief"), Path::new("/x"), false, None, None).unwrap();
         assert_eq!(b, "claude");
         let after = |flag: &str| a.iter().position(|x| x == flag).map(|i| a[i + 1].as_str());
         assert_eq!(a[0], "-p");
@@ -407,20 +430,56 @@ mod tests {
         assert!(!a.iter().any(|x| x == "--mcp-config" || x == "--dangerously-skip-permissions" || x == "--add-dir"));
         assert_eq!(after("--output-format"), Some("text"));
         assert_eq!(after("--system-prompt"), Some("be brief"));
-        assert!(!build_args("claude", None, Path::new("/x"), false, None).unwrap().1.contains(&"--system-prompt".to_string()));
+        assert!(!build_args("claude", None, Path::new("/x"), false, None, None).unwrap().1.contains(&"--system-prompt".to_string()));
         assert!(CLAUDE_ENV.contains(&("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1")));
     }
 
     #[test]
     fn claude_model_is_allowlisted() {
-        let (_, a) = build_args("claude", None, Path::new("/x"), false, Some("sonnet")).unwrap();
+        let (_, a) = build_args("claude", None, Path::new("/x"), false, Some("sonnet"), None).unwrap();
         assert_eq!(a[a.iter().position(|x| x == "--model").unwrap() + 1], "sonnet");
-        assert!(build_args("claude", None, Path::new("/x"), false, Some("--evil")).is_err());
+        assert!(build_args("claude", None, Path::new("/x"), false, Some("--evil"), None).is_err());
+    }
+
+    #[test]
+    fn explicit_models_and_effort() {
+        let path = Path::new("/x");
+        for (provider, models, fast) in [
+            ("claude", CLAUDE_MODELS, "haiku"),
+            ("codex", CODEX_MODELS, "gpt-6.2-sol"),
+            ("agy", AGY_MODELS, "gemini-3.8-flash-medium"),
+        ] {
+            let (_, default) = build_args(provider, None, path, false, None, None).unwrap();
+            let (_, legacy) = build_args(provider, None, path, false, Some("haiku"), None).unwrap();
+            assert_eq!(legacy, default);
+            assert!(default.windows(2).any(|pair| pair == ["--model", fast]));
+            assert!(!default.iter().any(|arg| arg == "--effort" || arg.starts_with("model_reasoning_effort=")));
+            for &id in models {
+                let (_, args) = build_args(provider, None, path, false, Some(id), None).unwrap();
+                assert!(args.windows(2).any(|pair| pair == ["--model", id]));
+            }
+            for id in ["--help", "", "gpt-reserve"] {
+                assert!(build_args(provider, None, path, false, Some(id), None).is_err());
+            }
+            assert!(build_args(provider, None, path, false, None, Some("--help")).is_err());
+        }
+        assert!(build_args("codex", None, path, false, Some("opus"), None).is_err());
+        assert!(build_args("agy", None, path, false, Some("gpt-6.2-sol"), None).is_err());
+        assert!(build_args("claude", None, path, false, Some("gemini-3.8-flash-high"), None).is_err());
+        for level in ["low", "medium", "high"] {
+            let (_, claude) = build_args("claude", None, path, false, Some("opus"), Some(level)).unwrap();
+            assert!(claude.windows(2).any(|pair| pair == ["--effort", level]));
+            let (_, codex) = build_args("codex", None, path, false, Some("gpt-6.3-astra"), Some(level)).unwrap();
+            let setting = format!("model_reasoning_effort=\"{level}\"");
+            assert!(codex.windows(2).any(|pair| pair == ["--config", setting.as_str()]));
+            let (_, agy) = build_args("agy", None, path, false, None, Some(level)).unwrap();
+            assert_eq!(agy, build_args("agy", None, path, false, None, None).unwrap().1);
+        }
     }
 
     #[test]
     fn claude_images_use_stream_json() {
-        let (_, a) = build_args("claude", None, Path::new("/x"), true, None).unwrap();
+        let (_, a) = build_args("claude", None, Path::new("/x"), true, None, None).unwrap();
         let after = |flag: &str| a.iter().position(|x| x == flag).map(|i| a[i + 1].as_str());
         assert_eq!(after("--input-format"), Some("stream-json"));
         assert_eq!(after("--output-format"), Some("stream-json"));
@@ -447,7 +506,7 @@ mod tests {
 
     #[test]
     fn codex_args_read_only_last_message() {
-        let (b, a) = build_args("codex", None, Path::new("/tmp/o.txt"), false, None).unwrap();
+        let (b, a) = build_args("codex", None, Path::new("/tmp/o.txt"), false, None, None).unwrap();
         assert_eq!(b, "codex");
         assert!(a.contains(&"exec".into()));
         for flag in ["--no-daemon", "--ephemeral", "--ignore-user-config", "--ignore-rules"] {
@@ -460,14 +519,14 @@ mod tests {
             assert!(a.windows(2).any(|pair| pair == ["--disable", flag]));
         }
         assert!(a.windows(2).any(|pair| pair == ["--model", "gpt-6.2-sol"]));
-        let (_, strong) = build_args("codex", None, Path::new("/tmp/o.txt"), true, Some("sonnet")).unwrap();
+        let (_, strong) = build_args("codex", None, Path::new("/tmp/o.txt"), true, Some("sonnet"), None).unwrap();
         assert!(strong.windows(2).any(|pair| pair == ["--model", "gpt-6.2-astra"]));
         let i = a.iter().position(|x| x == "--sandbox").unwrap();
         assert_eq!(a[i + 1], "read-only");
         let j = a.iter().position(|x| x == "--output-last-message").unwrap();
         assert_eq!(a[j + 1], "/tmp/o.txt");
         assert_eq!(a.last().unwrap(), "-");
-        assert!(build_args("nope", None, Path::new("/x"), false, None).is_err());
+        assert!(build_args("nope", None, Path::new("/x"), false, None, None).is_err());
     }
 
     #[test]
@@ -483,14 +542,14 @@ mod tests {
 
     #[test]
     fn agy_args_sandboxed_stream_json_and_photos_refused() {
-        let (bin, a) = build_args("agy", None, Path::new("/x"), false, None).unwrap();
+        let (bin, a) = build_args("agy", None, Path::new("/x"), false, None, None).unwrap();
         assert_eq!(bin, "agy");
         for f in ["--sandbox", "--disable-slash-commands", "-p="] { assert!(a.contains(&f.to_string()), "{f}"); }
         assert!(a.windows(2).any(|p| p == ["--input-format", "stream-json"]) && a.windows(2).any(|p| p == ["--output-format", "stream-json"]));
         assert!(a.windows(2).any(|p| p == ["--model", "gemini-3.8-flash-medium"]));
         assert!(!a.iter().any(|x| x.contains("dangerously")));
-        assert!(build_args("agy", None, Path::new("/x"), false, Some("sonnet")).unwrap().1.windows(2).any(|p| p == ["--model", "gemini-3.8-flash-high"]));
-        assert_eq!(build_args("agy", None, Path::new("/x"), true, None).unwrap_err(), AGY_PHOTOS);
+        assert!(build_args("agy", None, Path::new("/x"), false, Some("sonnet"), None).unwrap().1.windows(2).any(|p| p == ["--model", "gemini-3.8-flash-high"]));
+        assert_eq!(build_args("agy", None, Path::new("/x"), true, None, None).unwrap_err(), AGY_PHOTOS);
         let input: serde_json::Value = serde_json::from_str(&stdin_for("agy", "hi", Some("sys"), &[])).unwrap();
         assert_eq!(input["event"], "user");
         assert_eq!(input["message"]["content"][0]["text"], "sys\n\nhi");

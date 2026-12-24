@@ -137,3 +137,38 @@ it('shows installed providers and uses the saved choice for Setup', async () => 
   expect(await screen.findByText("You're logged in to Codex.")).toBeTruthy();
   expect(invoke).toHaveBeenCalledWith('launch_checks', { provider: 'codex' });
 });
+
+it('remembers whole-video and per-step models for each provider', () => {
+  render(<Settings />);
+  const provider = screen.getByLabelText('AI provider');
+  const model = screen.getByLabelText<HTMLSelectElement>('Model');
+  const summary = screen.getByText('Advanced');
+  const advanced = summary.closest('details')!;
+
+  expect(model.value).toBe('haiku');
+  expect(advanced.open).toBe(false);
+  fireEvent.click(summary);
+  expect(advanced.open).toBe(true);
+  for (const step of ['Script', 'Drawings', 'Animation', 'Visual check', 'Repairs']) {
+    const picker = screen.getByLabelText<HTMLSelectElement>(step);
+    expect(picker.options[0].text).toBe('Same as video');
+  }
+
+  const script = screen.getByLabelText<HTMLSelectElement>('Script');
+  fireEvent.change(model, { target: { value: 'opus' } });
+  fireEvent.change(script, { target: { value: 'sonnet' } });
+  fireEvent.change(provider, { target: { value: 'agy' } });
+  expect(model.value).toBe('gemini-3.8-flash-medium');
+  expect(model.options).toHaveLength(2);
+  expect(script.options).toHaveLength(3);
+  expect(script.value).toBe('');
+  fireEvent.change(model, { target: { value: 'gemini-3.8-flash-high' } });
+  fireEvent.change(provider, { target: { value: 'claude' } });
+  expect(model.value).toBe('opus');
+  expect(script.value).toBe('sonnet');
+  fireEvent.change(script, { target: { value: '' } });
+  fireEvent.change(provider, { target: { value: 'agy' } });
+  expect(model.value).toBe('gemini-3.8-flash-high');
+  fireEvent.change(provider, { target: { value: 'claude' } });
+  expect(script.value).toBe('');
+});

@@ -7,7 +7,8 @@ export const tauriProvider = (name: string): LLMProvider => ({
     opts.signal?.throwIfAborted();
     const args: Record<string, unknown> = { provider: name, prompt, system: opts.system, timeoutMs: opts.timeoutMs };
     if (opts.images?.length) args.images = opts.images;
-    if (opts.model) args.model = opts.model;
+    if (opts.model !== undefined) args.model = opts.model;
+    if (opts.effort !== undefined) args.effort = opts.effort;
     const answer = await traced<string>("llm_complete", `${name}/${opts.model ?? "haiku"}`, args, opts.signal);
     opts.signal?.throwIfAborted();
     return answer;

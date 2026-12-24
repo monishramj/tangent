@@ -19,6 +19,15 @@ it("tauriProvider forwards images only when present", async () => {
   expect(Object.keys(vi.mocked(invoke).mock.calls[0][1] as object)).not.toContain("images");
 });
 
+it.each([
+  ["claude", "opus"],
+  ["codex", "gpt-6.3-astra"],
+  ["agy", "gemini-3.8-flash-high"],
+])("forwards the exact %s model ID and effort for Rust to validate", async (provider, model) => {
+  await tauriProvider(provider).complete("prompt", { model, effort: "medium" });
+  expect(invoke).toHaveBeenCalledWith("llm_complete", expect.objectContaining({ provider, model, effort: "medium" }));
+});
+
 it("rejects without invoking when already aborted", async () => {
   const c = new AbortController(); c.abort();
   await expect(tauriProvider("claude").complete("x", { signal: c.signal })).rejects.toThrow();
