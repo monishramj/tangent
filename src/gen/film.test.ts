@@ -165,10 +165,10 @@ describe("film pipeline", () => {
 
   it("keeps a repair only when it leaves fewer problems", async () => {
     const better = provider({ repair: () => '- 1 end+0.1 light b\n+ 1 end+0.4 light b' });
-    const inspect = vi.fn(async (film: { sheet: string }) => film.sheet.includes("end+0.4") ? [] : ["b overlaps c (1-2 s, 9 frames)"]);
+    const inspect = vi.fn(async (film: { sheet: string }) => film.sheet.includes("end+0.4") ? [] : ["b cut off by the frame (1-2 s, 9 frames)"]);
     const run = async (tools: FilmTools, p: LLMProvider) => (await collect(streamVideo({ sectionMarkdown: "The block rests.", provider: p, ttsAlign, film: tools }))).find(e => e.type === "scene");
     expect((await run({ ...clean, inspect }, better))?.film?.sheet).toContain("end+0.4");
-    const worse = { ...clean, inspect: vi.fn(async (film: { sheet: string }) => film.sheet.includes("end+0.4") ? ["a", "b"] : ["b overlaps c (1-2 s, 9 frames)"]) };
+    const worse = { ...clean, inspect: vi.fn(async (film: { sheet: string }) => film.sheet.includes("end+0.4") ? ["a", "b"] : ["b cut off by the frame (1-2 s, 9 frames)"]) };
     expect((await run(worse, better))?.film?.sheet).toBe(sheet);
   });
 
