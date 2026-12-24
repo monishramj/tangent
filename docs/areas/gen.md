@@ -74,6 +74,7 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-23 Default models (owner's decision): Haiku for the video, Sonnet for the animation step (`STEP_DEFAULTS` in `models.ts`). It applies while the video model is the default one; Settings says so under the picker, and "Same as video" in Advanced turns it off.
 - 2026-12-23 Same test text, whole pipeline on one model: first scene in 125 s on Sonnet (correct worked example, clear pictures) against 157-159 s on Haiku (thin pictures). Two more faults from the Haiku run fixed: a fact-check rewrite that repeats a neighbouring line is cut (`repeats`), and more than 2 s of empty screen is reported to the repair (`emptySpells`).
   Not verified: a film in the real app, films with several scenes.
 - 2026-12-23 First live film run (own test text, hash tables) found two faults, both fixed: the cue sheet made up `14/6` and `5/8`, so on-screen numbers are now checked against narration and source (`inventedNumbers`: one repair, then never shown); and scene 1's fact check hit its 8 s limit, so films wait up to 20 s (the drawings take longer anyway).

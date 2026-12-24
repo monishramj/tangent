@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-23 Default is now Haiku with Sonnet for the animation step.
 - 2026-12-23 Words, numbers and equations in films are drawn in chalk, a little calmer than the drawings.
 - 2026-12-23 First full film runs compared: Sonnet is clearer and quicker than Haiku; repeated lines and empty screens are now caught.
 - 2026-12-23 Films may only show numbers the narration or source states; every generation step uses the picked model.

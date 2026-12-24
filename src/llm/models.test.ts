@@ -27,6 +27,14 @@ it("uses the current provider's step override or the video model", () => {
   expect(modelFor("art")).toBe("sonnet");
 });
 
+it("animates on Sonnet while the video model is the default, unless told otherwise", () => {
+  expect(modelFor("motion")).toBe("sonnet");
+  setModelChoice("claude", { main: "haiku", steps: { motion: "" } });
+  expect(modelFor("motion")).toBe("haiku");
+  setModelChoice("claude", { main: "opus", steps: {} });
+  expect(modelFor("motion")).toBe("opus");
+});
+
 it("drops invalid models and unknown steps while keeping valid overrides", () => {
   localStorage.setItem("tangent.models", JSON.stringify({
     agy: { main: "opus", steps: { art: "sonnet", motion: "gemini-3.8-flash-high", unknown: "gemini-3.8-flash-high" } },
