@@ -13,6 +13,9 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Scrollbars hidden app-wide (`src/index.css`); scrolling still works.
 
 ## Log
+- 2026-12-24 No lost changes. `update` in `store.ts` is the one place that reads a document to write it back (check answers, question threads); calls for one document go to the disk in order. A file removed while it is being read, or while its formulas are read, never comes back into the cache; a deleted video's picture is not written late. A library file of the wrong shape opens empty instead of crashing.
+  AI calls (`src/llm/steady.ts`): passing faults wait 2, 8 and 30 seconds and ask the same model again. A used-up limit, a missing sign-in or no connection becomes `Blocked` with a plain reason, without spending more tries. Every call ends: a time limit in Rust, and one in the app that does not count time asleep.
+  Evidence: `store.test.ts`, `steady.test.ts`, `library.test.ts`, `ingestQueue.test.ts`.
 - 2026-12-24 New look, from the mockups the owner picked: sidebar with chalk course drawings, Home with one resume card and all videos, and a course page with a chapter strip over a chalk trail (`CourseTrail.tsx`, model in `chapters.ts`). Sections without a video are checkboxes on the trail; the bar at the bottom makes the video. Folders use the same page. Settings, Setup: one `main` per page, text lined up with its heading.
   Pictures come from the film (`src/media/thumbs.ts`): one frame per video, drawn once while the library is open, stored as `thumb-<videoId>`. Older videos show the course drawing. The chalk line is a set of ready-made tiles (`src/home/chalk`), placed by `trailLine.ts`; nothing animates.
   Gone: course filter chips (courses are in the sidebar, search matches their names), emoji for courses, the separate selecting mode on a book's page.
