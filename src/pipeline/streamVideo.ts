@@ -302,6 +302,8 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
     return { type: "error", sceneId, error, scope: "scene" };
   }
 
+  const sceneReadyAt = new Map<number, number>();
+
   function fill() {
     // Window = the scene being awaited plus `lookahead` after it; a paused consumer bounds all prefetch.
     while (!controller.signal.aborted && active < concurrency && issued < groups.length
@@ -310,6 +312,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
       active++;
       const job = build(groups[index], index).then(event => {
         ready.set(index, event);
+        if (film && event.type === "scene") sceneReadyAt.set(index, clock.now() - started);
         return event;
       }).finally(() => { active--; fill(); });
       jobs.set(index, job);
@@ -397,6 +400,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
         }) : undefined,
         provider: complete }))
         .then(items => { checkpoints = items; }, () => { checkpoints = []; });
+      let neededAt: number | undefined;
       while (cursor < groups.length || !scriptDone) {
         if (cursor === groups.length) {
           await Promise.race([continuation, new Promise<void>(resolve => { grew = resolve; }), aborted]);
@@ -405,6 +409,13 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
         }
         const event = await Promise.race([jobs.get(cursor)!, aborted]);
         checkAbort();
+        if (film && event.type === "scene") {
+          const readyAt = sceneReadyAt.get(cursor) ?? clock.now() - started;
+          neededAt ??= readyAt;
+          devlog(`generation: ${event.sceneId} ready +${readyAt}ms, needed +${Math.round(neededAt)}ms (continuous playback)`);
+          neededAt = Math.max(neededAt, readyAt) + event.timeline.totalSec * 1000;
+        }
+        sceneReadyAt.delete(cursor);
         ready.delete(cursor);
         jobs.delete(cursor++);
         fill();
