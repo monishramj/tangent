@@ -323,7 +323,7 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     }
     if needs_setup(dev, ready) {
         WebviewWindowBuilder::new(app, "bootstrap", WebviewUrl::CustomProtocol("setup://localhost/".parse()?))
-            .title("Set up Tangent").inner_size(560.0, 370.0).resizable(false).build()?;
+            .title("Set up Tangent").inner_size(560.0, 440.0).resizable(false).build()?;
     } else {
         open_main(app)?;
     }
