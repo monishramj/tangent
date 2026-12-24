@@ -1,6 +1,6 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { selectedProvider } from "../llm/registry";
-import { sidecarTts } from "./sidecarTts";
+import { sidecarTts, warmVoice } from "./sidecarTts";
 import { streamVideo } from "./streamVideo";
 import { filmTools } from "../film/inspect";
 
@@ -21,6 +21,7 @@ export function startSession({ irSection, provider = selectedProvider, ttsAlign 
   onStatus?: StreamOptions["onStatus"];
 }) {
   if (!irSection.markdown.trim()) throw new Error("Section markdown must not be empty");
+  if (ttsAlign === sidecarTts) void warmVoice(signal);
   const figures = (irSection.figures ?? []).map(f => ({ id: f.id, caption: f.caption, src: convertFileSrc(f.image_path) }));
   return streamVideo({ sectionMarkdown: irSection.markdown, figures, exercises: irSection.exercises, passages: irSection.passages, sources, provider, ttsAlign, signal, onStatus, onProgress, gifSearch, detail, factCheck: true, film: film ?? undefined });
 }
