@@ -73,10 +73,10 @@ export type PlayerProps = {
   store?: JsonStore;
   videoStore?: VideoStore; // developer mode saves an edited scene here
   progress?: Progress;
-  onRetry?: () => void;
+  /** Its making waits or is paused: said where the video would otherwise be loading. */
+  hold?: { text: string; action?: { label: string; run: () => void } };
   onBack?: () => void;
   autoPlay?: boolean;
-  initialError?: string;
   trackWatch?: boolean;
   textbook?: TextbookSource;
   /** More than one source: the textbook panel follows the beat's source. */
@@ -86,7 +86,7 @@ export type PlayerProps = {
   initialTab?: Tab;
 };
 
-export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, onRetry, onBack, autoPlay = false, initialError, textbook, followSources, trackWatch = false, videos, initialTab }: PlayerProps) {
+export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, videos, initialTab }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
@@ -94,7 +94,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
-  const [error, setError] = useState<string | null>(initialError ?? null);
+  const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const generationPercent = useGenerationPercent(progress, done);
   const [tab, setTab] = useState<Tab | null>(initialTab ?? null);
@@ -239,7 +239,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     void Promise.resolve().then(async () => { // deferred so StrictMode's discarded effect can't abort the live stream
       if (!live) return;
       it = stream[Symbol.asyncIterator]();
-      setScenes([]); setPresentedFilm(null); rawCps.current = []; skippedAt.current = []; setDone(false); setError(initialError ?? null); // a re-run (Fast Refresh, new stream) starts from an empty queue
+      setScenes([]); setPresentedFilm(null); rawCps.current = []; skippedAt.current = []; setDone(false); setError(null); // a re-run (Fast Refresh, new stream) starts from an empty queue
       if (autoPlay && !waitingToResume) queue.play();
       try {
         while (live) {
@@ -529,12 +529,15 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
                 onPresented: () => { setPresentedFilm(s); captureThumb(sceneIndex); },
                 onError: (err: unknown) => { queue.pause(); setError(plainError(err)); },
               } : {})} />)}
-            {waiting && <Loading percent={generationPercent} progress={progress} />}
-            {buffering && current && !activeCp && <Loading percent={generationPercent} progress={progress} compact />}
+            {hold && (waiting || (buffering && !activeCp)) && <div role="status" onClick={e => e.stopPropagation()} className="absolute inset-0 z-[4] grid cursor-default place-items-center bg-black/60 p-6 text-center">
+              <div><p className="max-w-[46ch] text-fg/90">{hold.text}</p>
+                {hold.action && <button type="button" onClick={hold.action.run} className="mt-3 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">{hold.action.label}</button>}</div>
+            </div>}
+            {!hold && waiting && <Loading percent={generationPercent} progress={progress} />}
+            {!hold && buffering && current && !activeCp && <Loading percent={generationPercent} progress={progress} compact />}
             {error && <div className="absolute inset-0 grid place-items-center p-6 text-center">
               <div><p role="alert" className="text-muted">{error}</p>
-                {current && <button type="button" onClick={() => { setError(null); play(); }} className="mt-3 mr-2 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">Resume</button>}
-                {onRetry && <button type="button" onClick={onRetry} className="mt-3 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">Try again</button>}</div>
+                {current && <button type="button" onClick={() => { setError(null); play(); }} className="mt-3 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">Resume</button>}</div>
             </div>}
             {canPlay && !playing && !buffering && !activeCp && <div className="absolute top-1/2 left-1/2 z-[5] -translate-x-1/2 -translate-y-1/2">
               <button type="button" aria-label="Play video" onClick={e => { e.stopPropagation(); play(); }}

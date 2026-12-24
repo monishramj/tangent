@@ -56,7 +56,7 @@ function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJ
   const store = opts.store ?? memoryJsonStore();
   const complete = vi.fn().mockResolvedValue(JSON.stringify({ answer: "Because the bigger child keeps the heap valid.", annotations: [] }));
   const provider = opts.provider ?? { complete };
-  const props = { stream, passages: opts.passages, textbook: opts.textbook, videos: opts.videos, progress: opts.progress, title: "Heapify", videoId: "vid1", store, provider, onRetry: vi.fn(), onBack: vi.fn() };
+  const props = { stream, passages: opts.passages, textbook: opts.textbook, videos: opts.videos, progress: opts.progress, title: "Heapify", videoId: "vid1", store, provider, onBack: vi.fn() };
   const view = render(<PlayerScreen {...props} />);
   return { ...props, complete, audios, push, end, view };
 }
@@ -133,15 +133,13 @@ it("scrubbing never calls play per input event, then resumes once on release", a
   expect(s.audios[0].play).toHaveBeenCalledTimes(1);
 });
 
-it("a failure before any scene plays its skip card; if nothing ever plays, the alert and Try again appear", async () => {
+it("a failure before any scene plays its skip card; if nothing ever plays, the alert appears", async () => {
   const s = setup();
   await settle();
   await s.push({ type: "error", sceneId: "scene-1", error: new Error("boom"), scope: "scene" } as PipelineEvent);
   expect(screen.getByTestId("skip-card")).toBeTruthy();
   await s.end();
   expect(screen.getByRole("alert").textContent).toContain("Couldn't build");
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(s.onRetry).toHaveBeenCalledTimes(1);
 });
 
 it("a script failure (scope script) before any scene shows the alert with its reason", async () => {
@@ -800,4 +798,15 @@ it("preloads the next film, holds the old canvas through a cut, and sends the ne
   } finally {
     width.mockRestore(); ctx.mockRestore(); image.mockRestore(); vi.mocked(mountFilm).mockReset();
   }
+});
+
+it("a paused video says why where it would be loading, and Continue goes on", async () => {
+  const s = setup(), run = vi.fn();
+  await settle();
+  s.view.rerender(<PlayerScreen stream={s.stream} title="Heapify" videoId="vid1" store={s.store} provider={s.provider} hold={{ text: "You've used up your limit.", action: { label: "Continue", run } }} />);
+  expect(screen.getByRole("status").textContent).toContain("You've used up your limit.");
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(run).toHaveBeenCalledOnce();
+  await s.push(sceneEvent()); // what is already made still plays
+  expect(screen.queryByText("You've used up your limit.")).toBeNull();
 });

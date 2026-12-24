@@ -43,6 +43,7 @@ Visuals are scheduled *to* the audio, never the reverse.
 - `Stage` keeps one Pixi app across scenes. `Player` smooths the coarse `currentTime` between updates (capped at 0.25 s) but ends scenes on the raw clock.
 
 ## Log
+- 2026-12-24 The player shows a video while it is made but no longer owns it: Back and the Videos list open anything without asking. A paused or waiting video says so where it would be loading, with Continue. A tutor answer that arrives late is added to the newest list of questions.
 - 2026-12-24 The Transcript tab is now Videos: the course's videos in book order, nothing plays by itself. Opening another one while a video is being made asks first, because leaving stops it. Checks, Textbook and Videos are named buttons; asking is a labelled button beside the captions. The seek bar is orange, the panel is plain (no glass) and its tabs keep their spacing in narrow windows.
 - 2026-12-23 Developer panel (`src/devmode/DevPanel.tsx`; Dev tab on the right edge or Mod+Shift+D, only in developer mode): Variables, Prompts, Scene, Calls, Log. The app shrinks beside it.
   Scene edits the film on screen (`src/devmode/scene.ts`): apply, undo, animate again from the saved storyboard (`FilmScene.plan`), save to a finished video. Calls keeps the last 60 AI calls in memory only. Log reads the end of `dev.log` (`dev_log_tail`).

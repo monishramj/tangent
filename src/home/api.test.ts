@@ -7,7 +7,7 @@ vi.mock("@tauri-apps/api/path", () => ({ appDataDir: vi.fn().mockResolvedValue("
 
 it("wraps ingest_pdf and list_sections over sidecar_call", async () => {
   await ingestPdf("/a.pdf");
-  expect(invoke).toHaveBeenCalledWith("sidecar_call", { method: "ingest_pdf", params: { path: "/a.pdf" } });
+  expect(invoke).toHaveBeenCalledWith("sidecar_call", { method: "ingest_pdf", params: { path: "/a.pdf" }, timeoutMs: 900_000 });
   const ir = { sections: [] };
   await repairSections(ir, "/a.pdf");
   expect(invoke).toHaveBeenCalledWith("sidecar_call", { method: "repair_sections", params: { ir, path: "/a.pdf" } });
@@ -43,7 +43,7 @@ describe("sectionFigures", () => {
 it("passes assets_dir, pdf_info and figuresDir", async () => {
   const { pdfInfo, figuresDir } = await import("./api");
   await ingestPdf("/a.pdf", "/data/figures/s1");
-  expect(invoke).toHaveBeenCalledWith("sidecar_call", { method: "ingest_pdf", params: { path: "/a.pdf", assets_dir: "/data/figures/s1" } });
+  expect(invoke).toHaveBeenCalledWith("sidecar_call", { method: "ingest_pdf", params: { path: "/a.pdf", assets_dir: "/data/figures/s1" }, timeoutMs: 900_000 });
   await pdfInfo("/a.pdf");
   expect(invoke).toHaveBeenCalledWith("sidecar_call", { method: "pdf_info", params: { path: "/a.pdf" } });
   expect(await figuresDir("s1")).toBe("/data/figures/s1");

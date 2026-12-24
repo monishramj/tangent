@@ -10,9 +10,22 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 
 - Recent videos lists only saved bundles with scenes and opens them directly (never regenerates); old localStorage recent shortcuts are ignored. Generate again = open the PDF and use Make a video.
 
+### Videos being made (`src/pipeline/jobs.ts`)
+- The app owns them, not a screen. Leaving the player, opening another video or Settings stops nothing. The player, the sidebar and the trail only read the list.
+- One is made at a time, the others wait in order. The same file, sections and level of detail is the same video; another level of detail is another one.
+- Stop pauses. Remove takes it off the list and keeps the scenes that play from the start as a shorter video; with none, nothing stays. Deleting the video or its file ends the making first, then deletes.
+- On disk as soon as it exists: finished scenes in the video (`ahead` holds those finished before an earlier one), scripts and drawings in `store/job-<id>.json`, the list in `store/jobs.json`. Continue asks for nothing twice. A crash loses at most the scene in progress.
+- After a restart everything unfinished is paused. No AI is used before the user presses Continue.
+- A used-up limit, sign-in, no connection or a full disk pauses the video with the reason and holds the ones behind it. Trouble with one video only pauses that one. A scene that fails is skipped and Continue tries it again.
+- Nothing is written or shown after a stop: every result is checked against the job's signal.
+- Files being read wait while a video is made (`video_making`). The narrator, the file reader and quick questions have a process each, so a small question never waits for a long job.
+
 - Scrollbars hidden app-wide (`src/index.css`); scrolling still works.
 
 ## Log
+- 2026-12-24 One owner for videos being made (`src/pipeline/jobs.ts`), with the rules above. Before, the player screen owned the making: leaving it threw away unfinished work, and a second video ran beside the first.
+  The sidebar lists the video being made (Stop), waiting ones (Remove) and paused ones (Continue, Remove). A section being made says so on the trail and opens its video. Deleting a video also deletes its questions and answers.
+  Evidence: `jobs.test.ts` (races with hand-driven sessions, plus the real pipeline after a crash), `App.generation.test.tsx`, `Home.test.tsx`. Not verified: the real app.
 - 2026-12-24 No lost changes. `update` in `store.ts` is the one place that reads a document to write it back (check answers, question threads); calls for one document go to the disk in order. A file removed while it is being read, or while its formulas are read, never comes back into the cache; a deleted video's picture is not written late. A library file of the wrong shape opens empty instead of crashing.
   AI calls (`src/llm/steady.ts`): passing faults wait 2, 8 and 30 seconds and ask the same model again. A used-up limit, a missing sign-in or no connection becomes `Blocked` with a plain reason, without spending more tries. Every call ends: a time limit in Rust, and one in the app that does not count time asleep.
   Evidence: `store.test.ts`, `steady.test.ts`, `library.test.ts`, `ingestQueue.test.ts`.
