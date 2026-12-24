@@ -6,6 +6,7 @@ import { supportSet } from "./grounding";
 import type { FilmTools } from "../film/inspect";
 import { streamVideo, type PipelineEvent } from "../pipeline/streamVideo";
 import { applyEdits, deliveryOf, describePieces, filmTiming, fitDrawingLayout, finishFilm, generateFilmArt, generateFilmScript, inventedNumbers, neverShow, rampSceneSeconds, targetScenes, tidySheet } from "./film";
+import { mascotAlternatives } from "./filmEdits";
 
 const art = `<svg id="block" viewBox="0 0 120 120" data-spots="top:60,0"><g id="block-lid"><rect x="0" y="0" width="120" height="20" fill="#F5F5F4"/></g><rect x="0" y="20" width="120" height="100" fill="#F5F5F4"/></svg>`;
 const line = (say: string, extra = {}) => ({ say, treatment: "process", see: "the block", breath: 0.5, during_breath: "it rests", ...extra });
@@ -152,6 +153,12 @@ describe("film finishing", () => {
     expect(result.sheet).toContain('1 "block" show b name');
     expect(result.sheet).toContain('label name 800 680 46 "block"');
     expect(complete).not.toHaveBeenCalled();
+  });
+
+  it("makes a stickman who covers an equation smaller, and changes nothing when he is clear", () => {
+    const covered = 'piece guy mascot 700 780 1.5\nmath FR 800 590 96 "x"';
+    expect(mascotAlternatives(covered, ["FR overlaps guy (35.1–40.85 s, 24 frames)"])).toContain(covered.replace("780 1.5", "780 1.13"));
+    expect(mascotAlternatives(covered, ["FR too small (1–2 s, 7 frames)"])).toEqual([]);
   });
 
   it("skips frames when the later scene is already needed", async () => {
