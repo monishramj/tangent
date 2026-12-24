@@ -66,13 +66,13 @@ export function Sidebar({ courses, active, reading, jobs = [], loading, onJob = 
     </li>)}</ul> : !loading && <p className="tl-side-empty">No courses yet. Add one for each class.</p>}
     <div className="tl-side-foot">
       {jobs.length > 0 && <ul className="tl-side-jobs" aria-label="Videos being made">{[...(making ? [making] : []), ...jobs.filter(j => j !== making)].map(j => <li key={j.id}>
-        <button className="tl-side-reading" onClick={() => onJob('open', j.id)}>{j === making && <Stickman height={44} busy />}<span><b>{j.title}</b>{j.state === 'paused' && j.reason || jobLabel(j)}</span></button>
+        <button className="tl-side-reading" onClick={() => onJob('open', j.id)}>{j === making && <Stickman height={44} view="load" />}<span><b>{j.title}</b>{j.state === 'paused' && j.reason || jobLabel(j)}</span></button>
         <span className="tl-side-job-actions">
           {j.state === 'making' && <button aria-label={`Stop making ${j.title}`} onClick={() => onJob('stop', j.id)}>Stop</button>}
           {j.state === 'paused' && <button aria-label={`${j.lost ? 'Start again with' : 'Continue'} ${j.title}`} onClick={() => onJob(j.lost ? 'startAgain' : 'resume', j.id)}>{j.lost ? 'Start again' : 'Continue'}</button>}
           {j.state !== 'making' && <button aria-label={`Remove ${j.title}`} onClick={() => onJob('remove', j.id)}>Remove</button>}
         </span></li>)}</ul>}
-      {reading && <button className="tl-side-reading" onClick={reading.onOpen}>{!making && <Stickman height={44} busy />}<span><b>Reading {reading.name}</b>{reading.label}</span></button>}
+      {reading && <button className="tl-side-reading" onClick={reading.onOpen}>{!making && <Stickman height={44} view="load" />}<span><b>Reading {reading.name}</b>{reading.label}</span></button>}
       <button className="tl-side-item" aria-current={current('settings')} onClick={onSettings}><Icon icon={PreferenceHorizontalIcon} size={19} /><span className="tl-side-name">Settings</span></button>
     </div>
     {menu}

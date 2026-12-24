@@ -91,7 +91,7 @@ export function createPose(
                 (item.piece === "mascot"
                   ? lerp(
                       0.8,
-                      s.mood === "flat" ? 0.33 : 0.8,
+                      s.mood === "flat" ? 0.68 : 0.8,
                       cl((time - s.moodAt) / 0.25),
                     )
                   : 0.93)),

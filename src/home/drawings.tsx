@@ -1,4 +1,6 @@
-// Small chalk drawings: one per course, and the stickman. All plain SVG.
+// Small chalk drawings, one per course (plain SVG), and the stickman (the films' own drawing).
+import { useEffect, useRef } from 'react';
+import { blink, drawMascot, LOADER, LOADERS, LOOK, paintShapes, STATES, type Shape } from '@motion/film/mascot';
 const PATHS = {
   book: ['Book', 'M16 8C12 5 8 5 3 6v22c5-1 9-1 13 2 4-3 8-3 13-2V6c-5-1-9-1-13 2zM16 8v22'],
   curve: ['Curve', 'M5 6Q16 46 27 6M3 27H29M18 34 30 10'],
@@ -34,12 +36,29 @@ export function courseDrawing(name: string, saved?: string): Drawing {
 export function CourseDrawing({ drawing, size = 19, stroke = 3 }: { drawing: Drawing; size?: number; stroke?: number }) {
   return <svg className="tl-drawing" viewBox="0 0 32 36" width={size} height={size * 36 / 32} fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[drawing][1]} /></svg>;
 }
-/** The film's stickman, standing still. */
-/** `busy`: he walks on the spot, for work that is going on. */
-export function Stickman({ height, className, busy }: { height: number; className?: string; busy?: boolean }) {
-  return <svg className={className} data-busy={busy || undefined} viewBox="0 0 150 200" height={height} width={height * .75} aria-hidden="true">
-    <g fill="none" strokeLinecap="round"><path className="tl-leg-b" d="M70 156 62 192" stroke="#C9C9C7" strokeWidth="13" /><path className="tl-leg-a" d="M80 156 90 192" stroke="#F5F5F4" strokeWidth="13" /><path className="tl-arm-b" d="M72 132 48 154" stroke="#C9C9C7" strokeWidth="11" />
-      <path d="M75 118V158" stroke="#F5F5F4" strokeWidth="15" /><path className="tl-arm-a" d="M78 132 104 152" stroke="#F5F5F4" strokeWidth="11" /><circle className="tl-head" cx="75" cy="64" r="60" fill="#F5F5F4" /></g>
-    <g className="tl-head"><ellipse cx="62" cy="72" rx="7.5" ry="12" fill="#0C0C0D" /><ellipse cx="106" cy="72" rx="7.5" ry="12" fill="#0C0C0D" /><path d="M76 93Q84 101 92 93" fill="none" stroke="#0C0C0D" strokeWidth="4.5" strokeLinecap="round" /></g>
-  </svg>;
+/** The film's stickman, alive: `sit` on the edge of something, `stand`, or only his face while work is going on (`load`). */
+const mascotViews = {
+  sit: { box: [0, 0, 150, 240], draw: (t: number) => drawMascot(blink(STATES.sit(t), t)) },
+  stand: { box: [0, -8, 150, 208], draw: (t: number) => drawMascot(blink(STATES.idle(t), t)) },
+  load: { box: [-62, -62, 124, 124], draw: (t: number) => LOADERS[LOADER](t, LOOK) },
+} satisfies Record<string, { box: number[]; draw: (t: number) => Shape[] }>;
+export function Stickman({ height, className, view }: { height: number; className?: string; view: keyof typeof mascotViews }) {
+  const canvas = useRef<HTMLCanvasElement>(null), { box: [x, y, w, h] } = mascotViews[view], width = height * w / h;
+  useEffect(() => {
+    const el = canvas.current!, ctx = typeof CanvasRenderingContext2D === 'undefined' ? null : el.getContext('2d');
+    if (!ctx) return;
+    const scale = Math.max(2, devicePixelRatio) * height / h, start = performance.now();
+    el.width = Math.ceil(w * scale); el.height = Math.ceil(h * scale);
+    const paint = (t: number) => { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, el.width, el.height); ctx.setTransform(scale, 0, 0, scale, -x * scale, -y * scale); paintShapes(ctx, mascotViews[view].draw(t), '#101112'); };
+    paint(.45); // open eyes: also what someone who asked for less motion sees
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // A few pictures per second are enough at this size, and none while he is scrolled away.
+    const every = 1000 / (view === 'load' ? 24 : 12);
+    let last = 0, frame = 0;
+    const tick = (now: number) => { frame = requestAnimationFrame(tick); if (now - last >= every - 4) { last = now; paint(.45 + (now - start) / 1000); } };
+    const seen = new IntersectionObserver(entries => { cancelAnimationFrame(frame); if (entries[entries.length - 1].isIntersecting) frame = requestAnimationFrame(tick); });
+    seen.observe(el);
+    return () => { cancelAnimationFrame(frame); seen.disconnect(); };
+  }, [view, height, x, y, w, h]);
+  return <canvas ref={canvas} className={className} style={{ width, height }} aria-hidden="true" />;
 }

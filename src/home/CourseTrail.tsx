@@ -145,7 +145,7 @@ export default function Trail({ course = '', groups, make, drawing, onChoose, on
                 ...(make ? [{ label: live.has(s.key) ? 'Clear' : 'Pick', onSelect: () => pick([s.key], !live.has(s.key)) }] : []),
                 { label: 'Open in the book', onSelect: () => onChoose(s.sourceId, s.id) }])}>
                 <input type="checkbox" checked={live.has(s.key)} disabled={!make} onChange={e => pick([s.key], e.target.checked)} /><b>{s.title}</b>{s.pages > 0 && <span>{s.pages} {s.pages === 1 ? 'page' : 'pages'}</span>}</label>}
-          {s === here && <><Stickman height={48} className="tl-guy" /><span className="sr-only">You are here</span></>}
+          {s === here && <>{s.video && !s.same ? <Stickman height={62} view="sit" className="tl-guy" /> : <Stickman height={52} view="stand" className="tl-guy" />}<span className="sr-only">You are here</span></>}
         </li>)}</ul>}
       </section>;
     })}</div>
