@@ -12,7 +12,7 @@ Approved: chalk look, maths style, voice direction, library views. Commits to `u
 5. First scene: drawings run beside the fact check, voice beside the cue sheet, no visual check for scene 1. Measured live on Haiku: 157 s (script 21, drawings 31, cue sheet 74, repair 31). The cue sheet is the slow part.
 6. Voice: run `voice/caramel-speed-test.ipynb` on a Colab GPU (the owner has to do this) and report the last table. Then make the training set and train the small model (tiny-voca recipe), then replace Pocket and the aligner.
 7. Generate a film with several scenes (only one-scene films were run live) and see whether playback stalls between scenes.
-8. Play a film in the real app (WKWebView): sound, seeking, pausing, asking the tutor, reopening a saved video.
+8. Play a film in the real app (WKWebView): sound, seeking, pausing, asking the tutor, reopening a saved video, and smoothness. One frame costs about 2 ms to draw, but Orca's tab throttles any canvas (a trivial one got 26 fps), so smoothness could not be judged there.
 
 ## Decision: model choice (2026-12-23)
 Settings lets people pick any model their provider offers (Haiku, Sonnet, Opus, Codex models). One picker for the whole video by default (Haiku), with an optional "Advanced" part that sets a model per step: script, drawings, animation, visual check, repairs. Show a rough cost per minute only for models we measured. Extend the allowlists in `llm.rs` and `claudeCli.ts` together. Never switch models silently.
