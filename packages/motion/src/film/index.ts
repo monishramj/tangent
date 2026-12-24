@@ -268,10 +268,7 @@ export function mountFilm(
           item.backdrop = piece.w >= 700;
           appendFilmArt(
             group,
-            piece.html +
-              (item.piece === "mascot"
-                ? '<g id="mascot-ground"><path d="M-14 197 Q75 192 164 198" fill="none" stroke="#6F6F6D" stroke-width="4" stroke-linecap="round"/></g>'
-                : ""),
+            piece.html,
           );
           item.artTree = baker.tree(
             group,

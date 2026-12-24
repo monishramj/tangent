@@ -364,7 +364,7 @@ on ID.part | off ID.part        a part appears / disappears
 slide ID dx dy                  glides by this much; the mascot walks
 light ID | light ID.part        its white parts turn the accent colour; dim ID turns it back
 pulse ID | shake ID             draw the eye | a shudder
-mood ID happy|shock|wince|carry|point    mascot acting: carry = both arms up, point = arm toward the right
+mood ID happy|sad|shock|wince|think|proud|cheer|carry|point    mascot acting: wince = something hurts or goes wrong, think = hand on his chin, carry = both arms up, point = a pointing stick held out to the right, its tip about one of his widths beside him
 look ID TARGET                  mascot's eyes follow
 
 Look
