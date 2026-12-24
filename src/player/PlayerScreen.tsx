@@ -557,7 +557,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
 
         </div>
 
-        {cc && <Captions cues={activeCp ? [] : cues} time={time} />}
+        {cc && <Captions cues={activeCp ? [] : cues} time={time} raised={chrome} />}
 
       <header data-hidden={!chrome || undefined} {...chromeHover}
         className="chrome scrim-top pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start gap-1 px-2 pt-2 pb-8 sm:px-3">

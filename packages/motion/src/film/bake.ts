@@ -71,6 +71,17 @@ export function createBaker(
   let destroyed = false;
   let reservedPixels = 0;
 
+  /** Light grey inside a bigger shape is shading, which outlines leave out. On its own it is the drawing (a grey sun). */
+  function isShading(element: SVGGraphicsElement, elements: SVGGraphicsElement[]): boolean {
+    const a = element.getBBox();
+    return elements.some((other) => {
+      const b = other.getBBox(), slack = 2;
+      return other !== element && b.width * b.height > a.width * a.height &&
+        a.x >= b.x - slack && a.y >= b.y - slack &&
+        a.x + a.width <= b.x + b.width + slack && a.y + a.height <= b.y + b.height + slack;
+    });
+  }
+
   function bake(
     key: string,
     elements: SVGGraphicsElement[],
@@ -103,7 +114,7 @@ export function createBaker(
         .replace(/ id="[^"]*"/g, "");
       if (quiet) {
         const fill = (element.getAttribute("fill") ?? "").toUpperCase();
-        if (fill === "#C9C9C7" || fill === "#0C0C0D") continue;
+        if (fill === "#0C0C0D" || (fill === "#C9C9C7" && isShading(element, elements))) continue;
         const narrowRect =
           element.localName === "rect" &&
           Math.min(bounds.width, bounds.height) <= 24;

@@ -172,6 +172,29 @@ describe("cue sheets", () => {
     expect(parseFilm(sheet.replace(/\n/g, "\r\n"))).toEqual(parseFilm(sheet));
   });
 
+  it("outlines a light grey shape that stands alone in a big drawing, and leaves out grey shading", async () => {
+    const drawn: string[] = [];
+    vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (this: HTMLImageElement, value: string) {
+      drawn.push(decodeURIComponent(value));
+      queueMicrotask(() => this.onload?.(new Event("load")));
+    });
+    Object.defineProperty(SVGElement.prototype, "getBBox", {
+      configurable: true,
+      value(this: SVGElement) {
+        const r = +(this.getAttribute("r") ?? 50);
+        return { x: 100 - r, y: 100 - r, width: 2 * r, height: 2 * r };
+      },
+    });
+    const art = (inside: string) => `<svg id="sky" viewBox="0 0 900 350">${inside}</svg>`;
+    const sheet = "PLACE\npiece sky sky 800 600 1\nSTEPS\n1 \"Start\" show sky";
+    await mount(sheet, art('<circle cx="100" cy="100" r="41" fill="#C9C9C7"/>')).ready;
+    expect(drawn.some((svg) => svg.includes('r="41"'))).toBe(true);
+    drawn.length = 0;
+    await mount(sheet, art('<circle cx="100" cy="100" r="80" fill="#F5F5F4"/><circle cx="100" cy="100" r="41" fill="#C9C9C7"/>')).ready;
+    expect(drawn.some((svg) => svg.includes('r="80"'))).toBe(true);
+    expect(drawn.some((svg) => svg.includes('r="41"'))).toBe(false);
+  });
+
   it("rejects cue-sheet SVG injection", () => {
     const film = parseFilm(
       'line unsafe #FFFFFF "M0 0 L10 10<script>"\nbar unsafe 0 0 10 10 #nonhex',
