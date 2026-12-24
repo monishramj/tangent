@@ -49,6 +49,8 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   const libraryRef = useRef(library);
   libraryRef.current = library;
   const [ready, setReady] = useState(false);
+  /** The library is on screen; its files may still be loading behind it. */
+  const [shown, setShown] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [detail, setDetail] = useState<DetailLevel>('standard');
   const [videos, setVideos] = useState<VideoBundle[]>([]);
@@ -83,7 +85,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   // Serialize read/modify/write operations, including background thumbnail updates.
   const writes = useRef<Promise<unknown>>(Promise.resolve());
   const update = (change: (current: Library) => Library) => {
-    if (!ready) return Promise.reject(new Error("The library has not loaded. Try opening it again first."));
+    if (!shown) return Promise.reject(new Error("The library has not loaded. Try opening it again first."));
     const write = writes.current.catch(() => {}).then(async () => {
       const next = change(libraryRef.current);
       await saveLibrary(jsonStore, next);
@@ -99,9 +101,10 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       // Recover PDFs referenced by existing saved videos without relying on old localStorage recents.
       const next = bundles.reduce((all, video) => addSource(all, video.source.pdfPath), saved);
       if (next !== saved) await saveLibrary(jsonStore, next);
+      if (live) { libraryRef.current = next; setLibrary(next); setVideos(recentVideos(bundles)); setShown(true); }
       for (const source of next.sources) await queue.restore(source).catch(() => {});
       if (live) { setHeld(next.sources.filter(s => isPhotoSource(s.pdfPath) && !queue.snapshot().some(i => i.path === s.pdfPath)).map(s => s.pdfPath)); }
-      if (live) { libraryRef.current = next; setLibrary(next); setVideos(recentVideos(bundles)); if (isDetailLevel(preference)) setDetail(preference); setReady(true); }
+      if (live) { if (isDetailLevel(preference)) setDetail(preference); setReady(true); }
     }).catch(e => { if (live) setError(`Couldn't open the library. ${plainError(e)}`); });
     return () => { live = false; };
   }, [jsonStore, store, loadAttempt]);
@@ -109,7 +112,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     if (ready) library.sources.forEach(source => { if (!held.includes(source.pdfPath)) queue.enqueue(source.pdfPath); });
   }, [ready, library.sources, queue, held]);
   const importPaths = async (paths: string[], confirmed = false) => {
-    if (!ready) return;
+    if (!shown) return;
     const fresh = [...new Set(paths)].filter(path => !reserved.current.has(path) && !libraryRef.current.sources.some(s => s.pdfPath === path));
     if (!confirmed && fresh.some(isPhotoSource)) { setPhotoImport(fresh); return; }
     const accepted: string[] = [];
@@ -274,7 +277,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       uploads={uploads} onRetryUpload={path => { queue.enqueue(path, true); }}
       heldPhotos={held} onTranscribe={path => { setHeld(h => h.filter(p => p !== path)); queue.enqueue(path, true); }}
       onMoveSource={(id, target) => update(current => moveSource(current, id, target))} onDeleteSource={deleteSource}
-      loading={!ready && !error ? 'Opening your library…' : ''} error={error} onRetry={error ? () => { setError(''); if (!ready) setLoadAttempt(n => n + 1); } : undefined} />;
+      loading={!shown && !error ? 'Opening your library…' : ''} error={error} onRetry={error ? () => { setError(''); if (!ready) setLoadAttempt(n => n + 1); } : undefined} />;
   const dropFiles = route.s !== 'settings';
   return <JobsShown value={making}><div className="tl-app" data-alone={route.s === 'settings' || undefined}>
     {photoImport && <PhotoConfirm count={photoImport.filter(isPhotoSource).length} onCancel={() => setPhotoImport(null)} onConfirm={() => { const paths = photoImport; setPhotoImport(null); void importPaths(paths, true); }} />}
@@ -290,13 +293,13 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
         await update(current => deleteFolder(current, gone.id));
         if (folder && (folder.id === gone.id || folder.parentId === gone.id)) { if (gone.parentId) openFolder(gone.parentId); else home(); }
       }} />}
-    {route.s !== 'settings' && <Sidebar courses={courses} active={folder ? folder.id : 'home'}
+    {route.s !== 'settings' && <Sidebar courses={courses} loading={!shown} active={folder ? folder.id : 'home'}
       reading={reading && readingSource ? { name: readingSource.name, label: reading.progress?.label ?? preparationLabel(reading), onOpen: () => navigate({ s: 'source', sourceId: readingSource.id }) } : undefined} jobs={making} onJob={onJob}
       onHome={home} onOpenFolder={openFolder} onSettings={() => navigate({ s: 'settings' })} onFolderAction={setDialog} onDropSource={moveTo} />}
     <main className="tl-main" data-testid={dropFiles ? 'dropzone' : undefined}
       onDragOver={dropFiles ? e => { if (isSourceDrag(e)) return; e.preventDefault(); setFileOver(true); } : undefined}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFileOver(false); }}
-      onDrop={dropFiles ? e => { e.preventDefault(); setFileOver(false); if (isSourceDrag(e) || !ready) return; const files = Array.from(e.dataTransfer?.files ?? []); if (files.length) void importPaths(files.map(file => (file as File & { path?: string }).path ?? file.name)); } : undefined}>
+      onDrop={dropFiles ? e => { e.preventDefault(); setFileOver(false); if (isSourceDrag(e) || !shown) return; const files = Array.from(e.dataTransfer?.files ?? []); if (files.length) void importPaths(files.map(file => (file as File & { path?: string }).path ?? file.name)); } : undefined}>
       {page}
       {dropFiles && (over || fileOver) && <div className="tl-drop-overlay" aria-hidden><span>Drop to add to {folder?.name ?? 'Home'}</span></div>}
     </main>

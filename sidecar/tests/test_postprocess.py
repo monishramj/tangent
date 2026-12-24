@@ -170,7 +170,7 @@ def test_cached_flat_book_repair_preserves_content_and_generation_scopes(monkeyp
     rows = list_sections({"ir": out})
     assert [(s["title"], s["level"]) for s in rows] == [
         ("CONTENTS", 1), ("Part 1", 1), ("Ethics", 2), ("Autonomy", 3), ("Consent", 2), ("A Reading", 3)]
-    assert out["outline_version"] == 1
+    assert out["outline_version"] == 2
     assert "toc row" in section_text(out, "s-CONTENTS")
     assert "quotation" in section_text(out, "s-Autonomy")
     assert "article text" in section_text(out, "s-A Reading")
@@ -189,7 +189,7 @@ def test_outline_upgrade_leaves_existing_tree_intact(monkeypatch):
     parent = node("Chapter", md="body")
     parent["children"] = [node("Nested", level=2, md="nested body")]
     ir = {"sections": [parent]}
-    assert repair_sections({"ir": ir, "path": "book.pdf"}) == {**ir, "outline_version": 1}
+    assert repair_sections({"ir": ir, "path": "book.pdf"})["sections"] == ir["sections"]
 
 
 def test_merged_chapters_start_new_top_level():

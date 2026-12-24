@@ -245,6 +245,8 @@ def ingest_pdf(params, progress=lambda value: None):
             root.mkdir(parents=True, exist_ok=True)
             assets = Path(tempfile.mkdtemp(prefix="pdf-", dir=root))
         ir = document_to_ir(document, assets, None if office else path)
+        from .outline import landscape, tidy
+        ir = tidy(ir, path, not office and landscape(path))
         return _without_page_geometry(ir) if office else ir
 
 
@@ -414,7 +416,7 @@ def section_text(params_or_ir, section_id=None):
 
     def find(nodes):
         for n in nodes:
-            if n["id"] == section_id:
+            if n["id"] == section_id or section_id in n.get("merged", []):
                 return n
             if (hit := find(n.get("children", []))):
                 return hit
@@ -431,16 +433,17 @@ def section_text(params_or_ir, section_id=None):
 
 
 def repair_sections(params):
-    """Upgrade flat cached outlines when the PDF has a bookmark tree."""
+    """Bring an outline saved by an older version up to date."""
     import copy
+    from .outline import landscape, tidy
     from .postprocess import pdf_outline, postprocess
     list_sections(params)
     if not isinstance(params.get("path"), str):
         raise ValueError("path must be a PDF path")
-    ir = params["ir"]
-    if any(n.get("children") for n in ir["sections"]) or not pdf_outline(params["path"]):
-        return {**ir, "outline_version": 1}
-    result = postprocess(copy.deepcopy(ir), params["path"])
+    result, path = copy.deepcopy(params["ir"]), params["path"]
+    if not result.get("outline_version") and not any(n.get("children") for n in result["sections"]) and pdf_outline(path):
+        result = postprocess(result, path)
+    result = tidy(result, path, path.lower().endswith(".pdf") and landscape(path))
     list_sections({"ir": result})
     return result
 

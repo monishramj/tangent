@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); });
 
-const ir = { outline_version: 1, sections: [{ id: "s1", title: "Blocks", level: 1, anchors: [], children: [], markdown: "The block rests. The shelf moves." },
+const ir = { outline_version: 2, sections: [{ id: "s1", title: "Blocks", level: 1, anchors: [], children: [], markdown: "The block rests. The shelf moves." },
   { id: "s2", title: "Shelves", level: 1, anchors: [], children: [], markdown: "The shelf moves." }] };
 const ask = (sectionId = "s1", detail: JobRequest["detail"] = "standard"): JobRequest =>
   ({ title: sectionId, detail, parts: [{ pdfPath: "/b.pdf", sectionIds: [sectionId], name: "b.pdf", ir }] });

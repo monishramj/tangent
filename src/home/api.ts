@@ -8,7 +8,8 @@ export type SectionIR = { id: string; title: string; level: number; anchors: Anc
 export type PendingFormula = { page: number; bbox: number[]; orig: string };
 /** transcribed: a scanned/handwritten PDF read page by page with Claude vision (one section per page). */
 export type IR = { sections: SectionIR[]; outline_version?: number; formulas?: Record<string, PendingFormula>; transcribed?: boolean };
-export type SectionRef = { id: string; title: string; level: number; anchors: Anchor[] };
+/** `merged`: ids of headings folded into this one; a video made for one of them belongs here. */
+export type SectionRef = { id: string; title: string; level: number; anchors: Anchor[]; merged?: string[] };
 
 const call = <T>(method: string, params: Record<string, unknown>, signal?: AbortSignal, timeoutMs?: number) => traced<T>("sidecar_call", method, { method, params, ...(timeoutMs ? { timeoutMs } : {}) }, signal);
 
@@ -22,35 +23,37 @@ export const figuresDir = async (sourceId: string) => join(await appDataDir(), "
 /** Puts formulas read from the page pictures ({number: LaTeX}) into the IR; each is checked against the PDF's text and falls back to it. */
 export const enrichFormulas = (ir: IR, latex: Record<string, string>, signal?: AbortSignal) => call<IR>("enrich_formulas", { ir, latex }, signal);
 export const repairSections =(ir: IR, path: string) => call<IR>("repair_sections", { ir, path });
-export const listSections = (ir: IR) => call<SectionRef[]>("list_sections", { ir });
+/** Every section in reading order. Done here: sending a whole book to the sidecar for this took seconds at startup. */
+export const listSections = async (ir: IR): Promise<SectionRef[]> => {
+  const flat = (nodes: SectionIR[]): SectionRef[] => nodes.flatMap(n => [{ id: n.id, title: n.title, level: n.level, anchors: n.anchors, ...(Array.isArray(n.merged) && n.merged.length ? { merged: n.merged as string[] } : {}) }, ...flat(n.children ?? [])]);
+  return flat(ir.sections);
+};
 
 export const sectionText = (ir: IR, id: string, signal?: AbortSignal) => call<string>("section_text", { ir, id }, signal);
+
+const findNode = (nodes: SectionIR[], id: string): SectionIR | undefined => {
+  for (const n of nodes) { if (n.id === id || (n.merged as string[] | undefined)?.includes(id)) return n; const hit = findNode(n.children, id); if (hit) return hit; }
+};
 
 export type SectionFigure = { id: string; caption: string; image_path: string };
 /** Figures extracted for a section and its descendants (same scope as sectionText). */
 export function sectionFigures(ir: IR, id: string): SectionFigure[] {
-  const find = (nodes: SectionIR[]): SectionIR | undefined => {
-    for (const n of nodes) { if (n.id === id) return n; const hit = find(n.children); if (hit) return hit; }
-  };
   const own = (n: SectionIR): SectionFigure[] => [
     ...(Array.isArray(n.figures) ? (n.figures as SectionFigure[]).filter(f => f?.id && f.image_path) : []),
     ...n.children.flatMap(own),
   ];
-  const node = find(ir.sections);
+  const node = findNode(ir.sections, id);
   return node ? own(node) : [];
 }
 
 export type SectionExercise = { id: string; markdown: string; anchors: Anchor[] };
 /** End-of-section exercises for a section and its descendants (same scope as sectionFigures). */
 export function sectionExercises(ir: IR, id: string): SectionExercise[] {
-  const find = (nodes: SectionIR[]): SectionIR | undefined => {
-    for (const n of nodes) { if (n.id === id) return n; const hit = find(n.children); if (hit) return hit; }
-  };
   const own = (n: SectionIR): SectionExercise[] => [
     ...(Array.isArray(n.exercises) ? (n.exercises as SectionExercise[]).filter(e => e?.id && e.markdown).map(e => ({ id: e.id, markdown: e.markdown, anchors: Array.isArray(e.anchors) ? e.anchors : [] })) : []),
     ...n.children.flatMap(own),
   ];
-  const node = find(ir.sections);
+  const node = findNode(ir.sections, id);
   return node ? own(node) : [];
 }
 
@@ -67,9 +70,6 @@ export function topSelected(flat: SectionRef[], picked: Set<string>): string[] {
 }
 export const multiTitle = (titles: string[]) => titles.length <= 2 ? titles.join(" + ") : `${titles[0]} +${titles.length - 1} more`;
 
-const findNode = (nodes: SectionIR[], id: string): SectionIR | undefined => {
-  for (const n of nodes) { if (n.id === id) return n; const hit = findNode(n.children, id); if (hit) return hit; }
-};
 /** Section markdown plus descendants, already stored on the IR. Same scope as section_text, no sidecar call. */
 export function cachedSectionText(ir: IR, id: string): string {
   const texts = (n: SectionIR): string[] => [

@@ -7,7 +7,7 @@ import { memoryJsonStore, sourceFor } from '../storage/store';
 vi.mock('../library', async orig => ({ ...await orig<typeof import('../library')>(), loadIr: vi.fn() }));
 vi.mock('./api', async orig => ({ ...await orig<typeof import('./api')>(), listSections: vi.fn(), pdfPreview: vi.fn() }));
 const sections = [{ id: 's', title: 'Heaps', level: 1, anchors: [] }];
-const ir = { outline_version: 1, sections: [{ ...sections[0], children: [] }] };
+const ir = { outline_version: 2, sections: [{ ...sections[0], children: [] }] };
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(loadIr).mockResolvedValue(ir);
@@ -110,16 +110,28 @@ it('skips the PDF preview for slides and Word docs', async () => {
   expect(queue.snapshot().every(item => item.status === 'done' && !item.warning)).toBe(true);
 });
 
-it('photos skip title rewriting and PDF previews, including after cache restore', async () => {
-  const source = sourceFor('notes.jpg');
-  const store = memoryJsonStore({ [`ir-${source.id}`]: ir });
-  const provider = { complete: vi.fn() }, save = vi.fn();
+it('photos get a title from what they say, and no PDF preview', async () => {
+  const source = sourceFor('notes.jpg'), photo = { outline_version: 2, sections: [{ ...sections[0], title: 'notes.jpg', children: [], markdown: 'A heap is a tree.' }] };
+  const store = memoryJsonStore({ [`ir-${source.id}`]: photo });
+  const provider = { complete: vi.fn().mockResolvedValue('{"s":"Binary heaps"}') }, save = vi.fn();
+  vi.mocked(listSections).mockResolvedValue([{ ...sections[0], title: 'notes.jpg' }]);
   const queue = sourceQueue(store, provider, save);
-  await queue.enqueue('first.png').result;
-  await queue.restore(source);
+  expect((await queue.enqueue('first.png').result).sections[0].title).toBe('Binary heaps');
+  await queue.restore(source); // opening the app asks nothing
   expect(queue.enqueue('notes.jpg').status).toBe('done');
-  expect(loadIr).toHaveBeenCalledTimes(1);
-  expect(provider.complete).not.toHaveBeenCalled();
+  expect(provider.complete).toHaveBeenCalledTimes(1);
   expect(pdfPreview).not.toHaveBeenCalled();
-  expect(save).not.toHaveBeenCalled();
+  vi.mocked(listSections).mockResolvedValue(sections);
+});
+it('an outline from an older version is brought up to date when the library opens, and keeps its titles', async () => {
+  const source = sourceFor('old.pdf'), two = [...sections, { ...sections[0], id: 'n', title: 'Reachability' }];
+  const store = memoryJsonStore({ [`ir-${source.id}`]: { ...ir, outline_version: 1 }, [`titles-${source.id}`]: { signature: JSON.stringify([['s', 'Heaps'], ['gone', 'Slide 2']]), titles: ['Binary heaps', 'x'] } });
+  vi.mocked(listSections).mockResolvedValue(two);
+  const provider = { complete: vi.fn() }, queue = sourceQueue(store, provider, vi.fn());
+  await queue.restore({ ...source, thumbnailUrl: 'page.png', pageCount: 1 });
+  expect(loadIr).toHaveBeenCalledTimes(1);
+  const item = queue.enqueue(source.pdfPath);
+  expect([item.value?.sections.map(s => s.title), item.warning]).toEqual([['Binary heaps', 'Reachability'], undefined]);
+  expect(provider.complete).not.toHaveBeenCalled();
+  vi.mocked(listSections).mockResolvedValue(sections);
 });

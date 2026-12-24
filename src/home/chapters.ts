@@ -4,6 +4,8 @@ import { treeModel } from './sectionTree';
 import { resumeLesson, type CourseGroup, type StudySource } from './course';
 import type { VideoBundle } from '../storage/videos';
 import { readWatchProgress } from '../storage/watchProgress';
+import { isOfficeSource } from '../storage/library';
+import { isPhotoSource } from '../gen/transcribe';
 
 /** One circle or card on the trail: a chapter's direct section, standing for everything under it. */
 export type Stop = {
@@ -14,7 +16,7 @@ export type Stop = {
   /** The video covers several sections and its card already stands at an earlier one. */
   same?: boolean;
 };
-export type Chapter = { key: string; number: string; title: string; source: StudySource; stops: Stop[]; /** Saved videos whose sections are gone. */ extra?: boolean };
+export type Chapter = { key: string; number: string; title: string; source: StudySource; stops: Stop[]; /** Photos of the same notes: the files its stops come from. */ photos?: StudySource[]; /** Saved videos whose sections are gone. */ extra?: boolean };
 
 /** "3.1 Limits" → ["3.1", "Limits"]; a title without a number keeps ''. */
 export function splitTitle(title: string): [number: string, text: string] {
@@ -26,9 +28,15 @@ const span = (sections: SectionRef[]) => {
   return at.length ? Math.max(...at) - Math.min(...at) + 1 : 0;
 };
 
-export function buildTrail(groups: CourseGroup[]): Chapter[] {
+const stem = (name: string) => name.replace(/\.\w+$/, '');
+const photoSet = (name: string) => { const set = stem(name).replace(/[\s_,-]*(?:(?:page|pg|p|part)\.?\s*)?\(?\d+\)?$/i, '').trim(); return /^(?:img|dsc|photo|image|scan|screen ?shot)?$/i.test(set) ? 'Photos' : set; };
+
+export function buildTrail(all: CourseGroup[]): Chapter[] {
   const shown = new Set<string>();
-  return groups.flatMap(({ source, rows, extra }) => {
+  // The same slides as PowerPoint and as PDF: the PDF has the pages to show, so it stands for both.
+  const pdfs = new Set(all.flatMap(g => /\.pdf$/i.test(g.source.name) && g.rows.length ? [stem(g.source.name).toLowerCase()] : []));
+  const groups = all.filter(g => !isOfficeSource(g.source.name) || !pdfs.has(stem(g.source.name).toLowerCase()) || g.extra.length > 0 || g.rows.some(r => r.video));
+  return joinPhotos(groups.flatMap(({ source, rows, extra }) => {
     const sections = rows.map(r => r.section), m = treeModel(sections);
     const inside = (i: number) => rows.slice(i, m.end[i] + 1);
     const stop = (i: number): Stop => {
@@ -63,7 +71,20 @@ export function buildTrail(groups: CourseGroup[]): Chapter[] {
     if (left.length) chapters.push({ key: `${source.id}/videos`, number: '', title: `Other videos from ${source.name}`, source, extra: true,
       stops: left.map(video => ({ key: `${source.id}/${video.id}`, sourceId: source.id, id: video.id, title: video.title, pages: 0, ids: [], video })) });
     return chapters;
-  });
+  }));
+}
+
+/** Photos of one set of notes, added one after the other, are one chapter with a stop per photo. */
+function joinPhotos(chapters: Chapter[]): Chapter[] {
+  const out: Chapter[] = [];
+  for (const c of chapters) {
+    if (c.extra || !isPhotoSource(c.source.name)) { out.push(c); continue; }
+    const set = photoSet(c.source.name), last = out[out.length - 1];
+    const stops = c.stops.map(s => isPhotoSource(s.title) ? { ...s, title: stem(s.title) } : s);
+    if (last?.photos && last.title === set) { last.stops.push(...stops); last.photos.push(c.source); }
+    else out.push({ ...c, number: '', title: set, stops, photos: [c.source] });
+  }
+  return out;
 }
 
 /** Where the student is: the video to go on with, else the first section to make after the last video. */
@@ -88,9 +109,10 @@ export function countStops(stops: Stop[]) {
 /** Picked stops as sections per source, in reading order. A fully picked chapter goes in as the chapter. */
 export function picksOf(chapters: Chapter[], picked: Set<string>): { sourceId: string; sectionIds: string[] }[] {
   const bySource = new Map<string, { sections: SectionRef[]; ids: Set<string> }>();
-  for (const { source, stops, extra } of chapters) {
+  for (const { source: first, stops, extra, photos } of chapters) {
     if (extra) continue;
     for (const s of stops) if (picked.has(s.key)) {
+      const source = photos?.find(p => p.id === s.sourceId) ?? first;
       let entry = bySource.get(source.id);
       if (!entry) bySource.set(source.id, entry = { sections: source.sections ?? [], ids: new Set() });
       s.ids.forEach(id => entry.ids.add(id));

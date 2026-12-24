@@ -234,8 +234,7 @@ fn spawn(background: bool) -> Result<Process, String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000 | 0x00000004); // CREATE_NO_WINDOW | CREATE_SUSPENDED, so it joins the job before spawning python
     }
-    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    let tracked = life::CHILDREN.track(&mut child)?;
+    let (child, tracked) = life::CHILDREN.spawn(&mut cmd)?;
     let mut proc = Process::new(child);
     proc._tracked = Some(tracked);
     #[cfg(windows)]
