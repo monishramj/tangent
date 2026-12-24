@@ -1,5 +1,5 @@
 import { readWatchProgress, saveWatchProgress, WATCHED_FRACTION } from "../storage/watchProgress";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ArrowLeft02Icon, BookOpen01Icon, BubbleChatIcon, CheckListIcon, ClosedCaptionIcon, FullScreenIcon, GoBackward10SecIcon, GoForward10SecIcon, PauseIcon, PlayIcon, PlayListIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import useKeybinds from "@/hooks/useKeybinds";
@@ -38,6 +38,7 @@ import { isPhotoSource } from "@/gen/transcribe";
 import type { TextbookSource } from "@/follow/types";
 import { isOfficeSource } from "@/storage/library";
 import Captions, { captionCues } from "./Captions";
+import Sections from "./Sections";
 import Checks, { type CheckStatus } from "./Checks";
 import CheckpointCard, { results, type CheckpointResult } from "./CheckpointCard";
 import Quiz from "./Quiz";
@@ -47,7 +48,6 @@ import "./seek.css";
 type StreamedScene = Extract<PipelineEvent, { type: "scene" }>;
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-const textBtn = "round flex h-10 shrink-0 items-center gap-2 rounded-full px-3 text-sm font-semibold whitespace-nowrap text-fg transition-colors hover:bg-surface-2 aria-pressed:bg-surface-2";
 const iconBtn = "relative grid size-10 shrink-0 place-items-center rounded-full text-fg/80 transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent aria-pressed:text-fg aria-expanded:bg-surface-2";
 // Absolute filesystem paths (sidecar WAVs, saved bundles) go through the asset protocol; URLs pass through.
 const audioSrc = (p: string) => p.startsWith("/") && "__TAURI_INTERNALS__" in window ? convertFileSrc(p) : p;
@@ -81,12 +81,9 @@ export type PlayerProps = {
   textbook?: TextbookSource;
   /** More than one source: the textbook panel follows the beat's source. */
   followSources?: FollowSource[];
-  /** The course's videos, listed in the side panel. */
-  videos?: ReactNode;
-  initialTab?: Tab;
 };
 
-export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, videos, initialTab }: PlayerProps) {
+export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
@@ -97,7 +94,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const generationPercent = useGenerationPercent(progress, done);
-  const [tab, setTab] = useState<Tab | null>(initialTab ?? null);
+  const [tab, setTab] = useState<Tab | null>(null);
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
   const [activeCp, setActiveCp] = useState<Checkpoint | null>(null);
   const [cpResults, setCpResults] = useState<Record<string, CheckpointResult>>({});
@@ -486,7 +483,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     speedDown: () => { poke(); stepSpeed(-1); },
     speedUp: () => { poke(); stepSpeed(1); },
     ask: blocked ? undefined : () => openTab("ask"),
-    transcript: !blocked && videos ? () => openTab("videos") : undefined,
+    transcript: blocked ? undefined : () => openTab("sections"),
     textbook: !blocked && textbook ? () => openTab("textbook") : undefined,
     checks: !blocked && checkpoints.length ? () => openTab("checks") : undefined,
     closePanel: e => {
@@ -499,6 +496,15 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   useEffect(() => { syncMenu({ player: true, blocked, textbook: !!textbook, checks: checkpoints.length > 0 }); },
     [blocked, textbook, checkpoints.length]);
 
+  const keepPicture = useCallback((i: number, url: string) => setThumbs(p => p[i] ? p : { ...p, [i]: url }), []);
+  const sections = <Sections scenes={scenes} offsets={offsets} current={sceneIndex} pictures={thumbs} playing={playing} onPicture={keepPicture}
+    onOpen={i => { setActiveCp(null); seek(offsets[i] ?? 0); }} making={generationHint} />;
+  const tools: [Tab, string, string, typeof CheckListIcon][] = [
+    ...(checkpoints.length ? [["checks", `Quiz, ${answered} of ${checkpoints.length} answered`, "Quiz", CheckListIcon] as [Tab, string, string, typeof CheckListIcon]] : []),
+    ["ask", "Chat", "Ask a question", BubbleChatIcon],
+    ...(textbook ? [["textbook", "Textbook", "Textbook", BookOpen01Icon] as [Tab, string, string, typeof CheckListIcon]] : []),
+    ["sections", "Sections", "Sections of this video", PlayListIcon],
+  ];
   const cpIndex = activeCp ? checkpoints.findIndex(c => c.id === activeCp.id) : -1;
   const fmtSpeed = (r: number) => `${r}×`;
 
@@ -561,10 +567,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
           <h1 className="round truncate text-lg leading-tight font-bold">{title}</h1>
         </div>
         <div className={`pointer-events-auto flex items-center gap-0.5`}>
-          {checkpoints.length > 0 && <button type="button" aria-label={`Checks, ${answered} of ${checkpoints.length} answered`} aria-pressed={tab === "checks"} title="Checks" onClick={() => openTab("checks")} className={textBtn}>
-            <Icon icon={CheckListIcon} size={20} /><span>Checks <span data-testid="checks-badge" className="tabular-nums">{answered}/{checkpoints.length}</span></span></button>}
-          {textbook && <button type="button" aria-label="Textbook" aria-pressed={tab === "textbook"} title="Textbook" onClick={() => openTab("textbook")} className={textBtn}><Icon icon={BookOpen01Icon} size={20} /><span className="max-xl:hidden">Textbook</span></button>}
-          {videos && <button type="button" aria-label="Videos" aria-pressed={tab === "videos"} title="Videos in this course" onClick={() => openTab("videos")} className={textBtn}><Icon icon={PlayListIcon} size={20} /><span>Videos</span></button>}
+          {tools.map(([id, label, title, icon]) => <button key={id} type="button" aria-label={label} aria-pressed={tab === id} title={title} onClick={() => openTab(id)} className={iconBtn}><Icon icon={icon} size={22} /></button>)}
         </div>
       </header>
 
@@ -608,7 +611,6 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
           <button type="button" aria-label="Forward 10 seconds" title="Forward 10 seconds" disabled={!canPlay} onClick={() => seek(time + 10)} className={iconBtn}><Icon icon={GoForward10SecIcon} /></button>
           <span title={generationHint || undefined} className="ml-1 whitespace-nowrap">{clock(time)} <span className="text-fg/50">/ {clock(duration)}</span></span>
           <div className="ml-auto flex items-center gap-0.5">
-            <button type="button" aria-label="Ask a question" aria-pressed={tab === "ask"} title="Ask a question" onClick={() => openTab("ask")} className="round mr-2 flex h-10 items-center gap-2 rounded-full bg-fg px-4 text-sm font-semibold whitespace-nowrap text-bg transition-colors hover:bg-white"><Icon icon={BubbleChatIcon} size={18} />Ask a question</button>
             <Menu label="Playback speed" menuLabel="Speed" trigger={fmtSpeed(speed)} open={speedOpen} onOpenChange={setSpeedOpen} above triggerClassName={`${iconBtn} w-auto min-w-10 px-2 text-[13px] font-semibold`}>
               {SPEEDS.map(r => <button key={r} type="button" role="menuitemradio" tabIndex={-1} aria-checked={r === speed} onClick={() => changeSpeed(r)}>
                 {r === 1 ? "Normal" : fmtSpeed(r)}{r === speed && <Icon icon={Tick02Icon} size={16} />}</button>)}
@@ -620,7 +622,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
       </div>
       </div>
 
-      {tab && <SidePanel tab={tab} onTab={setTab} onClose={() => setTab(null)} time={time} videos={videos} threads={threads} activeThread={activeThread}
+      {tab && <SidePanel tab={tab} onTab={setTab} onClose={() => setTab(null)} time={time} sections={sections} threads={threads} activeThread={activeThread}
         onSelectThread={setActiveThread} onSend={send} thinking={thinking} onSeek={seek} onResume={resume}
         textbook={followSources?.length
           ? <SourceFollow sources={followSources} scenes={scenes} time={time} />

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { generateCheckpoints, gradeAnswer, needsMissingData, type Checkpoint } from "./checkpoints";
+import { checkSceneQuiz, generateCheckpoints, gradeAnswer, needsMissingData, type Checkpoint } from "./checkpoints";
 
 const reply = (s: unknown) => ({ complete: vi.fn(async (prompt: string) => {
   if (prompt.startsWith("Check checkpoint grounding")) {
@@ -223,4 +223,28 @@ it("reserves the total question budget for textbook exercises before generated c
   const result = await generateCheckpoints({ sectionMarkdown: "Parents beat children.", exercises: [{ id: "e", markdown: "Last scene exercise?" }], scenes: Array(11).fill("Root is max."), provider });
   expect(result).toHaveLength(16);
   expect(result[result.length - 1]).toMatchObject({ source: "textbook", prompt: "Last scene exercise?" });
+});
+
+it("keeps a scene's planned question only when the narration answers it", async () => {
+  const q = (o = {}) => ({ prompt: "Why does the average settle?", choices: ["Highs and lows cancel", "Data gets better", "Luck"], answer: "Highs and lows cancel", explanation: "The highs and lows cancel out.", ...o });
+  const base = { index: 1, narration: "Highs and lows cancel, so the average settles.", before: "", source: "The mean of a large sample varies less." };
+  const says = (supported: boolean) => ({ complete: vi.fn(async () => JSON.stringify([{ id: "s2q1", supported }])) });
+  const yes = says(true);
+  const [kept] = await checkSceneQuiz({ ...base, quiz: [q(), { prompt: "broken" }], provider: yes });
+  expect(kept).toMatchObject({ id: "s2q1", afterScene: 1, kind: "mcq", answer: "Highs and lows cancel" });
+  expect([...kept.choices!].sort()).toEqual(q().choices.sort());
+  expect(kept.choices!.indexOf(kept.answer)).toBeGreaterThanOrEqual(0);
+  expect(await checkSceneQuiz({ ...base, quiz: [q()], provider: says(false) })).toEqual([]);
+  expect(await checkSceneQuiz({ ...base, quiz: [q()], provider: { complete: async () => { throw new Error("down"); } } })).toEqual([]);
+  // A number nobody said or wrote is dropped before the model is asked.
+  const unused = says(true);
+  expect(await checkSceneQuiz({ ...base, quiz: [q({ explanation: "It drops by 37 percent." })], provider: unused })).toEqual([]);
+  expect(unused.complete).not.toHaveBeenCalled();
+});
+
+it("writes only the end set when the scenes already asked theirs", async () => {
+  const p = reply([{ afterScene: 0, kind: "mcq", prompt: "How do the two ideas fit?", choices: ["One needs the other", "They do not"], answer: "One needs the other", explanation: "One needs the other.", source: "generated", cite: "[p1]" }]);
+  const [end] = await generateCheckpoints({ sectionMarkdown: "One needs the other.", exercises: [], scenes: ["a", "b"], provider: p, asked: ["Why does it settle?"] });
+  expect(end).toMatchObject({ id: "end1", afterScene: 1 });
+  expect((p.complete.mock.calls[0] as unknown as [string])[0]).toContain("Why does it settle?");
 });

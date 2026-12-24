@@ -284,7 +284,8 @@ it('opens a Settings screen, persists playback defaults, and returns to the libr
   fireEvent.click(screen.getByRole('button', { name: 'Updates & About' }));
   expect(screen.getByText(/^Version /)).toBeTruthy();
   expect(screen.getByText('Updates are available in the installed app')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+  expect(screen.queryByRole('navigation', { name: 'Library' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(await screen.findByRole('heading', { name: 'Welcome to Tangent' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   expect((screen.getByLabelText(/^Speed/) as HTMLSelectElement).value).toBe('1.5');
@@ -484,26 +485,28 @@ it('defaults to the course map, opens a preselected section, and switches to the
     [`titles-${source.id}`]: { signature: JSON.stringify(flat.map(s => [s.id, s.title])), titles: flat.map(s => s.title) },
   });
   setup({ jsonStore, store: fakeVideoStore([{ ...video, source: { ...video.source, sectionId: 's2' } }]) });
-  const sidebar = within(screen.getByRole('navigation', { name: 'Library' }));
-  fireEvent.click(await sidebar.findByRole('button', { name: 'Statistics' }));
+  const sidebar = () => within(screen.getByRole('navigation', { name: 'Library' }));
+  fireEvent.click(await sidebar().findByRole('button', { name: 'Statistics' }));
   expect(await screen.findByText('1 of 2 sections made, 0 watched')).toBeTruthy();
   fireEvent.contextMenu(screen.getByRole('checkbox', { name: /Building/ }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Open in the book' }));
   expect((screen.getByRole('treeitem', { name: /Building/ })).getAttribute('aria-selected')).toBe('true');
   expect(provider.complete).not.toHaveBeenCalled();
-  fireEvent.click(sidebar.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(sidebar().getByRole('button', { name: 'Settings' }));
   const choice = screen.getByLabelText('Course page') as HTMLSelectElement;
   expect(choice.value).toBe('map');
   fireEvent.change(choice, { target: { value: 'playlist' } });
-  fireEvent.click(sidebar.getByRole('button', { name: 'Statistics' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  fireEvent.click(sidebar().getByRole('button', { name: 'Statistics' }));
   expect(within(screen.getByRole('list', { name: 'Lessons' })).getByText('Saved heaps')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Resume lesson 1' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Sources' }));
   expect(screen.getByRole('button', { name: /^book.pdf/ })).toBeTruthy();
-  fireEvent.click(sidebar.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(sidebar().getByRole('button', { name: 'Settings' }));
   expect((screen.getByLabelText('Course page') as HTMLSelectElement).value).toBe('playlist');
   fireEvent.change(screen.getByLabelText('Course page'), { target: { value: 'map' } });
-  fireEvent.click(sidebar.getByRole('button', { name: 'Statistics' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  fireEvent.click(sidebar().getByRole('button', { name: 'Statistics' }));
   expect(screen.getByRole('navigation', { name: 'Chapters' })).toBeTruthy();
 });
 

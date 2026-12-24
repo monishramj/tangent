@@ -5,7 +5,7 @@ import { chunkBeats, type Figure, type ScenePlan } from "../gen/plan";
 import { breathOf, cuesStillMatch, deliveryOf, filmTiming, finishFilm, generateCueSheet, generateFilmArt, generateFilmScript, type Drawing, type CueSheet } from "../gen/film";
 import type { FilmTools } from "../film/inspect";
 import type { FilmScene } from "../film/types";
-import { generateCheckpoints, type Checkpoint, type Exercise } from "../gen/checkpoints";
+import { checkSceneQuiz, END_QUIZ, generateCheckpoints, type Checkpoint, type Exercise } from "../gen/checkpoints";
 import { resolveGifs, type GifSearch } from "../media/giphy";
 import type { Delivery } from "./sidecarTts";
 import { splitBeatAudio, type Segment } from "./splitAudio";
@@ -42,7 +42,7 @@ export type Progress = { step: "formulas" | "script" | "narration" | "animation"
 
 export type SceneEvent = Extract<PipelineEvent, { type: "scene" }>;
 /** Everything paid for so far that is not a finished scene. Saved as it grows; given back as `resume` to go on. */
-export type FilmRun = { plan: string[]; scripts: ({ beats: Beat[]; drawings: Drawing[]; art?: string } | null)[] };
+export type FilmRun = { plan: string[]; scripts: ({ beats: Beat[]; drawings: Drawing[]; art?: string; title?: string; quiz?: unknown[] } | null)[] };
 /** `finished` holds scenes by their place in the plan, from 0. */
 export type Resume = { run?: FilmRun; finished: Map<number, SceneEvent>; checkpoints?: Checkpoint[] };
 
@@ -85,7 +85,7 @@ type Options = {
   /** A scene finished or was given up, in any order. It counts once this resolves; a failure ends the stream. */
   onScene?: (event: PipelineEvent, index: number) => Promise<PipelineEvent>;
 };
-type Group = { beats: Beat[]; plan: ScenePlan; drawings?: Drawing[]; art?: string; failed?: Error };
+type Group = { beats: Beat[]; plan: ScenePlan; drawings?: Drawing[]; art?: string; title?: string; quiz?: unknown[]; failed?: Error };
 type Audio = Awaited<ReturnType<Options["ttsAlign"]>>;
 
 /** Remember a job while it runs or once it worked; forget it when it fails, so a retry redoes only what broke. */
@@ -194,7 +194,22 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
   };
 
   const finished = resume?.finished ?? new Map<number, SceneEvent>();
-  const saveRun = () => { if (film && !controller.signal.aborted) onRun?.({ plan: filmPlan, scripts: groups.map(g => g.failed ? null : { beats: g.beats, drawings: g.drawings ?? [], ...(g.art ? { art: g.art } : {}) }) }); };
+  const saveRun = () => { if (film && !controller.signal.aborted) onRun?.({ plan: filmPlan, scripts: groups.map(g => g.failed ? null : { beats: g.beats, drawings: g.drawings ?? [], ...(g.art ? { art: g.art } : {}), title: g.title, quiz: g.quiz }) }); };
+
+  // Each film scene brings the questions planned with it; the set for the end comes last.
+  const quizzes = new Map<number, Checkpoint[]>();
+  const asking: Promise<void>[] = [];
+  let newQuiz = false;
+  for (const q of film ? resume?.checkpoints ?? [] : []) if (!q.id.startsWith(END_QUIZ)) quizzes.set(q.afterScene, [...(quizzes.get(q.afterScene) ?? []), q]);
+  const sceneQuizzes = () => [...quizzes].sort(([a], [b]) => a - b).flatMap(([, items]) => items);
+  /** Keep the planned questions that what is really said answers. Runs beside the drawing, so it delays nothing. */
+  function checkQuiz(group: Group, index: number, beats: Beat[]) {
+    if (!group.quiz?.length || quizzes.has(index)) return;
+    const said = (all: Beat[]) => all.map(b => b.say).join(" "), ids = new Set(beats.flatMap(b => b.passages ?? []));
+    const cited = passages.filter(p => ids.has(p.id)).map(p => p.markdown).join("\n\n");
+    asking.push(checkSceneQuiz({ quiz: group.quiz, index, narration: said(beats), before: said(groups.slice(0, index).flatMap(g => g.beats)), source: cited || sectionMarkdown, provider: complete })
+      .then(items => { quizzes.set(index, items); newQuiz ||= items.length > 0; if (group.quiz!.length > items.length) devlog(`quiz scene ${index + 1}: kept ${items.length} of ${group.quiz!.length}`); }, () => {}));
+  }
 
   async function buildFilm(tools: FilmTools, group: Group, index: number): Promise<PipelineEvent> {
     const sceneId = `scene-${index + 1}`, start = clock.now();
@@ -240,6 +255,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
       checkAbort();
       if (verdict?.log.length) devlog(`fact-check scene ${index + 1}: ${verdict.log.join("; ")}`);
       const beats = verdict?.beats ?? original;
+      checkQuiz(group, index, beats);
       const spoken = beats.map(beat => mathToSpeech(beat.say));
       const narrationChanged = spoken.length !== initialSpoken.length || spoken.some((say, i) => say !== initialSpoken[i]);
       const pictureChanged = beats.length !== original.length || beats.some((beat, i) => beat.visualIntent !== original[i].visualIntent);
@@ -269,7 +285,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
             openingReadyAt = clock.now();
             devlog(`generation: first-scene-ready +${openingReadyAt - started}ms`);
           }
-          return { type: "scene", sceneId, scene, timeline: compileOps(scene, clips, 0), film: finished, wavPath: audio.wavPath, generationMs: clock.now() - start,
+          return { type: "scene", sceneId, scene, timeline: compileOps(scene, clips, 0), film: group.title ? { ...finished, title: group.title } : finished, wavPath: audio.wavPath, generationMs: clock.now() - start,
             ...(factCheck ? { factCheck: verdict?.checked ? "checked" as const : "unchecked" as const } : {}), ...origins(beats) };
         } catch (cause) {
           checkAbort();
@@ -386,6 +402,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
       const index = issued++;
       active++;
       const done = finished.get(index);
+      if (done && film) checkQuiz(groups[index], index, groups[index].beats);
       const job = (done ? Promise.resolve(done) : build(groups[index], index).then(event => onScene ? onScene(event, index) : event)).then(event => {
         ready.set(index, event);
         if (film && event.type === "scene") sceneReadyAt.set(index, clock.now() - started);
@@ -411,7 +428,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
         return script.beats;
       };
       const shared = { sectionMarkdown, provider: complete, detail, passages, sources };
-      const filmGroup = (script: NonNullable<FilmRun["scripts"][number]>): Group => ({ beats: script.beats, drawings: script.drawings, art: script.art,
+      const filmGroup = (script: NonNullable<FilmRun["scripts"][number]>): Group => ({ beats: script.beats, drawings: script.drawings, art: script.art, title: script.title, quiz: script.quiz,
         plan: { start: says.length, count: script.beats.length, concept: script.beats[0].visualIntent, visualPlan: script.beats.map(b => b.visualIntent).join(" Then: ") } });
       const twice = async <T,>(make: () => Promise<T>): Promise<T> => {
         try { return await make(); } catch { checkAbort(); return make(); }
@@ -476,12 +493,14 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
         devlog(`generation: script-part-2-failed +${clock.now() - started}ms`);
       }).finally(() => { scriptDone = true; });
       // Wait for the full scene list for checkpoints, without delaying any playable scene.
-      let checkpoints: Checkpoint[] | null = resume?.checkpoints ?? null, sent = false;
+      const saidBefore = film ? resume?.checkpoints?.filter(q => q.id.startsWith(END_QUIZ)) : resume?.checkpoints;
+      let checkpoints: Checkpoint[] | null = saidBefore?.length || (saidBefore && !film) ? saidBefore : null, sent = false;
       // With fact checking enabled, wait for repairs/cuts so checks use the narration that actually shipped.
       let releaseChecks = () => {};
-      const narrationReady = factCheck ? new Promise<void>(resolve => { releaseChecks = resolve; }) : Promise.resolve();
+      const narrationReady = factCheck || film ? new Promise<void>(resolve => { releaseChecks = resolve; }) : Promise.resolve();
       const knownSources = new Set((sources ?? []).map(s => s.id));
-      const pending = checkpoints ? Promise.resolve() : continuation.then(() => narrationReady).then(() => generateCheckpoints({ sectionMarkdown, exercises, figures,
+      const pending = checkpoints ? Promise.resolve() : continuation.then(() => narrationReady).then(() => Promise.all(asking)).then(() => generateCheckpoints({
+        ...(film ? { asked: sceneQuizzes().map(q => q.prompt) } : {}), sectionMarkdown, exercises, figures,
         scenes: groups.map(g => g.beats.map(b => b.say).join(" ")),
         passages: passages.filter(p => groups.some(g => g.beats.some(b => b.passages?.includes(p.id)))),
         sceneSources: knownSources.size > 1 ? groups.map(g => {
@@ -510,11 +529,11 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
         jobs.delete(cursor++);
         fill();
         yield event;
-        if (checkpoints && !sent) { sent = true; yield { type: "checkpoints", items: checkpoints }; }
+        if (film ? newQuiz : checkpoints && !sent) { newQuiz = false; sent = !film; yield { type: "checkpoints", items: film ? sceneQuizzes() : checkpoints! }; }
       }
       releaseChecks();
       if (continuationError) yield continuationError;
-      if (!sent) { await Promise.race([pending, aborted]); yield { type: "checkpoints", items: checkpoints ?? [] }; }
+      if (!sent) { await Promise.race([Promise.all([pending, ...asking]), aborted]); yield { type: "checkpoints", items: [...sceneQuizzes(), ...(checkpoints ?? [])] }; }
     } finally {
       if (state !== "aborted") { state = "done"; onStatus?.("done"); }
       controller.abort();
