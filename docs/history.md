@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-23 Chalk film port reviewed: the orange accent never lit (wrong field name), fixed; 120 frames of three films now match the prototype.
 - 2026-12-23 Motion polish: layouts settle from measured bounds, repeated templates merged, guarded compose (opt-in).
 - 2026-12-23 Ported the chalk film engine into the motion package with SVG sanitisation, lazy LaTeX glyphs and deterministic audio-time playback.
 - 2026-11-18 Antigravity selectable as experimental: sandboxed, tool calls killed on sight, warning in setup. Released as v0.2.1.
