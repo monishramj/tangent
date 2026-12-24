@@ -25,13 +25,17 @@ HANDLERS = {"ping": lambda params: "pong", "tts_align": tts_align, "tts_warm": t
             "enrich_formulas": enrich_formulas}
 
 
+# Long work reports as it goes: the app takes a long silence for a hang.
+REPORTING = {"ingest_pdf", "tts_align", "tts_warm"}
+
+
 def handle(req: Request, progress=None) -> Response:
     fn = HANDLERS.get(req.get("method"))
     if fn is None:
         return {"id": req.get("id"), "error": f"unknown method: {req.get('method')}"}
     try:
         result = (fn(req.get("params", {}), progress=progress)
-                  if req.get("method") == "ingest_pdf" and progress else fn(req.get("params", {})))
+                  if req.get("method") in REPORTING and progress else fn(req.get("params", {})))
         return {"id": req["id"], "result": result}
     except Exception as e:
         return {"id": req.get("id"), "error": str(e)}
