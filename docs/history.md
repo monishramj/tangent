@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-23 First full film runs compared: Sonnet is clearer and quicker than Haiku; repeated lines and empty screens are now caught.
 - 2026-12-23 Films may only show numbers the narration or source states; every generation step uses the picked model.
 - 2026-12-23 New videos are chalk films: script, drawings, voice and animation are generated scene by scene and play in the app's own film stage.
 - 2026-12-23 Settings lets you pick any model per provider for the whole video, or per step under Advanced.

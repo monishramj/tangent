@@ -2,7 +2,7 @@
 import { expect, it, vi } from "vitest";
 vi.mock("../devlog", () => ({ devlog: vi.fn() }));
 import type { LLMProvider } from "../llm/provider";
-import { checkBeats, factCheckBeats, falseFlagRate } from "./factCheck";
+import { checkBeats, factCheckBeats, falseFlagRate, repeats } from "./factCheck";
 import type { Beat } from "./script";
 import fixtures from "./factCheck.fixtures.json";
 import { startSession } from "../pipeline/session";
@@ -87,4 +87,11 @@ it("production sessions enable the measured fact-check by default", () => {
 it("an unclear repair never marks the scene checked", async () => {
   const r = await run([beat("A heap has 9 nodes.")], fake([[{ beat: 0, verdict: "unsupported" }], [{ beat: 0, verdict: "unclear" }]], JSON.stringify({ 0: { say: "A heap has 7 nodes.", visualIntent: "x" } })));
   expect(r).toMatchObject({ sayChanged: true, checked: false });
+});
+
+it("spots a rewrite that only repeats another line", () => {
+  expect(repeats("Looking it up later runs the same computation. Only that one bucket is searched, not the whole table.",
+    "Looking it up later takes the same step, so only that one bucket is searched, never the rest of the table.")).toBe(true);
+  expect(repeats("Sometimes two keys land in the same bucket, which is called a collision.",
+    "A hash function turns a key into a whole number, and the remainder names the bucket.")).toBe(false);
 });

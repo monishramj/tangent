@@ -9,6 +9,20 @@ export type FilmTools = {
   frames(film: FilmScene): Promise<string | null>;
 };
 
+/** Stretches of more than 2 s with nothing on screen, which the geometry audit cannot see. */
+export function emptySpells(shown: (time: number) => boolean, segs: [number, number][]): string[] {
+  const start = segs[0]?.[0] ?? 0, end = segs[segs.length - 1]?.[1] ?? 0, notes: string[] = [];
+  let since: number | undefined;
+  for (let t = start; t <= end + 0.25; t += 0.25) {
+    if (t <= end && !shown(t)) since ??= t;
+    else if (since !== undefined) {
+      if (t - since > 2) notes.push(`the screen is empty from ${since.toFixed(1)} to ${t.toFixed(1)} s (beat ${segs.findIndex(([, b]) => b > since!) + 1}): show something there`);
+      since = undefined;
+    }
+  }
+  return notes;
+}
+
 const mount = (film: FilmScene, width: number, measureOnly: boolean) => {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -21,7 +35,7 @@ export const filmTools: FilmTools = {
     const { mounted } = mount(film, 640, true);
     try {
       await mounted.ready;
-      return [...mounted.problems, ...mounted.audit()];
+      return [...mounted.problems, ...emptySpells(t => mounted.visible(t).length > 0, film.timing.segs), ...mounted.audit()];
     } finally { mounted.destroy(); }
   },
   async frames(film) {
