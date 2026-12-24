@@ -36,7 +36,7 @@ export default function ModelSetting({ provider }: { provider: ProviderName }) {
       <span>Model</span>
       <Select value={choice.main} onChange={e => save({ ...choice, main: e.target.value })}>{options}</Select>
     </label>
-    {others && <p className="text-sm text-muted">{others[0].toUpperCase() + others.slice(1)}. Change it under Advanced.</p>}
+    {others && <p className="text-sm text-muted">{others[0].toUpperCase() + others.slice(1)}. Change this under Advanced.</p>}
     <details>
       <summary className="cursor-pointer py-2">Advanced</summary>
       {(Object.keys(STEPS) as VideoStep[]).map(step => <label className="tl-setting-row" key={step}>
