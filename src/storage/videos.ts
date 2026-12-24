@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Scene } from "@motion/dsl/schema";
 import type { Timeline } from "@motion/dsl/compile";
-import type { PipelineEvent } from "../pipeline/streamVideo";
+import type { PipelineEvent, SceneEvent } from "../pipeline/streamVideo";
 import type { Checkpoint } from "../gen/checkpoints";
 import type { BeatBoxes } from "../follow/types";
 import type { DetailLevel } from "../gen/script";
@@ -54,7 +54,7 @@ export function fakeVideoStore(seed: VideoBundle[] = []): VideoStore & { bundles
 
 export const videoDuration = (b: VideoBundle) => b.scenes.reduce((n, s) => n + s.durationSec, 0);
 
-export type SceneEvent = Extract<PipelineEvent, { type: "scene" }>;
+export type { SceneEvent };
 
 export const storedScene = (e: SceneEvent): StoredScene => ({ sceneId: e.sceneId, scene: e.scene, timeline: e.timeline, audioFile: e.wavPath, durationSec: e.timeline.totalSec, ...(e.film ? { film: e.film } : {}), ...(e.factCheck ? { factCheck: e.factCheck } : {}), ...(e.passages ? { passages: e.passages } : {}), ...(e.passageIds ? { passageIds: e.passageIds } : {}), ...(e.sourceIds?.length ? { sourceIds: e.sourceIds } : {}) });
 export const sceneEvent = (s: StoredScene): SceneEvent => ({ type: "scene", sceneId: s.sceneId, scene: s.scene, timeline: s.timeline, wavPath: s.audioFile, generationMs: 0, ...(s.film ? { film: s.film } : {}), ...(s.factCheck ? { factCheck: s.factCheck } : {}), ...(s.passages ? { passages: s.passages } : {}), ...(s.passageIds ? { passageIds: s.passageIds } : {}), ...(s.sourceIds?.length ? { sourceIds: s.sourceIds } : {}) });
