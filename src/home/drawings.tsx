@@ -22,7 +22,7 @@ export const drawingLabel = (d: Drawing) => PATHS[d][0];
 const GUESSES: [Drawing, RegExp][] = [
   ['matrix', /linear|matri/], ['bars', /\bstat|probab|data/], ['tree', /algorithm|data struct|discrete|\bcs ?2\d\d/], ['chip', /comput|architect|program|software|\bcs\b|electr|circuit|digital/],
   ['cell', /bio|immun|cell|anatom|physiol|genetic|medic|nurs/], ['flask', /chem|\bchm/], ['atom', /physic|quantum|mechanic|thermo|\bphys/], ['mind', /psych|neuro|philos|cognit/],
-  ['coins', /econ|financ|account|business|market|management/], ['column', /histor|politic|law|govern|classic|\bart\b/], ['globe', /geo|earth|environment|world|climate|astronom/], ['pen', /english|writ|literat|language|spanish|french|german|commun/],
+  ['coins', /econ|financ|account|business|market|management/], ['column', /\bhist|politic|law|govern|classic|\bart\b/], ['globe', /geo|earth|environment|world|climate|astronom/], ['pen', /english|writ|literat|language|spanish|french|german|commun/],
   ['curve', /calc|math|analysis|differential|algebra|trig|\bma ?\d/],
 ];
 /** The course's saved drawing, else one that fits its name (older courses saved an emoji). */
