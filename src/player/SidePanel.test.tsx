@@ -75,11 +75,11 @@ it("hides Resume on earlier tutor messages", () => {
 const tabNames = () => screen.getAllByRole("tab").map(t => t.textContent);
 it("shows only the tabs it has content for; tabs switch; close button closes", () => {
   setup();
-  expect(tabNames()).toEqual(["Ask"]);
+  expect(tabNames()).toEqual(["Chat"]);
   cleanup();
-  const p = setup({ videos: <p>course videos</p>, checks: <p>checks list</p>, textbook: <div>PDF pages</div>, tab: "videos" });
-  expect(tabNames()).toEqual(["Videos", "Ask", "Checks", "Textbook"]);
-  expect(screen.getByText("course videos")).toBeTruthy();
+  const p = setup({ sections: <p>the parts</p>, checks: <p>checks list</p>, textbook: <div>PDF pages</div>, tab: "sections" });
+  expect(tabNames()).toEqual(["Quiz", "Chat", "Textbook", "Sections"]);
+  expect(screen.getByText("the parts")).toBeTruthy();
   fireEvent.click(screen.getByRole("tab", { name: "Textbook" }));
   expect(p.onTab).toHaveBeenCalledWith("textbook");
   fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
@@ -113,12 +113,13 @@ it("resizes by keyboard, clamps and restores the persisted width", () => {
   for (let i = 0; i < 30; i++) fireEvent.keyDown(screen.getByRole("separator"), { key: "ArrowRight" });
   expect(screen.getByRole("separator").getAttribute("aria-valuenow")).toBe("320");
   for (let i = 0; i < 50; i++) fireEvent.keyDown(screen.getByRole("separator"), { key: "ArrowLeft" });
-  expect(Number(screen.getByRole("separator").getAttribute("aria-valuenow"))).toBe(Math.min(900, window.innerWidth * .7));
+  expect(Number(screen.getByRole("separator").getAttribute("aria-valuenow"))).toBe(Math.min(900, window.innerWidth * .42));
 });
 
 it("drags through CSS without state or storage writes until release", () => {
   vi.useFakeTimers();
   vi.stubGlobal("PointerEvent", MouseEvent);
+  vi.stubGlobal("innerWidth", 1440);
   setup();
   const handle = screen.getByRole("separator");
   handle.setPointerCapture = vi.fn();
@@ -151,12 +152,12 @@ it("ignores invalid stored widths and works when storage is unavailable", () => 
 });
 
 it("tabs move with the arrow keys, Home and End", () => {
-  const p = setup({ tab: "videos", videos: <p>videos</p>, checks: <p>checks</p>, textbook: <p>pages</p> });
-  const videos = screen.getByRole("tab", { name: "Videos" });
-  expect(videos.getAttribute("aria-selected")).toBe("true");
-  expect(videos.getAttribute("tabindex")).toBe("0");
-  for (const [key, name, value] of [["ArrowRight", "Ask", "ask"], ["ArrowLeft", "Textbook", "textbook"], ["End", "Textbook", "textbook"], ["Home", "Videos", "videos"]]) {
-    fireEvent.keyDown(videos, { key });
+  const p = setup({ tab: "checks", sections: <p>parts</p>, checks: <p>checks</p>, textbook: <p>pages</p> });
+  const quiz = screen.getByRole("tab", { name: "Quiz" });
+  expect(quiz.getAttribute("aria-selected")).toBe("true");
+  expect(quiz.getAttribute("tabindex")).toBe("0");
+  for (const [key, name, value] of [["ArrowRight", "Chat", "ask"], ["ArrowLeft", "Sections", "sections"], ["End", "Sections", "sections"], ["Home", "Quiz", "checks"]]) {
+    fireEvent.keyDown(quiz, { key });
     expect(p.onTab).toHaveBeenLastCalledWith(value);
     expect(document.activeElement).toBe(screen.getByRole("tab", { name }));
   }

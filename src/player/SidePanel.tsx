@@ -6,10 +6,11 @@ import ShinyText from "@/components/ShinyText";
 import type { Thread } from "@/storage/store";
 import RichText from "./RichText";
 
-export type Tab = "videos" | "ask" | "checks" | "textbook";
+export type Tab = "checks" | "ask" | "textbook" | "sections";
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const WIDTH_KEY = "tangent.panelWidth";
-const maxWidth = () => Math.max(320, Math.min(900, window.innerWidth * .7));
+/** The video always keeps more than half of the window. */
+const maxWidth = () => Math.max(320, Math.min(900, window.innerWidth * .42));
 const clampWidth = (width: number) => Math.max(320, Math.min(maxWidth(), width));
 const chip = "inline-flex min-h-8 items-center rounded-full border border-line px-3 text-xs text-subtle tabular-nums transition-colors hover:bg-fg/10 hover:text-fg";
 
@@ -18,14 +19,14 @@ type Props = {
   threads: Thread[]; activeThread: string | null; onSelectThread: (id: string | null) => void;
   onSend: (q: string, threadId: string | null) => void; thinking: boolean;
   onSeek: (t: number) => void; onResume: (t: number) => void;
-  /** The Checks tab's content; the tab shows only when given. */
+  /** The Quiz tab's content; the tab shows only when given. */
   checks?: ReactNode;
-  /** The course's videos; the tab shows only when given. */
-  videos?: ReactNode;
+  /** The parts of this video; the tab shows only when given. */
+  sections?: ReactNode;
   textbook?: ReactNode;
 };
 
-// Docked beside the video (never over it): the course's videos, questions pinned to video moments, checks, the textbook.
+// Docked beside the video (never over it): the quiz, questions pinned to video moments, the textbook, the video's sections.
 export default function SidePanel(p: Props) {
   const [width, setWidth] = useState(() => {
     try {
@@ -57,8 +58,8 @@ export default function SidePanel(p: Props) {
     return () => window.removeEventListener("resize", onResize);
   }, []);
   const tabs: [Tab, string][] = [
-    ...(p.videos ? [["videos", "Videos"] as [Tab, string]] : []), ["ask", "Ask"],
-    ...(p.checks ? [["checks", "Checks"] as [Tab, string]] : []), ...(p.textbook ? [["textbook", "Textbook"] as [Tab, string]] : []),
+    ...(p.checks ? [["checks", "Quiz"] as [Tab, string]] : []), ["ask", "Chat"],
+    ...(p.textbook ? [["textbook", "Textbook"] as [Tab, string]] : []), ...(p.sections ? [["sections", "Sections"] as [Tab, string]] : []),
   ];
   const moveTab = (e: KeyboardEvent<HTMLElement>) => {
     const i = tabs.findIndex(t => t[0] === p.tab), n = tabs.length;
@@ -105,7 +106,7 @@ export default function SidePanel(p: Props) {
         <button type="button" aria-label="Close panel" onClick={p.onClose} className="ml-auto grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon={Cancel01Icon} size={18} /></button>
       </header>
       {p.tab === "ask" && <Ask {...p} />}
-      {p.tab === "videos" && p.videos}
+      {p.tab === "sections" && p.sections}
       {p.tab === "checks" && p.checks}
       {p.tab === "textbook" && p.textbook}
     </div>

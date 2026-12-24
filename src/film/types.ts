@@ -10,6 +10,8 @@ export type FilmScene = {
   art: string;
   timing: FilmTiming;
   tex: FilmTex;
+  /** A few words for the list of sections. Missing in older videos. */
+  title?: string;
   /** The storyboard it was made from, so developer mode can make the scene again. Missing in older videos. */
   plan?: { beats: Beat[]; drawings: Drawing[] };
 };
