@@ -343,7 +343,7 @@ it('opening a queued PDF shares the background job instead of starting another i
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [{ name: 'a.pdf', path: '/a.pdf' }, { name: 'b.pdf', path: '/b.pdf' }] } });
   fireEvent.click(await screen.findByRole('button', { name: /^b.pdf/ }));
-  expect(vi.mocked(loadIr)).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(vi.mocked(loadIr)).toHaveBeenCalledTimes(1)); // reading starts a moment after the row shows
   await act(async () => { finish(ir); });
   expect(await screen.findByText('Heaps')).toBeTruthy();
   expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/b.pdf']);
