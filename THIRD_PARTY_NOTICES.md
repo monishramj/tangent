@@ -57,7 +57,6 @@ Crate licences are from crates.io for the current 1.x/2.x/0.18/0.10 line, not an
 | Name | Licence | URL |
 | --- | --- | --- |
 | docling | MIT | https://github.com/docling-project/docling |
-| pocket-tts | MIT | https://github.com/kyutai-labs/pocket-tts |
 | mlx (Apple Silicon) | MIT | https://github.com/ml-explore/mlx |
 | tokenizers | Apache-2.0 | https://github.com/huggingface/tokenizers |
 | neutts | NeuTTS Open License | https://github.com/neuphonic/neutts |
@@ -77,7 +76,6 @@ Crate licences are from crates.io for the current 1.x/2.x/0.18/0.10 line, not an
 
 ## Flags
 
-- **pocket-tts weights.** The Python package is MIT. The Hugging Face model `kyutai/pocket-tts` reports **CC-BY-4.0** (attribution required, not copyleft): https://huggingface.co/kyutai/pocket-tts. Confirm before bundling or redistributing weights.
 - **docling weights. Unknown.** The `docling` package is MIT. Model files it downloads are not declared in `pyproject.toml` and were not licence-checked here.
 - **torchaudio SPDX. Unknown expression.** PyPI only publishes a BSD classifier.
 - **PDFium** is loaded at runtime and is not in these three manifests. `docs/areas/packaging.md` records the prebuilt as BSD-3/Apache-2.0 from pdfium-binaries. Not re-verified in this pass.
