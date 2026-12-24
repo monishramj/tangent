@@ -1,6 +1,7 @@
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Manager};
 
 /// Names become file names (store) or secret file names, so keep them boring.
@@ -9,24 +10,45 @@ pub fn valid_name(s: &str) -> Result<&str, String> {
 }
 fn file_of(base: &Path, name: &str) -> Result<PathBuf, String> { Ok(base.join("store").join(format!("{}.json", valid_name(name)?))) }
 
+/// One reader or writer of the library at a time. Quitting takes it too, so no write is cut short.
+pub(crate) static DISK: Mutex<()> = Mutex::new(());
+pub(crate) fn disk() -> MutexGuard<'static, ()> { DISK.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// The course list cannot be made again, so its last good version is kept beside it.
+const BACKED_UP: &str = "library";
+
+/// None when there is no such document. A damaged one is set aside, never overwritten or trusted.
 pub fn read(base: &Path, name: &str) -> Result<Option<Value>, String> {
-    match fs::read(file_of(base, name)?) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| e.to_string()),
+    let _disk = disk();
+    let file = file_of(base, name)?;
+    match fs::read(&file) {
+        Ok(bytes) => Ok(match serde_json::from_slice(&bytes) {
+            Ok(value) => Some(value),
+            Err(e) => {
+                eprintln!("store: {name} is damaged ({e}); set aside");
+                crate::life::set_aside(&file);
+                if name != BACKED_UP { return Ok(None); }
+                fs::read(file.with_extension("bak")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            }
+        }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.to_string()),
     }
 }
 
-/// Atomic: write a temp file next to the target, then rename over it.
 pub fn write(base: &Path, name: &str, value: &Value) -> Result<(), String> {
+    let _disk = disk();
     let file = file_of(base, name)?;
     fs::create_dir_all(file.parent().unwrap()).map_err(|e| e.to_string())?;
-    let tmp = file.with_extension("json.tmp");
-    fs::write(&tmp, serde_json::to_vec(value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &file).map_err(|e| e.to_string())
+    let bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;
+    crate::life::replace(&file, &mut bytes.as_slice())?;
+    // Written second: if this is cut short, the document itself is already whole.
+    if name == BACKED_UP { let _ = crate::life::replace(&file.with_extension("bak"), &mut bytes.as_slice()); }
+    Ok(())
 }
 
 pub fn delete(base: &Path, name: &str) -> Result<(), String> {
+    let _disk = disk();
     match fs::remove_file(file_of(base, name)?) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
         _ => Ok(()),
@@ -35,11 +57,12 @@ pub fn delete(base: &Path, name: &str) -> Result<(), String> {
 
 fn base(app: &AppHandle) -> Result<PathBuf, String> { app.path().app_data_dir().map_err(|e| e.to_string()) }
 
-#[tauri::command]
+// Off the main thread: a long book is megabytes. The web side keeps the writes of one document in order.
+#[tauri::command(async)]
 pub fn store_read(app: AppHandle, name: String) -> Result<Option<Value>, String> { read(&base(&app)?, &name) }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn store_write(app: AppHandle, name: String, value: Value) -> Result<(), String> { write(&base(&app)?, &name, &value) }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn store_delete(app: AppHandle, name: String) -> Result<(), String> { delete(&base(&app)?, &name) }
 
 /// Secrets live in `<appData>/secrets/<name>`, owner-only (0700 dir, 0600 file). The macOS Keychain was dropped:
@@ -254,7 +277,7 @@ mod tests {
         assert_eq!(read(&base, "projects").unwrap(), Some(json!([{"id": "p1"}])));
         write(&base, "projects", &json!([])).unwrap();
         assert_eq!(read(&base, "projects").unwrap(), Some(json!([])));
-        assert!(!base.join("store/projects.json.tmp").exists());
+        assert_eq!(fs::read_dir(base.join("store")).unwrap().count(), 1, "no temp file stays");
         delete(&base, "projects").unwrap();
         delete(&base, "projects").unwrap();
         assert_eq!(read(&base, "projects").unwrap(), None);
@@ -344,11 +367,14 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_file_is_an_error_not_none() {
+    fn a_damaged_file_is_set_aside_and_the_library_comes_back_from_its_backup() {
         let base = tmp("corrupt");
-        fs::create_dir_all(base.join("store")).unwrap();
-        fs::write(base.join("store/x.json"), b"{nope").unwrap();
-        assert!(read(&base, "x").is_err());
+        write(&base, "library", &json!({"folders": ["f"]})).unwrap();
+        for name in ["x", "library"] { fs::write(base.join(format!("store/{name}.json")), b"{nope").unwrap(); }
+        assert_eq!(read(&base, "x").unwrap(), None);
+        assert_eq!(read(&base, "library").unwrap(), Some(json!({"folders": ["f"]})));
+        let kept = fs::read_dir(base.join("store")).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains(".broken-")).count();
+        assert_eq!(kept, 2);
         let _ = fs::remove_dir_all(&base);
     }
 }

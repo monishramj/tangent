@@ -5,7 +5,8 @@ use tauri::Manager;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use crate::life::{CHILDREN, Limit};
 
 /// Built-in Claude Code tools denied as defense in depth (`--tools ""` already removes them all).
 pub const CLAUDE_DENIED_TOOLS: &str = "Bash,Read,Write,Edit,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Task";
@@ -236,19 +237,27 @@ fn run(provider: &str, prompt: &str, system: Option<&str>, timeout_ms: Option<u6
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms.unwrap_or(120_000));
-    let (status, stdout, stderr) = collect(&mut child, input, deadline, request, provider)?;
-    if !status.success() { return Err(format!("{provider} exited {status}: {}", stderr.trim())); }
+    let _tracked = CHILDREN.track(&mut child)?;
+    let limit = Limit::new(Duration::from_millis(timeout_ms.unwrap_or(120_000)));
+    let (status, stdout, stderr) = collect(&mut child, input, limit, request, provider)?;
+    if !status.success() { return Err(format!("{provider} exited {status}: {}", said(&stdout, &stderr))); }
     if provider == "codex" { std::fs::read_to_string(&out_file).map_err(|e| format!("codex: missing final response: {e}")) }
     else if provider == "agy" { parse_agy_result(&stdout) }
     else if !images.is_empty() { parse_stream_result(&stdout) }
     else { Ok(stdout) }
 }
 
-fn collect(child: &mut Child, input: String, deadline: Instant, request: Option<&AtomicBool>, provider: &str) -> Result<(ExitStatus, String, String), String> {
+/// Why a CLI failed. Claude prints "You've hit your limit" and "Please run /login" on stdout, not stderr.
+fn said(stdout: &str, stderr: &str) -> String {
+    let text = [stderr.trim(), stdout.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+    let skip = text.chars().count().saturating_sub(1000);
+    text.chars().skip(skip).collect()
+}
+
+fn collect(child: &mut Child, input: String, mut limit: Limit, request: Option<&AtomicBool>, provider: &str) -> Result<(ExitStatus, String, String), String> {
     let mut stdin = child.stdin.take().unwrap();
     std::thread::spawn(move || { let _ = stdin.write_all(input.as_bytes()); }); // dropped -> EOF
-    let (mut so, mut se) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
+    let (so, mut se) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
     let tripped = std::sync::Arc::new(AtomicBool::new(false));
     let (trip, watch) = (tripped.clone(), provider == "agy");
     let out = std::thread::spawn(move || {
@@ -267,7 +276,7 @@ fn collect(child: &mut Child, input: String, deadline: Instant, request: Option<
         if out.is_finished() && err.is_finished() {
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? { break Ok(status); }
         }
-        if Instant::now() >= deadline {
+        if limit.left().is_zero() {
             break Err(format!("{provider} timed out"));
         }
         std::thread::sleep(Duration::from_millis(25)); // ponytail: polling; fine at LLM latencies
@@ -348,6 +357,7 @@ pub async fn llm_complete(app: tauri::AppHandle, provider: String, prompt: Strin
     })
         .await
         .map_err(|e| e.to_string())?
+        .map_err(crate::unless_closing)
 }
 
 #[cfg(test)]
@@ -369,7 +379,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(40));
                 request.store(true, Ordering::Release);
             });
-            let result = collect(&mut child, String::new(), Instant::now() + Duration::from_secs(2), Some(&request), "test provider");
+            let result = collect(&mut child, String::new(), Limit::new(Duration::from_secs(2)), Some(&request), "test provider");
             assert_eq!(result.unwrap_err(), "Request aborted");
         });
         assert!(child.try_wait().unwrap().is_some());
@@ -383,7 +393,7 @@ mod tests {
         let mut child = Command::new("/bin/sh").args(["-c", "sleep 1 & exit 0"])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
             .process_group(0).spawn().unwrap();
-        let result = collect(&mut child, String::new(), Instant::now() + Duration::from_millis(150), None, "test provider");
+        let result = collect(&mut child, String::new(), Limit::new(Duration::from_millis(150)), None, "test provider");
         assert_eq!(result.unwrap_err(), "test provider timed out");
     }
 
@@ -409,6 +419,13 @@ mod tests {
         std::fs::write(&path, vec![0; 5 * 1024 * 1024 + 1]).unwrap();
         assert!(photo_image(&dir, &path).is_err());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_cli_reports_what_it_printed_on_either_stream() {
+        assert_eq!(said("You've hit your limit \n", ""), "You've hit your limit");
+        assert_eq!(said("", " boom "), "boom");
+        assert_eq!(said(&"x".repeat(5000), "").len(), 1000);
     }
 
     #[test]
@@ -574,8 +591,8 @@ mod tests {
         let mut child = Command::new("/bin/sh").args(["-c", script])
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
             .process_group(0).spawn().unwrap();
-        let started = Instant::now();
-        let result = collect(&mut child, String::new(), Instant::now() + Duration::from_secs(4), None, "agy");
+        let started = std::time::Instant::now();
+        let result = collect(&mut child, String::new(), Limit::new(Duration::from_secs(4)), None, "agy");
         assert_eq!(result.unwrap_err(), AGY_TOOL_BLOCKED);
         assert!(started.elapsed() < Duration::from_secs(2));
     }

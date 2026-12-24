@@ -4,7 +4,8 @@ import { transcribePhoto, transcribePdf, isPhotoSource } from "./gen/transcribe"
 import { readFormulas } from "./gen/formulas";
 import { listen } from "@tauri-apps/api/event";
 import { isOfficeSource } from "./storage/library";
-import { irCache, sourceFor, tauriJsonStore, type JsonStore } from "./storage/store";
+import { inTurn, irCache, sourceFor, tauriJsonStore, type JsonStore } from "./storage/store";
+import { Blocked, steadily } from "./llm/steady";
 
 /** fraction is undefined until the sidecar reports its actual page count. */
 export type LoadProgress = { fraction?: number; label: string };
@@ -24,41 +25,37 @@ export async function chooseTranscription(pdfPath: string, store: JsonStore = ta
 }
 
 /** Cached IR, else Docling ingest with completed-page progress. */
-export async function loadIr(pdfPath: string, onProgress?: (p: LoadProgress) => void, store: JsonStore = tauriJsonStore): Promise<IR> {
+export async function loadIr(pdfPath: string, onProgress?: (p: LoadProgress) => void, store: JsonStore = tauriJsonStore, signal?: AbortSignal): Promise<IR> {
   const source = sourceFor(pdfPath);
   const cached = await irCache(store).get(source.id).catch(() => null);
+  // A file removed while it was being read must not come back into the cache.
+  const keep = async (ir: IR) => { signal?.throwIfAborted(); await irCache(store).set(source.id, ir); return ir; };
   if (cached) {
     if (cached.outline_version === 1) return cached;
     // A running dev sidecar may still use the old handlers; retry the upgrade on next open.
     const repaired = await repairSections(cached, pdfPath).catch(() => cached);
-    if (repaired !== cached) await irCache(store).set(source.id, repaired);
-    return repaired;
+    return repaired === cached ? cached : keep(repaired);
   }
   if (isPhotoSource(pdfPath)) {
     onProgress?.({ label: "Transcribing photo" });
-    const ir = await transcribePhoto(pdfPath);
-    await irCache(store).set(source.id, ir);
-    return ir;
+    return keep(await transcribePhoto(pdfPath));
   }
   if (await wantsTranscription(pdfPath, store)) {
     const { pages } = await pdfInfo(pdfPath);
-    const ir = await transcribePdf(pdfPath, pages, (done, total) => onProgress?.({ fraction: done / total, label: `Reading handwriting, page ${Math.min(done + 1, total)} of ${total}` }));
-    await irCache(store).set(source.id, ir);
-    return ir;
+    return keep(await transcribePdf(pdfPath, pages, (done, total) => { signal?.throwIfAborted(); onProgress?.({ fraction: done / total, label: `Reading handwriting, page ${Math.min(done + 1, total)} of ${total}` }); }));
   }
   onProgress?.({ label: isOfficeSource(pdfPath) ? "Reading document" : "Reading PDF" });
-  const unlisten = await listen<{ path: string; progress: { completed: number; total: number; paused: boolean } }>("ingest-progress", ({ payload }) => {
+  const unlisten = await listen<{ path: string; progress: { completed: number; total: number; paused: boolean; video?: boolean } }>("ingest-progress", ({ payload }) => {
     if (payload.path !== pdfPath) return;
-    const { completed, total, paused } = payload.progress;
+    const { completed, total, paused, video } = payload.progress;
     onProgress?.({ fraction: total ? completed / total : undefined,
-      label: paused ? `Paused to cool down, ${completed} of ${total} pages` : completed === total ? "Organizing sections" : `Read ${completed} of ${total} pages` });
+      label: video ? `Waiting for your video, ${completed} of ${total} pages` : paused ? `Paused to cool down, ${completed} of ${total} pages` : completed === total ? "Organizing sections" : `Read ${completed} of ${total} pages` });
   });
   try {
     const dir = await figuresDir(source.id).catch(() => undefined);
-    const ir = await ingestPdf(pdfPath, dir);
+    const ir = await ingestPdf(pdfPath, dir, signal);
     onProgress?.({ fraction: 1, label: "Done" });
-    await irCache(store).set(source.id, ir);
-    return ir;
+    return await keep(ir);
   } finally { unlisten(); }
 }
 
@@ -138,7 +135,7 @@ export function withFormulas(pdfPath: string, ir: IR, ids: string[], store: Json
 async function decodeFormulas(pdfPath: string, ir: IR, ids: string[], store: JsonStore, id: string, onDecode: (count: number) => void, signal: AbortSignal): Promise<IR> {
   signal.throwIfAborted();
   const cache = irCache(store);
-  const latest = (await cache.get(id).catch(() => null)) ?? ir;
+  const before = await cache.get(id).catch(() => null), latest = before ?? ir;
   signal.throwIfAborted();
   const pending = latest.formulas ?? {};
   if (!Object.keys(pending).length) return latest;
@@ -152,10 +149,12 @@ async function decodeFormulas(pdfPath: string, ir: IR, ids: string[], store: Jso
   let left = pages.length ? pendingIn(latest, ids) : 0, next = 0;
   onDecode(left);
   const latex: Record<string, string> = {};
+  let blocked: Blocked | undefined;
   await Promise.all(Array.from({ length: PAGES_AT_ONCE }, async () => {
-    while (next < pages.length && !signal.aborted) {
+    while (next < pages.length && !signal.aborted && !blocked) {
       const page = pages[next++], formulas = byPage.get(page)!;
-      try { Object.assign(latex, await readFormulas(pdfPath, page, formulas, signal)); } catch { /* the text layer stands in below */ }
+      try { Object.assign(latex, await steadily(() => readFormulas(pdfPath, page, formulas, signal), signal)); }
+      catch (e) { if (e instanceof Blocked) blocked = e; /* anything else: the text layer stands in below */ }
       left -= Object.keys(formulas).length;
       if (!signal.aborted) onDecode(left);
     }
@@ -164,9 +163,14 @@ async function decodeFormulas(pdfPath: string, ir: IR, ids: string[], store: Jso
   let current = latest;
   if (Object.keys(latex).length) {
     current = await enrichFormulas(latest, latex, signal).catch(() => latest);
-    if (current !== latest) await cache.set(id, current).catch(() => {}); // kept even if this video was left
+    // Kept even if this video was left, but not over a file that was removed or read again meanwhile.
+    if (current !== latest) await inTurn(store, `ir-${id}`, async () => {
+      const now = await cache.get(id);
+      if (JSON.stringify(now?.formulas) === JSON.stringify(before?.formulas)) await cache.set(id, current);
+    }).catch(() => {});
     signal.throwIfAborted();
   }
+  if (blocked) throw blocked;
   if (!pendingIn(current, ids)) return current;
   const rest = current.formulas ?? {};
   const fill = (_: string, n: string) => rest[n]?.orig ? JSON.stringify(`$$${rest[n].orig}$$`).slice(1, -1) : "";

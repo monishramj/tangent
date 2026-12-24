@@ -79,7 +79,7 @@ it('reports actual page completion and thermal pauses, ignores other sources and
     { fraction: 1, label: 'Done' },
   ]);
   expect(events.stop).toHaveBeenCalledOnce();
-  expect(ingestPdf).toHaveBeenCalledWith('/new.pdf', '/figures');
+  expect(ingestPdf).toHaveBeenCalledWith('/new.pdf', '/figures', undefined);
 });
 
 it('removes the progress listener on ingest failure without caching a partial IR', async () => {
@@ -196,4 +196,23 @@ it('after "Read with Claude", a scanned PDF is transcribed page by page instead 
   expect(ingestPdf).not.toHaveBeenCalled();
   expect(invoke).toHaveBeenCalledWith('llm_complete', expect.objectContaining({ photoPath: '/scan.pdf', pdfPage: 2 }));
   expect(ir.transcribed && ir.sections.map(s => s.title)).toEqual(['Page 1', 'Page 2']);
+});
+
+it('a used-up AI limit stops the video instead of quietly losing its formulas, and keeps the pages already read', async () => {
+  const ir = { sections: [section("a", "⟨formula 1⟩ ⟨formula 2⟩")], formulas: { 1: formula(1), 2: formula(2) } };
+  const first = { sections: [section("a", "A ⟨formula 2⟩")], formulas: { 2: formula(2) } };
+  const key = `ir-${sourceFor("/m.pdf").id}`, store = memoryJsonStore({ [key]: ir });
+  vi.mocked(readFormulas).mockImplementation(async (_path, page) => { if (page === 2) throw new Error("claude exited 1: Claude AI usage limit reached"); return { 1: 'A' }; });
+  vi.mocked(enrichFormulas).mockReset().mockResolvedValueOnce(first);
+  await expect(withFormulas("/m.pdf", ir, ["a"], store)).rejects.toThrow(/used up your Claude Code limit/);
+  expect(store.data.get(key)).toEqual(first);
+});
+
+it('never brings back a file that was removed while its formulas were read', async () => {
+  const ir = { sections: [section("a", "⟨formula 1⟩")], formulas: { 1: formula(1) } };
+  const key = `ir-${sourceFor("/m.pdf").id}`, store = memoryJsonStore({ [key]: ir });
+  vi.mocked(readFormulas).mockResolvedValue({ 1: 'A' });
+  vi.mocked(enrichFormulas).mockReset().mockImplementationOnce(async () => { await store.remove(key); return { sections: [section("a", "A")] }; });
+  await withFormulas("/m.pdf", ir, ["a"], store);
+  expect(store.data.has(key)).toBe(false);
 });

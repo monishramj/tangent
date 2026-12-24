@@ -4,9 +4,11 @@ import Home from './Home';
 import { listSections, pdfPage, pdfPreview } from './api';
 import { open } from '@tauri-apps/plugin-dialog';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { invoke } from '@tauri-apps/api/core';
 import { loadIr } from '../library';
 import { memoryJsonStore, sourceFor } from '../storage/store';
 import { fakeVideoStore, type VideoBundle } from '../storage/videos';
+import { videoJobs } from '../pipeline/jobs';
 
 vi.mock('./api', async orig => ({ ...(await orig<typeof import('./api')>()), listSections: vi.fn(), pdfPreview: vi.fn(), pdfPage: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
@@ -62,7 +64,7 @@ it('imports once into durable sources and displays sections without generating o
   fireEvent.click(screen.getByText('Heapify'));
   expect(screen.getByRole('treeitem', { name: /Heapify/ }).getAttribute('aria-selected')).toBe('true');
   expect(onStart).not.toHaveBeenCalled();
-  expect(vi.mocked(loadIr)).toHaveBeenCalledWith('/book.pdf', expect.any(Function), jsonStore);
+  expect(vi.mocked(loadIr)).toHaveBeenCalledWith('/book.pdf', expect.any(Function), jsonStore, expect.any(AbortSignal));
   expect((jsonStore.data.get('library') as { sources: unknown[] }).sources).toHaveLength(1);
 });
 it('picking a section deduplicates selected descendants and passes detail through onStart', async () => {
@@ -341,7 +343,7 @@ it('opening a queued PDF shares the background job instead of starting another i
   await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [{ name: 'a.pdf', path: '/a.pdf' }, { name: 'b.pdf', path: '/b.pdf' }] } });
   fireEvent.click(await screen.findByRole('button', { name: /^b.pdf/ }));
-  expect(vi.mocked(loadIr)).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(vi.mocked(loadIr)).toHaveBeenCalledTimes(1)); // reading starts a moment after the row shows
   await act(async () => { finish(ir); });
   expect(await screen.findByText('Heaps')).toBeTruthy();
   expect(vi.mocked(loadIr).mock.calls.map(call => call[0])).toEqual(['/a.pdf', '/b.pdf']);
@@ -511,4 +513,54 @@ it('shows failed uploads in a course on Home', async () => {
   setup({ jsonStore: memoryJsonStore({ library: { folders: [{ id: 'stat', name: 'Statistics', emoji: '', openedAt: 1 }], sources: [source] } }) });
   const uploads = await screen.findByRole('region', { name: 'Uploads' });
   expect(await within(uploads).findByRole('button', { name: 'Retry book.pdf' })).toBeTruthy();
+});
+
+/** A course with one book, and a job owner whose videos never finish by themselves. */
+function makingSetup() {
+  vi.mocked(invoke).mockImplementation(async (_cmd, args) => (args as { method?: string } | undefined)?.method === 'section_text' ? 'Heaps are trees.' : null);
+  const book = { ...sourceFor('/book.pdf'), folderId: 'c1', pageCount: 8, thumbnailUrl: 'x' };
+  const jsonStore = memoryJsonStore({ library: { folders: [{ id: 'c1', name: 'Course', emoji: '📚', openedAt: 1 }], sources: [book] }, [`ir-${book.id}`]: { ...ir, outline_version: 1 } });
+  const store = fakeVideoStore(), signals: AbortSignal[] = [];
+  const jobs = videoJobs({ store: jsonStore, videoStore: store, session: o => { signals.push(o.signal!); return { next: () => new Promise(() => {}), return: async () => ({ done: true as const, value: undefined }) }; } });
+  const ask = (title: string, sectionIds: string[], detail: 'standard' | 'overview' = 'standard') => act(async () => { await jobs.start({ title, detail, parts: [{ pdfPath: '/book.pdf', sectionIds, name: 'book.pdf', ir }] }); });
+  return { jsonStore, store, jobs, signals, ask, bookId: book.id };
+}
+it('the sidebar shows what is being made and what waits, and can stop, continue and remove it', async () => {
+  const { jobs, ask, ...given } = makingSetup();
+  const { onOpenVideo } = setup({ jsonStore: given.jsonStore, store: given.store, jobs });
+  await ask('Heaps', ['s1']); await ask('Short heaps', ['s1'], 'overview');
+  const list = within(await screen.findByRole('list', { name: 'Videos being made' }));
+  expect(list.getAllByRole('listitem').map(li => li.textContent)).toEqual(['HeapsBeing madeStop', 'Short heapsWaitingRemove']);
+  fireEvent.click(list.getByRole('button', { name: /^Heaps/ }));
+  expect(onOpenVideo).toHaveBeenCalledWith(expect.objectContaining({ id: jobs.snapshot()[0].id }));
+  await act(async () => { fireEvent.click(list.getByRole('button', { name: 'Remove Short heaps' })); });
+  await act(async () => { fireEvent.click(list.getByRole('button', { name: 'Stop making Heaps' })); });
+  expect(list.getAllByRole('listitem').map(li => li.textContent)).toEqual(['HeapsPausedContinueRemove']);
+  await act(async () => { fireEvent.click(list.getByRole('button', { name: 'Continue Heaps' })); });
+  await waitFor(() => expect(list.getByText('Being made')).toBeTruthy());
+});
+it('a section being made says so on the trail and opens its video instead of being picked again', async () => {
+  vi.mocked(listSections).mockResolvedValue([flat[0], { ...flat[1], level: 1 }]);
+  const { jobs, ask, ...given } = makingSetup();
+  const { onOpenVideo } = setup({ jsonStore: given.jsonStore, store: given.store, jobs, route: { s: 'folder', folderId: 'c1' } });
+  expect(await screen.findByRole('checkbox', { name: /^Heaps/ })).toBeTruthy();
+  await ask('Heaps', ['s1']);
+  expect(screen.queryByRole('checkbox', { name: /^Heaps/ })).toBeNull();
+  expect(screen.getByRole('checkbox', { name: /Heapify/ })).toBeTruthy();
+  fireEvent.click(within(document.querySelector('.tl-trail') as HTMLElement).getByRole('button', { name: /Heaps.*Being made/ }));
+  expect(onOpenVideo).toHaveBeenCalledWith(expect.objectContaining({ id: jobs.snapshot()[0].id }));
+});
+it('deleting a file while its video is made ends the making and leaves nothing behind', async () => {
+  const { jobs, ask, signals, ...given } = makingSetup();
+  const { container } = setup({ jsonStore: given.jsonStore, store: given.store, jobs, route: { s: 'folder', folderId: 'c1' } });
+  await ask('Heaps', ['s1']);
+  await waitFor(() => expect(signals).toHaveLength(1));
+  fireEvent.click(await screen.findByRole('button', { name: 'Sources' }));
+  fireEvent.contextMenu(screen.getByRole('button', { name: /^book.pdf/ }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Remove|Delete/ }));
+  await act(async () => { fireEvent.click(within(container).getByRole('button', { name: 'Delete' })); });
+  await waitFor(() => expect((given.jsonStore.data.get('library') as { sources: unknown[] }).sources).toEqual([]));
+  expect(signals[0].aborted).toBe(true);
+  expect(jobs.snapshot()).toEqual([]);
+  expect([...given.jsonStore.data.keys()].filter(k => /^(job|ir)-/.test(k))).toEqual([]);
 });

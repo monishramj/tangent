@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import { MoreHorizontalIcon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import { arrowFocus, useContextMenu, type MenuItem } from '@/components/ui/ContextMenu';
@@ -6,6 +6,7 @@ import { useThumb } from '@/media/thumbs';
 import { plainError } from '../plainError';
 import { videoDuration, type VideoBundle } from '../storage/videos';
 import { readWatchProgress, watchFraction, type WatchProgress } from '../storage/watchProgress';
+import type { Job } from '../pipeline/jobs';
 import { CourseDrawing, courseDrawing, type Drawing } from './drawings';
 
 /** Where each file's videos belong: their course name and its drawing. */
@@ -15,6 +16,12 @@ export type VideoActions = { onOpen: (video: VideoBundle) => void; onDelete?: (i
 export const durationLabel = (v: VideoBundle) => {
   const seconds = Math.floor(videoDuration(v));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+/** The videos being made, for every place that shows a video or its section. */
+export const JobsShown = createContext<Job[]>([]);
+export const jobLabel = (j: Job) => {
+  const scenes = j.total ? `, ${j.made} of ${j.total} scenes` : '';
+  return j.state === 'making' ? `Being made${scenes}` : j.state === 'waiting' ? 'Waiting' : `Paused${scenes}`;
 };
 export const minutesLeft = (p: WatchProgress) => `${Math.max(1, Math.ceil((p.duration - p.position) / 60))} min left`;
 export const watchLabel = (p?: WatchProgress) => p?.watched ? 'Watched' : p?.position ? minutesLeft(p) : '';
@@ -50,7 +57,8 @@ export function VideoCard({ video, onOpen, onDelete, onShowCourse, course, drawi
     ...(course && onShowCourse ? [{ label: 'Show in course', onSelect: () => onShowCourse(course.id) }] : []),
     ...(onDelete ? ['separator' as const, { label: 'Delete video…', onSelect: () => { setConfirm(true); setError(''); } }] : []),
   ];
-  const state = [!video.complete && 'Partial', watchLabel(progress)].filter(Boolean).join(', ');
+  const job = useContext(JobsShown).find(j => j.id === video.id);
+  const state = [job ? jobLabel(job) : !video.complete && 'Partial', watchLabel(progress)].filter(Boolean).join(', ');
   return <div className={`tl-card${row ? ' tl-card-row' : ''}`} onContextMenu={e => show(e, `${video.title} actions`, items())}>
     {number !== undefined && <span className="tl-number" aria-hidden>{number}</span>}
     <VideoThumb video={video} drawing={drawing ?? courseDrawing(course?.name ?? '', course?.emoji)} />

@@ -115,11 +115,15 @@ impl Drain {
     }
 }
 
-pub(crate) fn kill_tree(child: &mut Child) {
+pub(crate) fn kill_group(pid: u32) {
     #[cfg(unix)]
-    unsafe { libc::killpg(child.id() as i32, libc::SIGKILL); }
+    unsafe { libc::killpg(pid as i32, libc::SIGKILL); }
     #[cfg(windows)]
-    { let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).status(); }
+    { let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).status(); }
+}
+
+pub(crate) fn kill_tree(child: &mut Child) {
+    kill_group(child.id());
     let _ = child.kill();
     let _ = child.wait();
 }

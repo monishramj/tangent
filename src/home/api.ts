@@ -10,10 +10,11 @@ export type PendingFormula = { page: number; bbox: number[]; orig: string };
 export type IR = { sections: SectionIR[]; outline_version?: number; formulas?: Record<string, PendingFormula>; transcribed?: boolean };
 export type SectionRef = { id: string; title: string; level: number; anchors: Anchor[] };
 
-const call = <T>(method: string, params: Record<string, unknown>, signal?: AbortSignal) => traced<T>("sidecar_call", method, { method, params }, signal);
+const call = <T>(method: string, params: Record<string, unknown>, signal?: AbortSignal, timeoutMs?: number) => traced<T>("sidecar_call", method, { method, params, ...(timeoutMs ? { timeoutMs } : {}) }, signal);
 
-/** Pass assetsDir (see figuresDir) so figure PNGs land where the webview's asset protocol can load them. */
-export const ingestPdf = (path: string, assetsDir?: string) => call<IR>("ingest_pdf", assetsDir ? { path, assets_dir: assetsDir } : { path });
+/** Pass assetsDir (see figuresDir) so figure PNGs land where the webview's asset protocol can load them.
+ * The limit is on silence: every group of pages read starts it again. */
+export const ingestPdf = (path: string, assetsDir?: string, signal?: AbortSignal) => call<IR>("ingest_pdf", assetsDir ? { path, assets_dir: assetsDir } : { path }, signal, 900_000);
 export const pdfInfo = (path: string) => call<{ pages: number }>("pdf_info", { path });
 /** scanned: no text layer on the first pages (scan or handwriting). */
 export const pdfScan = (path: string) => call<{ pages: number; scanned: boolean }>("pdf_info", { path, scan: true });

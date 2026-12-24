@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown01Icon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import { useContextMenu } from '@/components/ui/ContextMenu';
 import { DETAIL_LEVELS, estimateMinutesFor, type DetailLevel } from '../gen/script';
 import { plainError } from '../plainError';
 import { readWatchProgress, watchFraction } from '../storage/watchProgress';
-import type { CourseGroup } from './course';
+import { sourceOf } from '../pipeline/jobs';
+import { courseMap, type CourseGroup } from './course';
 import { Stickman, type Drawing } from './drawings';
 import PickDock from './PickDock';
 import { buildTrail, countStops, currentStop, openAtFirst, picksOf, type Chapter, type Stop } from './chapters';
 import { layTrail } from './trailLine';
-import { VideoCard, type VideoActions } from './VideoList';
+import { jobLabel, JobsShown, VideoCard, type VideoActions } from './VideoList';
 
 export type MakeVideo = {
   detail: DetailLevel; onDetailChange: (d: DetailLevel) => void;
@@ -71,6 +72,12 @@ export default function Trail({ course = '', groups, make, drawing, onChoose, on
 }) {
   const chapters = useMemo(() => buildTrail(groups), [groups]);
   const here = currentStop(chapters);
+  // Sections of a video that is being made but has nothing to play yet: placed like a saved video would be.
+  const jobs = useContext(JobsShown);
+  const making = useMemo(() => {
+    const unmade = jobs.map(j => ({ job: j, id: j.id, title: j.title, createdAt: j.createdAt, complete: false, scenes: [], source: sourceOf(j) }));
+    return new Map(buildTrail(courseMap(groups.map(g => g.source), unmade)).filter(c => !c.extra).flatMap(c => c.stops.flatMap(s => s.video ? [[s.key, unmade.find(v => v.id === s.video!.id)!] as const] : [])));
+  }, [groups, jobs]);
   // Until a chapter is folded by hand, the open ones follow the work (sections often arrive after the page does).
   const [opened, setOpened] = useState<Set<string> | null>(null);
   const open = opened ?? openAtFirst(chapters, here);
@@ -79,7 +86,7 @@ export default function Trail({ course = '', groups, make, drawing, onChoose, on
   const [error, setError] = useState('');
   const { show, menu } = useContextMenu();
   const trail = useRef<HTMLDivElement>(null);
-  const shape = `${chapters.map(c => `${c.key}${open.has(c.key)}${c.stops.map(s => s.video?.id ?? '').join()}`).join()}|${here?.key}|${picked.size > 0}`;
+  const shape = `${chapters.map(c => `${c.key}${open.has(c.key)}${c.stops.map(s => s.video?.id ?? '').join()}`).join()}|${here?.key}|${picked.size > 0}|${[...making.keys()].join()}`;
 
   const lay = useCallback(() => { if (trail.current) layTrail(trail.current); }, []);
   useLayoutEffect(lay, [lay, shape]);
@@ -103,9 +110,9 @@ export default function Trail({ course = '', groups, make, drawing, onChoose, on
     });
   };
   const pick = (keys: string[], on: boolean) => setPicked(current => { const next = new Set(current); keys.forEach(k => { if (on) next.add(k); else next.delete(k); }); return next; });
-  const free = (c: Chapter) => c.stops.filter(s => !s.video).map(s => s.key);
+  const free = (c: Chapter) => c.stops.filter(s => !s.video && !making.has(s.key)).map(s => s.key);
   // A section that got its video (or left the book) is no longer picked.
-  const valid = useMemo(() => new Set(chapters.flatMap(free)), [chapters]);
+  const valid = useMemo(() => new Set(chapters.flatMap(free)), [chapters, making]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = useMemo(() => new Set([...picked].filter(k => valid.has(k))), [picked, valid]);
   const picks = useMemo(() => picksOf(chapters, live), [chapters, live]);
   const parts = useMemo(() => make && live.size ? picks.flatMap(p => p.sectionIds.map(id => ({ title: groups.find(g => g.source.id === p.sourceId)?.source.sections?.find(s => s.id === id)?.title ?? id, markdown: make.sectionMarkdown(p.sourceId, id) }))) : [], [picks]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -133,6 +140,7 @@ export default function Trail({ course = '', groups, make, drawing, onChoose, on
         {isOpen && <ul className="tl-stops">{c.stops.map(s => <li key={s.key} data-here={s === here || undefined}>
           {s.video && !s.same ? <VideoCard video={s.video} drawing={drawing} {...actions} />
             : s.video ? <button className="tl-stop" data-same onClick={() => actions.onOpen(s.video!)}><i /><b>{s.title}</b><span>In “{s.video.title}”</span></button>
+              : making.has(s.key) ? <button className="tl-stop" data-same onClick={() => actions.onOpen(making.get(s.key)!)}><i /><b>{s.title}</b><span>{jobLabel(making.get(s.key)!.job)}</span></button>
               : <label className="tl-stop" onContextMenu={e => show(e, `${s.title} actions`, [
                 ...(make ? [{ label: live.has(s.key) ? 'Clear' : 'Pick', onSelect: () => pick([s.key], !live.has(s.key)) }] : []),
                 { label: 'Open in the book', onSelect: () => onChoose(s.sourceId, s.id) }])}>

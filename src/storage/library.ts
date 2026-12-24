@@ -8,7 +8,10 @@ export type LibrarySource = Source & { folderId?: string | null; thumbnailUrl?: 
 export type LibraryFolder = { id: string; name: string; emoji: string; openedAt: number; parentId?: string | null };
 export type Library = { folders: LibraryFolder[]; sources: LibrarySource[] };
 export const emptyLibrary = (): Library => ({ folders: [], sources: [] });
-export const readLibrary = async (store: JsonStore): Promise<Library> => (await store.read<Library>('library')) ?? emptyLibrary();
+export const readLibrary = async (store: JsonStore): Promise<Library> => {
+  const saved = await store.read<Partial<Library>>('library');
+  return { folders: Array.isArray(saved?.folders) ? saved.folders : [], sources: Array.isArray(saved?.sources) ? saved.sources : [] };
+};
 export const saveLibrary = (store: JsonStore, library: Library) => store.write('library', library);
 export function addFolder(library: Library, name: string, emoji = '📚', parentId: string | null = null): Library {
   if (!name.trim()) throw new Error(parentId ? 'Give the folder a name.' : 'Give the course a name.');

@@ -55,3 +55,16 @@ it('shows no percentage once reading runs past its estimate', () => {
   expect(preparationLabel({ ...item, progress: { fraction: .4, label: '' } })).toBe('Reading 40%');
   expect(preparationLabel({ ...item, progress: { label: 'longer than expected' } })).toBe('Reading');
 });
+
+it('a removed file leaves the line, and its reading ends without a result', async () => {
+  const first = deferred(); let signal: AbortSignal | undefined;
+  const read = vi.fn((_path: string, _report: unknown, _stage: unknown, _warn: unknown, s: AbortSignal) => { signal = s; return first.promise; });
+  const queue = ingestQueue(read), a = queue.enqueue('a.pdf'), b = queue.enqueue('b.pdf');
+  await Promise.resolve();
+  queue.remove('b.pdf'); queue.remove('a.pdf');
+  expect(signal?.aborted).toBe(true);
+  first.resolve('late');
+  await expect(a.result).rejects.toThrow(); await expect(b.result).rejects.toThrow('Removed');
+  expect(queue.snapshot()).toEqual([]);
+  expect(read).toHaveBeenCalledTimes(1);
+});

@@ -117,7 +117,9 @@ def test_json_lines_keeps_stdout_clean_and_recovers(models, tmp_path, monkeypatc
     monkeypatch.setattr(sys, "stdin", io.StringIO("".join(json.dumps(r) + "\n" for r in requests)))
     main()
     captured = capsys.readouterr()
-    replies = [json.loads(line) for line in captured.out.splitlines()]
+    lines = [json.loads(line) for line in captured.out.splitlines()]
+    replies = [line for line in lines if "progress" not in line]
+    assert {"id": 2, "progress": {"lines": 1}} in lines
     assert "error" in replies[0]
     assert replies[1]["result"]["sec"] == 1
     assert replies[2] == {"id": 3, "result": "pong"}
