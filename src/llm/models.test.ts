@@ -15,7 +15,8 @@ it("keeps the selectable models in sync with each Rust allowlist", () => {
 });
 
 it("uses the current provider's step override or the video model", () => {
-  expect(modelFor("script")).toBe("haiku");
+  expect(modelFor("script")).toBe("sonnet");
+  expect(modelFor("art")).toBe("haiku");
   expect(setModelChoice("claude", { main: "opus", steps: { art: "sonnet" } })).toBe(true);
   expect(modelFor("script")).toBe("opus");
   expect(modelFor("art")).toBe("sonnet");

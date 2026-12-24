@@ -28,7 +28,7 @@ export const MODELS: Record<ProviderName, { id: string; label: string }[]> = {
 
 /** Steps that do better on another model than a provider's default one (measured: docs/areas/gen.md). They apply while
  *  the video model is the default; picking another video model uses that one everywhere. */
-const STEP_DEFAULTS: Partial<Record<ProviderName, Partial<Record<VideoStep, string>>>> = { claude: { motion: "sonnet" } };
+const STEP_DEFAULTS: Partial<Record<ProviderName, Partial<Record<VideoStep, string>>>> = { claude: { script: "sonnet", motion: "sonnet" } };
 
 /** steps: a model id, "" = same as the video, absent = the default. */
 type ModelChoice = { main: string; steps: Partial<Record<VideoStep, string>> };
