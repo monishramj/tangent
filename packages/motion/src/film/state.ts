@@ -22,6 +22,8 @@ export type ArtNode =
   | (NamedNode & { b?: never });
 export interface PreparedGlyph extends FilmGlyph {
   path: Path2D;
+  /** The chalk picture, in the path's own units; absent for fraction bars. */
+  raster?: Raster;
   bounds: [number, number, number, number];
 }
 export interface Target {

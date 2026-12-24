@@ -5,15 +5,20 @@ export const CHALK_VARIANTS = 3;
 export const CHALK_PAD = 16;
 export const BACKGROUND = "#0F1011";
 
-function chalkFilter(variant: number, [x, y, width, height]: number[]): string {
+/** `strength` 1 = the drawings; lower = calmer edges and less grain (letters). */
+function chalkFilter(
+  variant: number,
+  [x, y, width, height]: number[],
+  strength: number,
+): string {
   return `<filter id="c" x="${x}" y="${y}" width="${width}" height="${height}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
 <feTurbulence type="fractalNoise" baseFrequency=".014" numOctaves="2" seed="${4 + variant}" result="a"/>
-<feDisplacementMap in="SourceGraphic" in2="a" scale="7" xChannelSelector="R" yChannelSelector="G" result="b"/>
+<feDisplacementMap in="SourceGraphic" in2="a" scale="${7 * strength}" xChannelSelector="R" yChannelSelector="G" result="b"/>
 <feTurbulence type="fractalNoise" baseFrequency=".15" numOctaves="2" seed="${7 + variant}" result="n"/>
-<feDisplacementMap in="b" in2="n" scale="6" xChannelSelector="R" yChannelSelector="G" result="r"/>
-<feGaussianBlur in="r" stdDeviation="3" result="bl"/>
+<feDisplacementMap in="b" in2="n" scale="${6 * strength}" xChannelSelector="R" yChannelSelector="G" result="r"/>
+<feGaussianBlur in="r" stdDeviation="${3 * strength}" result="bl"/>
 <feTurbulence type="fractalNoise" baseFrequency=".11 .26" numOctaves="3" seed="${9 + variant}" result="c"/>
-<feComposite in="bl" in2="c" operator="arithmetic" k2="1" k3=".7" k4="-.72" result="m"/>
+<feComposite in="bl" in2="c" operator="arithmetic" k2="1" k3="${0.7 * strength}" k4="${-0.72 * strength}" result="m"/>
 <feComponentTransfer in="m" result="d"><feFuncA type="linear" slope="3.4" intercept="0"/></feComponentTransfer>
 <feComposite in="r" in2="d" operator="in"/></filter>`;
 }
@@ -48,6 +53,7 @@ export function createBaker(
   document: Document,
   resolution: number,
   problems: string[],
+  drawings = 1,
 ) {
   const measuringSvg = document.createElementNS(SVG_NS, "svg");
   measuringSvg.setAttribute(
@@ -67,6 +73,7 @@ export function createBaker(
     scale: number,
     quiet: boolean,
     lit: boolean,
+    strength = drawings,
   ): Raster {
     const cached = bank.get(key);
     if (cached) return cached;
@@ -189,7 +196,7 @@ export function createBaker(
         image.src =
           "data:image/svg+xml;charset=utf-8," +
           encodeURIComponent(
-            `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="${viewBox.join(" ")}"><defs>${chalkFilter(variant, viewBox)}</defs>${body}</svg>`,
+            `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="${viewBox.join(" ")}"><defs>${chalkFilter(variant, viewBox, strength)}</defs>${body}</svg>`,
           );
       });
     }

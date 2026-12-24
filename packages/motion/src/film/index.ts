@@ -8,7 +8,7 @@ import {
 } from "./art";
 import { activeMorph, auditFilm, boundsAt, hold, type Bounds } from "./audit";
 import { createBaker, emptyRaster } from "./bake";
-import { createDraw } from "./draw";
+import { createDraw, FONT, SMALL_WORDS } from "./draw";
 import { fillNumbers } from "./math";
 import { mathFn } from "./mathExpr";
 import type { Film, FilmItem } from "./parse";
@@ -19,6 +19,7 @@ import type {
   ItemPose,
   Layers,
   LiveItem,
+  Raster,
   PreparedGlyph,
 } from "./state";
 import { prepareFilmTex, type FilmEquation, type FilmTex } from "./tex";
@@ -35,6 +36,10 @@ export interface FilmMountOptions {
   reducedMotion?: boolean;
   /** Lay out and time the film for `problems` and `audit()` only: nothing is rasterised, so `draw` shows no artwork. */
   measureOnly?: boolean;
+  /** Chalk roughness of the drawings; 1 = the house look. */
+  chalk?: number;
+  /** Chalk roughness of words, numbers and equations; 0 = plain letters. */
+  letterChalk?: number;
 }
 export type VisibleFilmItem = { id: string; type: string; state?: string; box: Bounds };
 
@@ -86,10 +91,14 @@ function runtimeItem(item: FilmItem, index: number): LiveItem {
   return initial;
 }
 
+/** A little calmer than the drawings, so words stay easy to read. */
+export const LETTER_CHALK = 0.65;
+
 function prepareGlyphs(
   equation: FilmEquation,
   group: SVGGElement,
   item: LiveItem,
+  bake?: (path: SVGPathElement, key: string, scale: number) => Raster,
 ): PreparedGlyph[] {
   const [viewX, viewY, width, height] = equation.vb;
   if (
@@ -120,9 +129,12 @@ function prepareGlyphs(
         ys.push(b * x + d * y + yOffset);
       }
     }
+    const scale = (Math.abs(a) * item.size) / 1000;
+    const even = scale > 0 && bake && Math.abs(Math.abs(a) - Math.abs(d)) < 0.001 && !b && !c;
     return {
       ...glyph,
       path: new Path2D(glyph.d),
+      ...(even ? { raster: bake(measure, glyph.d + "@" + scale.toFixed(4), scale) } : {}),
       m: [a, b, c, d, xOffset, yOffset],
       bounds: [
         Math.min(...xs),
@@ -170,6 +182,7 @@ export function mountFilm(
     document,
     (canvas.width / 1600) * maxZoom,
     problems,
+    options.chalk,
   );
   const end = Math.min(
     1800,
@@ -208,6 +221,29 @@ export function mountFilm(
     const target = by[id];
     if (target?.kind !== kind) throw new Error("no " + kind + " " + id);
     return target;
+  }
+
+  // Words are made of one chalk picture per letter and size, so live numbers can change every frame.
+  const chars: Record<string, Raster> = Object.create(null);
+  const litWords = items.some((item) => item.kind !== "piece" && lit.has(item.id));
+  // Small letters get less of it, or they stop being readable.
+  const letterChalk = (size: number) =>
+    (options.letterChalk ?? LETTER_CHALK) * Math.min(1, size / 56);
+  function bakeWords(group: SVGGElement, text: string, size: number): void {
+    if (options.letterChalk === 0) return;
+    for (const char of new Set(text.replace(/\s/g, ""))) {
+      const element = document.createElementNS(SVG_NS, "text");
+      for (const [name, value] of Object.entries({
+        fill: "#F5F5F4",
+        "font-family": FONT,
+        "font-weight": 700,
+        "font-size": size,
+      }))
+        element.setAttribute(name, String(value));
+      element.textContent = char;
+      group.append(element);
+      chars[char + size] = baker.bake("char" + char + size, [element], 1, false, litWords, letterChalk(size));
+    }
   }
 
   function setUp(item: LiveItem, outlines: FilmTex): void {
@@ -292,7 +328,12 @@ export function mountFilm(
           const equation = outlines[item.tex];
           if (!equation) throw new Error("LaTeX not prepared");
           if ("error" in equation) throw new Error(equation.error);
-          item.glyphs = prepareGlyphs(equation, group, item);
+          item.glyphs = prepareGlyphs(equation, group, item, options.letterChalk === 0 ? undefined : (path, key, scale) => {
+            const copy = path.cloneNode() as SVGPathElement;
+            copy.setAttribute("fill", "#F5F5F4");
+            group.append(copy);
+            return baker.bake("glyph" + key, [copy], scale, false, litWords, 0.8 * letterChalk(item.size)); // equations have thinner strokes than labels
+          });
           item.w = (equation.vb[2] / 1000) * item.size;
           item.h = (equation.vb[3] / 1000) * item.size;
           layers.label.push(item);
@@ -300,6 +341,13 @@ export function mountFilm(
         }
         case "label":
         case "num":
+          bakeWords(
+            group,
+            item.kind === "num"
+              ? item.text.replace(/\{[^}]*\}/g, "0123456789.-−?")
+              : item.text,
+            item.size,
+          );
           layers.label.push(item);
           break;
         case "axes":
@@ -307,6 +355,7 @@ export function mountFilm(
           break;
         case "mark":
           item.axes = need(item.ax, "axes");
+          bakeWords(group, item.text, SMALL_WORDS);
           layers.label.push(item);
           break;
         case "plot":
@@ -337,7 +386,10 @@ export function mountFilm(
         case "step":
           item.firstDot = need(item.refA, "dot");
           item.secondDot = need(item.refB || item.refA, "dot");
-          if (item.kind === "step") item.parts.run = item.parts.rise = true;
+          if (item.kind === "step") {
+            item.parts.run = item.parts.rise = true;
+            bakeWords(group, item.tx.join(""), SMALL_WORDS);
+          }
           layers.math.push(item);
           break;
       }
@@ -395,6 +447,7 @@ export function mountFilm(
         context,
         layers,
         by,
+        chars,
         motion.pose,
         motion.camAt,
         motion.fx,
