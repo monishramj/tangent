@@ -127,4 +127,4 @@ Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-
 - 2026-11-16 Step 20: bundled pinned uv/PDFium resources and automatic marker-gated Python/ML setup with cancel/resume/retry UI; dev uv path retained, Linux CPU wheels locked.
   Evidence: fake-uv/bootstrap state tests, full host Rust tests with pinned PDFium, script/UI contract tests, limits tests, offline lock check; no local ML installs/model runs.
   Not verified: real bundle or WebView rendering, actual ML installation/size, Intel Mac compatibility, Windows/Linux builds/runtime (CI handoff to steps 21–22).
-- 2026-12-24 Licence changed from MIT to PolyForm Noncommercial 1.0.0 (owner's choice: free to read, use and change, not to make money from). Set in `LICENSE`, README, `package.json` and every new release's notes. Versions up to 5a73c00 stay MIT.
+- 2026-12-24 Licence changed from MIT to PolyForm Shield 1.0.0 (owner's choice: free to read, use and change, at work too, but not to offer as a competing product). It was PolyForm Noncommercial for one commit, 989066a. Set in `LICENSE`, README, `package.json` and every new release's notes. Versions up to 5a73c00 stay MIT.

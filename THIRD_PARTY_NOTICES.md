@@ -1,6 +1,6 @@
 # Third-party notices
 
-Tangent's own code is under PolyForm Noncommercial 1.0.0 ([LICENSE](LICENSE)). The parts below are not: each keeps the licence listed for it.
+Tangent's own code is under PolyForm Shield 1.0.0 ([LICENSE](LICENSE)). The parts below are not: each keeps the licence listed for it.
 
 Direct dependencies from `package.json`, `src-tauri/Cargo.toml`, and `sidecar/pyproject.toml`, checked 2026-11-16. Transitive dependencies are not listed. Versions float with the lockfiles.
 
