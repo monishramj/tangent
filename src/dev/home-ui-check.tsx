@@ -91,6 +91,7 @@ Object.assign(window, { __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener()
   invoke: async (command: string, args: { method?: string; params?: { ir: IR } }) => {
     if (command === 'sidecar_call' && args.method === 'list_sections') return flat(args.params!.ir.sections).map(({ id, title, level, anchors }) => ({ id, title, level, anchors }));
     if (command === 'sidecar_call' && args.method === 'ingest_pdf') return new Promise(() => {});
+    if (command === 'launch_checks') return { installed: 'ok', version: '2.1.0', signedIn: 'signed_out', installations: ['claude'] };
     if (command === 'sidecar_call') throw new Error('Not available on this page');
     return command.startsWith('plugin:event') ? 1 : null;
   },

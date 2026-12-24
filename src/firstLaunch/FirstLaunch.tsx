@@ -45,13 +45,13 @@ export default function FirstLaunch({ check = runLaunchChecks, onContinue, headi
   const result = checked?.provider === provider ? checked.result : null;
   const rows = result ? checkRows(result, provider) : [];
   const ready = !!result && requiredOk(result);
-  const Title = heading;
+  const Title = heading, Page = heading === "h1" ? "main" : "div";
   return (
-    <main className={heading === "h1" ? "fixed inset-0 overflow-auto bg-bg" : "min-w-0"}>
+    <Page className={heading === "h1" ? "fixed inset-0 overflow-auto bg-bg" : "min-w-0"}>
       <div className={heading === "h1" ? "mx-auto flex max-w-xl flex-col gap-6 px-6 py-16" : "flex flex-col gap-4"}>
         <div>
           <Title className={heading === "h1" ? "round text-3xl font-bold" : "round text-base font-semibold"}>Before you start</Title>
-          <p className="mt-2 text-sm text-muted">Choose the AI provider Tangent uses to write your videos. These checks don't send a prompt.</p>
+          <p className={`mt-2 text-sm text-muted ${heading === "h2" ? "mx-1" : ""}`}>Choose the AI provider Tangent uses to write your videos. These checks don't send a prompt.</p>
         </div>
         {heading === "h1" && <div className="tl-box"><ProviderSelect value={provider} onChange={selectProvider} installations={checked?.result.installations} /></div>}
         <ul aria-label="Setup checks" className="flex flex-col gap-3">
@@ -77,6 +77,6 @@ export default function FirstLaunch({ check = runLaunchChecks, onContinue, headi
           <button type="button" className="round h-10 rounded-full bg-fg px-4.5 text-sm font-semibold text-bg disabled:opacity-40" disabled={!ready || busy} onClick={onContinue}>Continue</button>
         </div>
       </div>
-    </main>
+    </Page>
   );
 }
