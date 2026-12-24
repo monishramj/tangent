@@ -3,6 +3,7 @@ import type { LLMProvider } from "../llm/provider";
 import { dataBlock, dataReminder, dataRule } from "./sanitize";
 import { checkGrounding, checkScript, parseRepair, SCRIPT_OPTS, type Beat } from "./script";
 import { devlog } from "../devlog";
+import { modelFor } from "../llm/models";
 
 /** Step 12: does each beat's narration say what its source paragraphs say? Production sessions enable this after
  *  the measured 4.9% false-flag rate and 100% catch rate (factCheck.eval.test.ts; docs/areas/gen.md). */
@@ -22,11 +23,11 @@ ${dataBlock("narration", JSON.stringify(rows))}
 ${dataReminder(["source", "narration"])} Return only the JSON array.`;
 }
 
-/** One cheap haiku call for a group of beats. Any failure is "unclear" for every beat: the caller must mark the scene unchecked. */
+/** One cheap call for a group of beats. Any failure is "unclear" for every beat: the caller must mark the scene unchecked. */
 export async function checkBeats(beats: Beat[], sources: Source[], provider: LLMProvider): Promise<BeatCheck[]> {
   const out: BeatCheck[] = beats.map(() => ({ verdict: "unclear" }));
   try {
-    const text = (await provider.complete(prompt(beats, sources), { model: "haiku" })).trim().replace(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i, "$1").trim();
+    const text = (await provider.complete(prompt(beats, sources), { model: modelFor("check") })).trim().replace(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i, "$1").trim();
     for (const r of Answer.parse(JSON.parse(text))) if (r.beat >= 0 && r.beat < beats.length) out[r.beat] = { verdict: r.verdict, ...(r.anchor ? { anchor: r.anchor } : {}) };
   } catch (e) {
     devlog(`fact-check: unusable answer (${e instanceof Error ? e.message.slice(0, 80) : e})`);
@@ -53,7 +54,7 @@ export async function factCheckBeats({ beats, sources, provider }: { beats: Beat
   let cut = new Set<number>(bad);
   if (bad.length) try {
     const prev = JSON.stringify(out.map(({ say, visualIntent, passages }) => ({ say, visualIntent, ...(passages ? { passages } : {}) })));
-    const fixed = parseRepair(await provider.complete(`These narration beats were judged unsupported by their source paragraphs. Rewrite ONLY beats ${bad.join(", ")} so every fact, number and claim comes from the source, keeping their meaning and place. If the source does not support the idea, say a plainly true one-sentence version of what it does say. Speech rules hold: short sentences, no parentheticals. Return JSON only: an object keyed by beat index, like {"${bad[0]}": {"say": "...", "visualIntent": "..."}}.\n${dataRule(["source", "previous_answer"])}\n${dataBlock("source", sourceText(sources))}\n${dataBlock("previous_answer", prev)}\n${dataReminder(["source", "previous_answer"])}`, SCRIPT_OPTS), out, bad);
+    const fixed = parseRepair(await provider.complete(`These narration beats were judged unsupported by their source paragraphs. Rewrite ONLY beats ${bad.join(", ")} so every fact, number and claim comes from the source, keeping their meaning and place. If the source does not support the idea, say a plainly true one-sentence version of what it does say. Speech rules hold: short sentences, no parentheticals. Return JSON only: an object keyed by beat index, like {"${bad[0]}": {"say": "...", "visualIntent": "..."}}.\n${dataRule(["source", "previous_answer"])}\n${dataBlock("source", sourceText(sources))}\n${dataBlock("previous_answer", prev)}\n${dataReminder(["source", "previous_answer"])}`, { ...SCRIPT_OPTS, model: modelFor("script") }), out, bad);
     if (fixed && fixed.length === out.length) {
       const repaired = bad.map(i => ({ ...out[i], ...fixed[i], ...(out[i].passages ? { passages: out[i].passages } : {}) }));
       // The repair must pass the same deterministic gates and the fact-check again, else the beat is cut.

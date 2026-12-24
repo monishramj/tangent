@@ -11,6 +11,7 @@ import type { FilmTools } from "../film/inspect";
 import { dataBlock, dataReminder, dataRule, neutralize, stripWatermarks } from "./sanitize";
 import { checkGrounding, checkJoin, checkScript, cleanSay, SECONDS_PER_BEAT, targetBeats, type Beat, type DetailLevel, type Violation } from "./script";
 import { beatSourceId } from "./sources";
+import { numbersIn, supported, supportSet, unsupportedNumbers } from "./grounding";
 
 export type Drawing = { id: string; what: string; parts: string[] };
 export type FilmBeatPlan = { treatment: string; breath: number; duringBreath: string };
@@ -60,7 +61,8 @@ Narration.
 - Say math the way a person would ("x squared", "the gap"), never symbol by symbol; the picture carries the notation. Numbers for humans: never call a thing by a number; name it by its look or role ("the round block", "the newcomer") and let the picture carry its number. At most two spoken numbers in the scene, each one felt.
 - Say the technical term only after the viewer has seen it happen.
 - No announcing ("here's the key", "the takeaway"), no rhetorical fragments, no puns.
-- Every fact, number, name and definition comes from the source, with its meaning unchanged. Comparisons must be plainly comparisons. If the source gives no number, use none.`;
+- Every fact, number, name and definition comes from the source, with its meaning unchanged. Comparisons must be plainly comparisons. If the source gives no number, use none.
+- When "see" puts a number, count or equation on screen, write its exact value from the source there (the drawing shows as many parts as the source says). The animator sees only what you write.`;
 
 type Source = { id: string; markdown: string };
 export type FilmPart = { index: number; plan: string[]; previous: Beat[] };
@@ -256,6 +258,7 @@ ${maths ? MATHS : ""}Rhythm
 - 2-4 steps per beat is normal. Setup steps for the same instant may share a cue.
 - At most ONE thing is lit in the accent at any time; dim the old one first.
 - The camera moves rarely, at most once per beat, and is still while something important happens. The subject fills at least half the frame width.
+- A number or equation on screen uses only values given in the narration block below. If it gives none, show none; never make one up.
 - Everything on screen must agree with the narration at every moment. Hide what the previous idea leaves behind.
 
 ${dataRule(["narration"])}
@@ -381,23 +384,57 @@ You are the last check before release. List only mistakes a viewer would notice:
 
 // ---- One scene, start to finish -----------------------------------------------------------------
 
+/** On-screen numbers that neither the narration nor the source states. Axis ticks and {live} numbers are computed, so
+ *  they pass. In an equation without variables even small numbers are facts; elsewhere "2x" may use its small ones. */
+export function inventedNumbers(sheet: string, support: number[]): { id: string; numbers: string[] }[] {
+  return parseFilm(sheet).items.flatMap(item => {
+    if (item.kind !== "label" && item.kind !== "num" && item.kind !== "math") return [];
+    const text = item.kind === "math"
+      ? (item.tex ?? "").replace(/\[\[[^|\]]*\|/g, " ").replace(/\\[a-zA-Z]+|[{}\]]/g, " ")
+      : (item.text ?? "").replace(/\{[^}]*\}/g, " ");
+    const plain = item.kind === "math" && !/[a-zA-Z]/.test(text);
+    const numbers = plain ? numbersIn(text).filter(n => !supported(n, support)).map(n => n.raw) : unsupportedNumbers(text, support);
+    return numbers.length ? [{ id: item.id, numbers: [...new Set(numbers)] }] : [];
+  });
+}
+
+/** Keep these things off the screen: drop them from every show, and drop morphs that would reveal them. */
+export function neverShow(sheet: string, ids: string[]): string {
+  const gone = new Set(ids);
+  return sheet.split("\n").flatMap(line => {
+    const step = /^(\s*\d+\.?\s+(?:"[^"]*"|end\S*)\s+)(show|morph)\s+(.*)$/.exec(line);
+    if (!step) return [line];
+    const words = step[3].split(/\s+/), at = words.indexOf("at"), names = at < 0 ? words : words.slice(0, at);
+    if (!names.some(name => gone.has(name))) return [line];
+    const left = step[2] === "show" ? names.filter(name => !gone.has(name)) : [];
+    return left.length ? [`${step[1]}show ${[...left, ...(at < 0 ? [] : words.slice(at))].join(" ")}`] : [];
+  }).join("\n");
+}
+
 const unusable = (notes: string[]) => notes.filter(n => /^(unreadable|unknown|cue not spoken|bad cam|cannot|no )/.test(n)).length;
 
 /** Turn a cue sheet into a playable scene: tidy geometry first, then (when there is time) the supervisor's notes. */
-export async function finishFilm({ cues, art, beats, timing, tools, provider, review }: {
+export async function finishFilm({ cues, art, beats, timing, tools, provider, review, source }: {
   cues: CueSheet; art: string; beats: Beat[]; timing: FilmTiming; tools: FilmTools; provider: LLMProvider; review: boolean;
+  /** Section text on-screen numbers are checked against, beside the narration. */
+  source: string;
 }): Promise<FilmScene> {
   const make = async (sheet: string): Promise<FilmScene> => ({
     sheet, art, timing, tex: await prepareFilmTex(parseFilm(sheet).items.flatMap(item => item.kind === "math" && item.tex ? [item.tex] : [])),
   });
+  const support = supportSet(source, ...timing.says);
+  const inspect = async (film: FilmScene) => [
+    ...inventedNumbers(film.sheet, support).map(({ id, numbers }) => `${id} shows ${numbers.join(", ")}, which neither the narration nor the source says: use their numbers or remove it`),
+    ...await tools.inspect(film),
+  ];
   let film = await make(cues.sheet);
-  let notes = await tools.inspect(film);
+  let notes = await inspect(film);
   // A repair is kept only when it leaves no more geometry problems than before, so it can never make a scene worse.
   const repair = async (wanted: string[], allowed: number) => {
     try {
       const sheet = await repairCueSheet({ cues: { ...cues, sheet: film.sheet }, notes: wanted, provider });
       if (sheet === film.sheet) return;
-      const next = await make(sheet), left = await tools.inspect(next);
+      const next = await make(sheet), left = await inspect(next);
       if (left.length <= allowed && unusable(left) <= unusable(notes)) { film = next; notes = left; }
     } catch (e) { devlog(`film: repair skipped (${String(e).slice(0, 80)})`); }
   };
@@ -408,6 +445,11 @@ export async function finishFilm({ cues, art, beats, timing, tools, provider, re
     const seen = image ? await reviewFrames({ image, beats, timing, provider }) : [];
     if (seen.length) await repair([...notes, ...seen], notes.length);
   } catch (e) { devlog(`film: visual check skipped (${String(e).slice(0, 80)})`); }
+  const invented = inventedNumbers(film.sheet, support);
+  if (invented.length) {
+    devlog(`film: removed invented number(s) ${invented.map(i => i.numbers.join(", ")).join("; ")}`);
+    film = await make(neverShow(film.sheet, invented.map(i => i.id)));
+  }
   if (notes.length) devlog(`film: ${notes.length} note(s) left: ${notes.slice(0, 3).join("; ")}`);
   return film;
 }

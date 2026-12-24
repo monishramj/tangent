@@ -74,6 +74,8 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-23 First live film run (own test text, hash tables) found two faults, both fixed: the cue sheet made up `14/6` and `5/8`, so on-screen numbers are now checked against narration and source (`inventedNumbers`: one repair, then never shown); and scene 1's fact check hit its 8 s limit, so films wait up to 20 s (the drawings take longer anyway).
+  Fact check, its rewrite and the quiz questions now use the picked model instead of a fixed Haiku or Sonnet.
 - 2026-12-23 Chalk films are now the default for new videos (`src/gen/film.ts`, `buildFilm` in `streamVideo.ts`): script and storyboard one scene at a time, then drawings beside the fact check, voice beside the cue sheet, a geometry check, and one repair kept only if it leaves fewer problems. Scenes after the first also get a look at real frames.
   `startSession({ film: null })` still makes the older templated scenes. A retry redoes only the step that failed.
   Measured on two one-minute scenes (cue sheet step, effort low): Sonnet 52 s and about $0.09; Haiku 119-293 s and $0.015-0.035, usable but with leftover shapes and covered labels. `MAX_THINKING_TOKENS=0` does not stop Haiku thinking.

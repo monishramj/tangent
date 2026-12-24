@@ -1,5 +1,6 @@
 // Checkpoint questions shown between scenes. Textbook exercises first; generated ones only where the
 // source has none, and labeled as generated. Never blocks the video: failure = no checkpoints.
+import { modelFor } from "../llm/models";
 import { z } from "zod";
 import { supportSet, unsupportedNumbers } from "./grounding";
 import type { LLMProvider } from "../llm/provider";
@@ -165,7 +166,7 @@ async function groundQuestions(items: Checkpoint[], paragraphs: SourceParagraph[
 
 ${dataRule(tags)}
 ${dataBlock("question", JSON.stringify(candidates))}
-${dataReminder(tags)}`, { model: "haiku", timeoutMs: CHECKPOINT_TIMEOUT_MS })));
+${dataReminder(tags)}`, { model: modelFor("script"), timeoutMs: CHECKPOINT_TIMEOUT_MS })));
       for (const c of candidates) {
         const matches = verdicts.filter(v => v && typeof v === "object" && "id" in v && v.id === c.id);
         if (matches.length === 1 && z.object({ id: z.string(), supported: z.literal(true) }).safeParse(matches[0]).success) supported.add(c.id);
