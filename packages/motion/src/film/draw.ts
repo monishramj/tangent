@@ -27,11 +27,16 @@ import type {
   Raster,
 } from "./state";
 
+export const FONT = "'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif";
+/** Size of axis ticks and slope-step captions. */
+export const SMALL_WORDS = 38;
+
 export function createDraw(
   canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
   layers: Layers,
   by: Record<string, LiveItem>,
+  chars: Record<string, Raster>,
   pose: (drawItem: LiveItem, time: number) => ItemPose,
   camAt: (time: number) => Camera,
   effects: Effect[],
@@ -268,6 +273,27 @@ export function createDraw(
             .padStart(2, "0"),
         )
         .join("");
+  // Where each letter starts and how far the baseline sits under the middle; measured once per text.
+  const layouts = new Map<string, { at: number[]; width: number; drop: number }>();
+  function layout(text: string, size: number) {
+    const key = size + text;
+    let found = layouts.get(key);
+    if (!found) {
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const middle = ctx.measureText("H").actualBoundingBoxAscent;
+      ctx.textBaseline = "alphabetic";
+      const letters = Array.from(text);
+      found = {
+        at: letters.map((letter, i) => ctx.measureText(letters.slice(0, i + 1).join("")).width - ctx.measureText(letter).width),
+        width: ctx.measureText(text).width,
+        drop: ctx.measureText("H").actualBoundingBoxAscent - middle,
+      };
+      if (layouts.size > 400) layouts.clear();
+      layouts.set(key, found);
+    }
+    return found;
+  }
   function words(
     text: string,
     x: number,
@@ -276,15 +302,32 @@ export function createDraw(
     highlight: number,
     alignment: CanvasTextAlign = "center",
   ) {
-    ctx.font = `700 ${size}px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif`;
+    ctx.font = `700 ${size}px ${FONT}`;
+    const letters = Array.from(text),
+      ready = letters.every((letter) => !letter.trim() || chars[letter + size]?.normal[0]),
+      { at, width, drop } = ready ? layout(text, size) : { at: [], width: 0, drop: 0 };
     ctx.textAlign = alignment;
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
     ctx.strokeStyle = BG;
     ctx.lineWidth = 12;
     ctx.strokeText(text, x, y);
-    ctx.fillStyle = tone("#F5F5F4", highlight);
-    ctx.fillText(text, x, y);
+    if (!ready) {
+      ctx.fillStyle = tone("#F5F5F4", highlight);
+      ctx.fillText(text, x, y);
+      return;
+    }
+    const still = variant;
+    ctx.translate(alignment === "center" ? x - width / 2 : x, y + drop);
+    letters.forEach((letter, i) => {
+      if (!letter.trim()) return;
+      variant = (still + i) % VAR; // so two of the same letter do not look stamped
+      ctx.translate(at[i], 0);
+      drawRaster(chars[letter + size], highlight);
+      ctx.translate(-at[i], 0);
+    });
+    variant = still;
+    ctx.translate(alignment === "center" ? width / 2 - x : -x, -y - drop);
   }
   function drawEquation(
     item: LiveItem,
@@ -359,8 +402,21 @@ export function createDraw(
         ctx.globalAlpha *= cl(w * 2 - 1);
         ctx.setLineDash([]);
       }
-      ctx.fillStyle = c;
-      ctx.fill(g.path);
+      if (g.raster?.normal[variant]) drawRaster(g.raster, k);
+      else if (g.c === "bar") {
+        // A fraction bar is far wider than high, so it is drawn as a chalk stroke at its real size.
+        ctx.restore();
+        ctx.save();
+        ctx.globalAlpha = cl(state.opacity) * a * (w < 1 ? cl(w * 2 - 1) : 1);
+        ctx.translate(state.x - item.x + x, state.y - item.y + y);
+        ctx.scale(state.scaleX, state.scaleY);
+        const unit = z / 1000,
+          middle = (m[5] + m[3] / 2) * unit;
+        chalk([[m[4] * unit, middle], [(m[4] + m[0]) * unit, middle]], Math.max(4, Math.abs(m[3]) * unit), c, 5);
+      } else {
+        ctx.fillStyle = c;
+        ctx.fill(g.path);
+      }
       ctx.restore();
     };
     if (!morph || morph.p >= 1) {
@@ -513,7 +569,7 @@ export function createDraw(
         6,
         tone("#6F6F6D", highlight),
       );
-      return words(item.text, input, output + 42, 38, highlight);
+      return words(item.text, input, output + 42, SMALL_WORDS, highlight);
     }
     if (item.kind === "plot") {
       const primary = item.axes!,
@@ -657,7 +713,7 @@ export function createDraw(
                 item.tx[1],
                 secondary.x + 26,
                 (primary.y + secondary.y) / 2,
-                38,
+                SMALL_WORDS,
                 partHighlight,
                 "left",
               )
@@ -665,7 +721,7 @@ export function createDraw(
                 item.tx[0],
                 (primary.x + secondary.x) / 2,
                 primary.y + 40,
-                38,
+                SMALL_WORDS,
                 partHighlight,
               );
         }
@@ -690,7 +746,7 @@ export function createDraw(
     const state = pose(item, time);
     if (state.opacity <= 0.001) return;
     variant =
-      reducedMotion || ["label", "num", "math"].includes(item.kind)
+      reducedMotion
         ? 0
         : Math.floor(time * 4 + item.index * 0.37) % VAR;
     ctx.save();

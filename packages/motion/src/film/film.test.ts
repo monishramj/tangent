@@ -34,7 +34,7 @@ const bitmapClose = vi.fn();
 beforeEach(() => {
   const methods = new Map<PropertyKey, ReturnType<typeof vi.fn>>();
   const context = new Proxy(
-    { fillText: texts, globalAlpha: 1 },
+    { fillText: texts, globalAlpha: 1, measureText: (text: string) => ({ width: text.length * 10, actualBoundingBoxAscent: 8 }) },
     {
       get(target, key) {
         if (Reflect.has(target, key)) return Reflect.get(target, key);
@@ -87,6 +87,7 @@ function mount(
   filmTiming = timing,
   tex?: FilmTex,
   reducedMotion = false,
+  letterChalk?: number,
 ) {
   const canvas = document.createElement("canvas");
   canvas.width = 1600;
@@ -97,7 +98,7 @@ function mount(
     parseFilmArt(art),
     filmTiming,
     tex,
-    { reducedMotion },
+    { reducedMotion, letterChalk },
   );
   mounted.push(film);
   return film;
@@ -204,7 +205,7 @@ STEPS
 1 Start show result
 1 after move second 1 1
 1 then morph curve target
-`);
+`, "", timing, undefined, false, 0);
     await film.ready;
     expect(film.problems).toEqual([]);
     film.draw(0.5);
@@ -224,6 +225,23 @@ STEPS
       "2.00 3.00 2.67 2.00",
     );
   });
+});
+
+it("draws words from baked chalk letters, digits of live numbers included", async () => {
+  const film = mount(`
+axes ax 800 800 700 700 0 3 0 10
+plot curve ax "x" 0 3
+dot d curve 2
+label name 400 200 50 "two bees"
+num live 800 200 50 "{x d 1}"
+STEPS
+1 Start show name live
+`);
+  await film.ready;
+  texts.mockClear();
+  film.draw(3);
+  expect(film.problems).toEqual([]);
+  expect(texts).not.toHaveBeenCalled();
 });
 
 describe("pose and camera", () => {
