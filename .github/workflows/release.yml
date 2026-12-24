@@ -1,6 +1,6 @@
 name: Release
 
-# Tag v* -> installers for macOS (arm64 + x64), Windows, Linux attached to a DRAFT release.
+# Tag v* -> installers for macOS (Apple Silicon), Windows, Linux attached to a DRAFT release.
 # Manual run (Actions -> Release -> Run workflow) = dry run: builds, uploads workflow artifacts, no release.
 on:
   push:
@@ -23,7 +23,6 @@ jobs:
       matrix:
         include:
           - { os: macos-15, target: aarch64-apple-darwin }
-          - { os: macos-15-intel, target: x86_64-apple-darwin }
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     steps:

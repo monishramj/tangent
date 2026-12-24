@@ -6,6 +6,33 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+### Added
+- New chalk-style videos: drawings made for each topic, typeset maths, and a stick figure who reacts to what is said.
+- New voices: Caramel-2 on Apple Silicon Macs, NeuTTS Mini 1 on everything else.
+- Choose the AI model for a whole video, or for each step.
+- A new library: recent videos and courses on Home, a page for each course, watch progress, and right-click menus.
+- Course pages for lecture slides and notes.
+- A queue for videos being made: leave, stop, continue, or quit and go on later.
+- A Settings page, and a list of sections in the player.
+
+### Changed
+- Quiz questions are planned with each scene and appear as soon as that scene is ready.
+- When the AI limit is reached, the video pauses and says why. Finished scenes are kept, and Continue goes on from there.
+- Formulas are read from pictures of the page.
+- License: PolyForm Shield 1.0.0 instead of MIT.
+
+### Fixed
+- Menus no longer open behind the cards around them.
+- Quitting stops every AI call and helper program.
+- Animation scripts with Windows line endings are read correctly.
+
+### Known limits
+- Tested by hand on an Apple Silicon Mac only. Windows and Linux are checked by automated tests.
+- No Intel Mac installer: setup never worked there, because PyTorch and the voices are not made for Intel Macs.
+- The first launch after updating downloads the new voice and other files.
+
 ## [0.2.1] - 2026-11-18
 
 ### Added
