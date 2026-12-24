@@ -41,7 +41,7 @@ export async function loadIr(pdfPath: string, onProgress?: (p: LoadProgress) => 
   }
   if (await wantsTranscription(pdfPath, store)) {
     const { pages } = await pdfInfo(pdfPath);
-    const ir = await transcribePdf(pdfPath, pages, (done, total) => onProgress?.({ fraction: done / total, label: `Reading handwriting · page ${Math.min(done + 1, total)} of ${total}` }));
+    const ir = await transcribePdf(pdfPath, pages, (done, total) => onProgress?.({ fraction: done / total, label: `Reading handwriting, page ${Math.min(done + 1, total)} of ${total}` }));
     await irCache(store).set(source.id, ir);
     return ir;
   }
@@ -50,7 +50,7 @@ export async function loadIr(pdfPath: string, onProgress?: (p: LoadProgress) => 
     if (payload.path !== pdfPath) return;
     const { completed, total, paused } = payload.progress;
     onProgress?.({ fraction: total ? completed / total : undefined,
-      label: paused ? `Paused to cool down · ${completed} of ${total} pages` : completed === total ? "Organizing sections" : `Read ${completed} of ${total} pages` });
+      label: paused ? `Paused to cool down, ${completed} of ${total} pages` : completed === total ? "Organizing sections" : `Read ${completed} of ${total} pages` });
   });
   try {
     const dir = await figuresDir(source.id).catch(() => undefined);

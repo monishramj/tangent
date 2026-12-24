@@ -35,7 +35,7 @@ const sceneEvent = (id = "s1"): Extract<PipelineEvent, { type: "scene" }> => ({ 
 const mcq: Checkpoint = { id: "cp1", afterScene: 0, kind: "mcq", prompt: "Which child swaps?", choices: ["The bigger", "The smaller"], answer: "The bigger", explanation: "Bigger keeps the heap valid.", source: "generated" };
 
 /** A stream the test drives by hand. */
-function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJsonStore>; passages?: PlayerProps["passages"]; textbook?: PlayerProps["textbook"]; progress?: Progress } = {}) {
+function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJsonStore>; passages?: PlayerProps["passages"]; textbook?: PlayerProps["textbook"]; progress?: Progress; videos?: PlayerProps["videos"] } = {}) {
   const audios: FakeAudio[] = [];
   vi.stubGlobal("Audio", class extends EventTarget {
     currentTime = 0; readyState = 4; preload = "";
@@ -56,7 +56,7 @@ function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJ
   const store = opts.store ?? memoryJsonStore();
   const complete = vi.fn().mockResolvedValue(JSON.stringify({ answer: "Because the bigger child keeps the heap valid.", annotations: [] }));
   const provider = opts.provider ?? { complete };
-  const props = { stream, passages: opts.passages, textbook: opts.textbook, progress: opts.progress, title: "Heapify", videoId: "vid1", store, provider, onRetry: vi.fn(), onBack: vi.fn() };
+  const props = { stream, passages: opts.passages, textbook: opts.textbook, videos: opts.videos, progress: opts.progress, title: "Heapify", videoId: "vid1", store, provider, onRetry: vi.fn(), onBack: vi.fn() };
   const view = render(<PlayerScreen {...props} />);
   return { ...props, complete, audios, push, end, view };
 }
@@ -100,13 +100,13 @@ it("hides the loader while playing and shows it when the scene buffers", async (
 it("keeps generation percent between playback and a later wait", async () => {
   const progress: Progress = { step: "animation", scene: 1, scenesReady: 1, scenesTotal: 4, beats: [] };
   const s = setup({ progress });
-  expect(screen.getByText("Generating video · 52%")).toBeTruthy();
+  expect(screen.getByText("Generating video, 52%")).toBeTruthy();
   await startWithScene(s);
   expect(screen.queryByRole("status")).toBeNull();
   s.view.rerender(<PlayerScreen {...s} progress={{ ...progress, step: "narration", scenesTotal: 8 }} />);
   fireEvent.click(screen.getByRole("button", { name: "Play" }));
   await act(async () => { s.audios[0].dispatchEvent(new Event("waiting")); });
-  expect(screen.getByText("Updating video · 52%")).toBeTruthy();
+  expect(screen.getByText("Updating video, 52%")).toBeTruthy();
   expect(screen.getByText("Narrating scene 2 of 8")).toBeTruthy();
 });
 
@@ -176,7 +176,7 @@ it("seeking onto the card and asking works; resuming rejoins the card's silent c
   await s.push(sceneEvent("s3"));
   seekTo(D + G + 0.5);
   expect(s.audios[0].play).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask a question" }));
   await ask("What is this?");
   expect(s.complete).toHaveBeenCalled();
   expect(screen.getByTestId("skip-card")).toBeTruthy();
@@ -199,7 +199,7 @@ it("Ask pauses and opens the side panel; the question is answered and saved as a
   const s = setup();
   await startWithScene(s);
   fireEvent.click(screen.getByRole("button", { name: "Play" }));
-  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask a question" }));
   expect(s.audios[0].pause).toHaveBeenCalled();
   expect(screen.getByRole("dialog", { name: "Side panel" })).toBeTruthy();
   await ask("Why the bigger child?");
@@ -218,7 +218,7 @@ it("Ask pauses and opens the side panel; the question is answered and saved as a
 it("a follow-up in the same thread sends the history", async () => {
   const s = setup();
   await startWithScene(s);
-  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask a question" }));
   await ask("First?");
   await screen.findByText(/keeps the heap valid/);
   await ask("And then?", "Reply in thread");
@@ -232,7 +232,7 @@ it("a follow-up in the same thread sends the history", async () => {
 it("a failing provider yields a graceful tutor message", async () => {
   const s = setup({ provider: { complete: vi.fn().mockRejectedValue(new Error("down")) } });
   await startWithScene(s);
-  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask a question" }));
   await ask("Hello?");
   await screen.findByText(/couldn't answer that just now/);
 });
@@ -240,7 +240,7 @@ it("a failing provider yields a graceful tutor message", async () => {
 it("thread list after 'All questions', a scrubber marker, and Resume", async () => {
   const s = setup();
   await startWithScene(s);
-  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask a question" }));
   await ask("Why?");
   await screen.findByText(/keeps the heap valid/);
   fireEvent.click(screen.getByRole("button", { name: "All questions" }));
@@ -262,7 +262,7 @@ it("threads saved earlier load for this video", async () => {
 it("reopening Ask at the same moment returns to the open thread; at another moment it starts a new question", async () => {
   const s = setup();
   await startWithScene(s); await s.push(sceneEvent("s2"));
-  const askBtn = () => screen.getByRole("button", { name: "Ask" });
+  const askBtn = () => screen.getByRole("button", { name: "Ask a question" });
   fireEvent.click(askBtn());
   await ask("Why?");
   await screen.findByText(/keeps the heap valid/);
@@ -278,18 +278,6 @@ it("reopening Ask at the same moment returns to the open thread; at another mome
   expect(within(screen.getByRole("list", { name: "Questions" })).getByText("Why?")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Question at 0:00: Why?" })); // a marker still opens its thread
   expect(screen.getByLabelText("Reply in thread")).toBeTruthy();
-});
-
-it("Transcript lists narration lines and clicking one seeks", async () => {
-  const s = setup();
-  await startWithScene(s);
-  const lines = narrationLines([{ scene, timeline }]);
-  expect(lines.length).toBeGreaterThan(1);
-  fireEvent.click(screen.getByRole("button", { name: "Transcript" }));
-  const list = within(screen.getByRole("list", { name: "Transcript" }));
-  for (const l of lines) expect(list.getByText(l.say)).toBeTruthy();
-  fireEvent.click(list.getByText(lines[1].say));
-  expect(s.audios[0].currentTime).toBeCloseTo(lines[1].t, 3);
 });
 
 async function reachEnd(s: ReturnType<typeof setup>) {
@@ -391,21 +379,21 @@ it("a mid-video checkpoint pauses when its scene ends, and Continue resumes the 
   expect(screen.queryByRole("region", { name: "Checkpoint" })).toBeNull();
 });
 
-const openChecks = () => { fireEvent.click(screen.queryByRole("tab", { name: "Checks" }) ?? screen.getByRole("button", { name: "Checks" })); return within(screen.getByRole("navigation", { name: "Checks" })); };
+const openChecks = () => { fireEvent.click(screen.queryByRole("tab", { name: "Checks" }) ?? screen.getByRole("button", { name: /^Checks, / })); return within(screen.getByRole("navigation", { name: "Checks" })); };
 
-it("header buttons are icon-only with tooltips; Checks shows an answered/total badge and opens the Checks tab", async () => {
-  const s = setup();
+it("Checks and Videos are named buttons in the header; Checks shows how many are answered and opens its tab", async () => {
+  const s = setup({ videos: <p>course videos</p> });
   await settle();
   await s.push({ type: "checkpoints", items: [last, mid] });
   await s.push(sceneEvent("s1"));
-  for (const name of ["Checks", "Transcript", "Ask", "Toggle fullscreen", "Back"]) {
-    const b = screen.getByRole("button", { name });
-    expect(b.getAttribute("title")).toBeTruthy();
-    expect(b.textContent).not.toContain(name);
-  }
+  for (const name of ["Ask a question", "Toggle fullscreen", "Back"]) expect(screen.getByRole("button", { name }).getAttribute("title")).toBeTruthy();
   expect(screen.getByTestId("checks-badge").textContent).toBe("0/2");
   openChecks();
   expect(screen.getByRole("tab", { name: "Checks" }).getAttribute("aria-selected")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Videos" }));
+  expect(screen.getByText("course videos")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Videos" })); // the same button closes it
+  expect(screen.queryByRole("dialog", { name: "Side panel" })).toBeNull();
 });
 
 it("the Checks tab lists checkpoints by scene; one opens its card paused at the scene end; Skip records a skip", async () => {
@@ -627,7 +615,7 @@ it("auto-follow and stationary pointer events leave chrome idle; user input wake
 it("Ask sends the frame, what's on screen, and the line being said", async () => {
   const s = setup();
   await startWithScene(s);
-  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask a question" }));
   await ask("What is that?");
   await screen.findByText(/keeps the heap valid/);
   const [prompt, opts] = s.complete.mock.calls[0];
@@ -641,34 +629,15 @@ it("without a frame the question still goes through, text only", async () => {
   snap.image = null;
   const s = setup();
   await startWithScene(s);
-  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask a question" }));
   await ask("Hm?");
   await screen.findByText(/keeps the heap valid/);
   expect(s.complete.mock.calls[0][1]).toBeUndefined();
 });
 
-it("moves icon tabs and the checks badge into the open panel", async () => {
-  const s = setup();
-  await startWithScene(s);
-  await s.push({ type: "checkpoints", items: [mcq] });
-  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
-  expect(screen.queryByRole("button", { name: "Ask" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Transcript" })).toBeNull();
-  const tabs = within(screen.getByRole("tablist"));
-  expect(tabs.getAllByRole("tab").map(t => t.getAttribute("aria-label"))).toEqual(["Checks", "Transcript", "Ask"]);
-  for (const tab of tabs.getAllByRole("tab")) expect(tab.querySelector("svg")).toBeTruthy();
-  expect(tabs.getByTestId("checks-badge").textContent).toBe("0/1");
-  fireEvent.click(tabs.getByRole("tab", { name: "Ask" }));
-  expect(screen.getByRole("dialog", { name: "Side panel" })).toBeTruthy();
-  fireEvent.click(tabs.getByRole("tab", { name: "Transcript" }));
-  expect(tabs.getByRole("tab", { name: "Transcript" }).getAttribute("aria-selected")).toBe("true");
-  fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
-  expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
-});
-
 it("registry remaps playback immediately and Escape closes the speed menu and panel together", async () => {
   const { setBinding } = await import('@/keybinds');
-  const s = setup();
+  const s = setup({ videos: <p>course videos</p> });
   await startWithScene(s);
   act(() => setBinding('playPause', ['p']));
   fireEvent.keyDown(window, { key: 'k' });
@@ -710,7 +679,7 @@ it("Ask resolves the narrated beat's passage ids to source paragraphs", async ()
   const s = setup({ passages: [{ id: "p2", markdown: source, boxes: [] }] });
   await settle();
   await s.push({ ...sceneEvent(), passageIds: scene.beats.map(() => ["p2", "unknown"]) });
-  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask a question" }));
   await ask("Why does a puddle disappear?");
   await screen.findByText(/keeps the heap valid/);
   expect(s.complete.mock.calls[0][0]).toContain(source);
@@ -822,7 +791,7 @@ it("preloads the next film, holds the old canvas through a cut, and sends the ne
     expect(engines[0].destroy).toHaveBeenCalledOnce();
     expect(engines[1].draw).toHaveBeenLastCalledWith(expect.closeTo(0.5, 1));
     expect(stage).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask a question" }));
     await ask("What is that?");
     expect(s.complete.mock.calls[0][0]).toContain("dot (dot): lit");
     expect(s.complete.mock.calls[0][1]).toEqual({ images: ["FILMFRAME"] });

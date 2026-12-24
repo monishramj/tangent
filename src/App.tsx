@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import useKeybinds from "./hooks/useKeybinds";
 import { startMenuBridge, syncMenu } from "./menu";
-import Home, { type ExtraSource, type StartMeta, type LibraryRoute } from "./home/Home";
+import Home, { type CourseLessons, type ExtraSource, type StartMeta, type LibraryRoute } from "./home/Home";
 import PlayerScreen from "./player/PlayerScreen";
+import VideosPanel from "./player/VideosPanel";
 import type { FollowSource } from "./player/SourceFollow";
 import { tagPassages } from "./gen/sources";
 import { sectionPages, sectionsPassages, sectionsExercises, sectionsFigures, sectionsText, type IR, type Passage } from "./home/api";
@@ -27,11 +28,12 @@ const generationKey = ({ sectionIds, meta, extras }: GenerateArgs) =>
 type Screen =
   | LibraryRoute
   | { s: "generate"; args: GenerateArgs; attempt: number; back?: LibraryRoute }
-  | { s: "watch"; video: VideoBundle; back?: LibraryRoute };
+  | { s: "watch"; video: VideoBundle; back?: LibraryRoute; listOpen?: boolean };
 
 export default function App({ provider, store = tauriJsonStore, videoStore = tauriVideoStore, initial = { s: "home" } }: { provider?: LLMProvider; store?: JsonStore; videoStore?: VideoStore; initial?: Screen }) {
   const [ready, setReady] = useState(checksPassed);
   const [screen, setScreen] = useState<Screen>(initial);
+  const lessons = useRef<CourseLessons>(null);
   const inLibrary = screen.s !== 'watch' && screen.s !== 'generate';
   const libraryRoute = inLibrary ? screen : screen.back ?? { s: 'home' as const };
   useKeybinds({ settings: () => setScreen({ s: 'settings' }) }, !inLibrary);
@@ -39,23 +41,29 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
   // PlayerScreen pushes its own (more detailed) state while mounted; this just disables
   // Playback/Panels again once it isn't.
   useEffect(() => { if (inLibrary) syncMenu({ player: false }); }, [inLibrary]);
+  /** The player's list of the course's videos; picking one swaps the video and keeps the list open. */
+  const videosPanel = (pdfPath: string, current?: string) => {
+    const list = lessons.current?.(pdfPath);
+    return list && <VideosPanel course={list.course} videos={list.videos} current={current} making={screen.s === 'generate'}
+      onOpen={async v => { const video = await videoStore.load(v.id); setScreen({ s: 'watch', video, back: libraryRoute, listOpen: true }); }} />;
+  };
   if (!ready) return <FirstLaunch onContinue={() => { try { markChecksPassed(); } catch { /* this session still continues */ } setReady(true); }} />;
   return <>
-    <div hidden={!inLibrary}><Home store={videoStore} jsonStore={store} provider={provider} route={libraryRoute} active={inLibrary} onNavigate={setScreen}
+    <div hidden={!inLibrary}><Home store={videoStore} jsonStore={store} provider={provider} route={libraryRoute} active={inLibrary} onNavigate={setScreen} lessonsRef={lessons}
       onStart={(sectionIds, ir, meta, extras) => {
         const args = { sectionIds, ir, meta, extras };
         setScreen(current => current.s === "generate" && generationKey(current.args) === generationKey(args)
           ? current : { s: "generate", args, attempt: 0, back: libraryRoute });
       }}
       onOpenVideo={video => setScreen({ s: "watch", video, back: libraryRoute })} /></div>
-    {screen.s === 'watch' && <Watch video={screen.video} provider={provider} store={store} videoStore={videoStore} onBack={() => setScreen(libraryRoute)} />}
-    {screen.s === 'generate' && <Generate key={`${screen.attempt}:${generationKey(screen.args)}`} args={screen.args} provider={provider} store={store} videoStore={videoStore}
+    {screen.s === 'watch' && <Watch key={screen.video.id} video={screen.video} videos={videosPanel(screen.video.source.pdfPath, screen.video.id)} listOpen={screen.listOpen} provider={provider} store={store} videoStore={videoStore} onBack={() => setScreen(libraryRoute)} />}
+    {screen.s === 'generate' && <Generate key={`${screen.attempt}:${generationKey(screen.args)}`} args={screen.args} videos={videosPanel(screen.args.meta.pdfPath)} provider={provider} store={store} videoStore={videoStore}
       onRetry={() => setScreen(current => current === screen ? { ...screen, attempt: screen.attempt + 1 } : current)} onBack={() => setScreen(libraryRoute)} />}
     <DevPanel />
   </>;
 }
 
-function Watch({ video, provider, store, videoStore, onBack }: { video: VideoBundle; provider?: LLMProvider; store: JsonStore; videoStore: VideoStore; onBack: () => void }) {
+function Watch({ video, videos, listOpen, provider, store, videoStore, onBack }: { video: VideoBundle; videos?: ReactNode; listOpen?: boolean; provider?: LLMProvider; store: JsonStore; videoStore: VideoStore; onBack: () => void }) {
   const stream = useMemo(() => replayStream(video), [video]);
   const [pages, setPages] = useState<number[]>([]);
   const [followSources, setFollowSources] = useState<FollowSource[] | undefined>();
@@ -99,13 +107,13 @@ function Watch({ video, provider, store, videoStore, onBack }: { video: VideoBun
     }).catch(() => {});
     return () => { live = false; };
   }, [video, store]);
-  return <PlayerScreen stream={stream} title={video.title} kicker={video.source.sectionTitle !== video.title ? video.source.sectionTitle : "Tangent"}
+  return <PlayerScreen stream={stream} videos={videos} initialTab={listOpen ? "videos" : undefined} title={video.title} kicker={video.source.sectionTitle !== video.title ? video.source.sectionTitle : "Tangent"}
     textbook={{ pdfPath: video.source.pdfPath, pages }} followSources={followSources} videoId={video.id} section={source.markdown} passages={source.passages} provider={provider} store={store} videoStore={videoStore} autoPlay trackWatch onBack={onBack} />;
 }
 
 /** Read the section, start the pipeline, record it into a bundle, and play it as it streams. */
-function Generate({ args, provider, store, videoStore, onRetry, onBack }: {
-  args: GenerateArgs; provider?: LLMProvider; store: JsonStore; videoStore: VideoStore; onRetry: () => void; onBack: () => void;
+function Generate({ args, videos, provider, store, videoStore, onRetry, onBack }: {
+  args: GenerateArgs; videos?: ReactNode; provider?: LLMProvider; store: JsonStore; videoStore: VideoStore; onRetry: () => void; onBack: () => void;
 }) {
   const [videoId] = useState(() => newId("v"));
   const [progress, setProgress] = useState<Progress>();
@@ -170,7 +178,7 @@ function Generate({ args, provider, store, videoStore, onRetry, onBack }: {
   }), []);
   const ended = useMemo(() => (async function* () {})(), []);
   const error = state && "error" in state ? state.error : null;
-  return <PlayerScreen stream={state && "stream" in state ? state.stream : error ? ended : waiting} key={state && "stream" in state ? "live" : error ? "error" : "wait"} title={args.meta.title} videoStore={videoStore}
+  return <PlayerScreen videos={videos} stream={state && "stream" in state ? state.stream : error ? ended : waiting} key={state && "stream" in state ? "live" : error ? "error" : "wait"} title={args.meta.title} videoStore={videoStore}
     kicker={args.meta.pdfPath.split(/[\\/]/).pop()} videoId={videoId} section={state && "markdown" in state ? state.markdown : ""} passages={state && "passages" in state ? state.passages : []} provider={provider} store={store}
     textbook={{ pdfPath: args.meta.pdfPath, pages: isOfficeSource(args.meta.pdfPath) ? [] : sectionPages(args.ir, args.sectionIds.join("+")) }}
     followSources={state && "followSources" in state ? state.followSources : undefined}

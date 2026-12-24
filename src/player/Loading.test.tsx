@@ -40,10 +40,10 @@ it("retains percentage across waits while the loader is unmounted", () => {
     return waiting ? <Loading progress={progress} percent={percent} compact /> : null;
   }
   const view = render(<Fixture waiting progress={prog({ step: "animation", scenesTotal: 1 })} />);
-  expect(screen.getByText("Updating video · 68%")).toBeTruthy();
+  expect(screen.getByText("Updating video, 68%")).toBeTruthy();
   view.rerender(<Fixture waiting={false} progress={prog({ step: "narration", scenesTotal: 8 })} />);
   view.rerender(<Fixture waiting progress={prog({ step: "narration", scene: 1, scenesTotal: 8 })} />);
-  expect(screen.getByText("Updating video · 68%")).toBeTruthy();
+  expect(screen.getByText("Updating video, 68%")).toBeTruthy();
   expect(screen.getByText("Narrating scene 2 of 8")).toBeTruthy();
 });
 
@@ -53,9 +53,9 @@ it("centers the drawn ring, shows generation copy and uses tabular figures", () 
   expect(status.getAttribute("aria-live")).toBe("polite");
   expect(status.className).toContain("inset-0");
   expect(status.className).toContain("place-items-center");
-  expect(screen.getByText("Generating video · 0%").className).toContain("tabular-nums");
+  expect(screen.getByText("Generating video, 0%").className).toContain("tabular-nums");
   expect(screen.getByText("Writing script")).toBeTruthy();
-  expect(stageLabel(prog({ step: "formulas", formulas: 12 }))).toBe("Reading formulas · 12");
+  expect(stageLabel(prog({ step: "formulas", formulas: 12 }))).toBe("Reading formulas, 12");
   expect(stageLabel(prog({ step: "animation" }))).toBe("Building scenes");
   view.rerender(<Loading compact />);
   expect(status.textContent).toBe("Updating video");

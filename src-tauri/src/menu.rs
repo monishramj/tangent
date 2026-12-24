@@ -201,7 +201,7 @@ pub fn build<R: Runtime>(
     let panels_menu = SubmenuBuilder::new(app, "Panels")
         .enabled(state.player)
         .item(&key("ask", "Ask")?)
-        .item(&key("transcript", "Transcript")?)
+        .item(&key("transcript", "Videos")?)
         .item(&key("textbook", "Textbook")?)
         .item(&key("checks", "Checks")?)
         .build()?;
