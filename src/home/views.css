@@ -59,7 +59,7 @@
 .tl-pending { margin:18px 0 0; } .tl-tabs+.tl-pending { margin:0 0 18px; } .tl-pending .tl-rows { border:0;display:grid;gap:12px; } .tl-pending .tl-rows>li { border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:4px 10px 4px 4px; }
 
 /* Recent courses on Home: folders with a tab. */
-.tl-folders { display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:18px;padding-top:12px; }
+.tl-folders { display:grid;grid-template-columns:repeat(auto-fill,minmax(228px,1fr));gap:18px;padding-top:12px; } @media(max-width:1180px) { .tl-folders>li:nth-child(4) { display:none; } }
 .tl-folder { position:relative;display:flex;align-items:center;gap:13px;width:100%;min-height:74px;padding:12px 15px;border:1px solid var(--line);border-radius:0 14px 14px;background:var(--surface);text-align:left; } .tl-folder .tl-drawing { flex:none; }
 .tl-folder::before { content:"";position:absolute;left:-1px;bottom:100%;width:42%;height:11px;border:1px solid var(--line);border-bottom:0;border-radius:9px 12px 0 0;background:var(--surface); } .tl-folder:hover,.tl-folder:hover::before { border-color:var(--line-hover); }
 .tl-folder[data-drop-over],.tl-folder[data-drop-over]::before { border-color:var(--orange); }
