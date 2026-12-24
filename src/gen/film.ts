@@ -14,7 +14,7 @@ import type { FilmTools } from "../film/inspect";
 import { dataBlock, dataReminder, dataRule, neutralize, stripWatermarks } from "./sanitize";
 import { checkGrounding, checkJoin, checkScript, cleanSay, SECONDS_PER_BEAT, targetBeats, type Beat, type DetailLevel, type Violation } from "./script";
 import { beatSourceId } from "./sources";
-import { labelAlternatives, readableFilmText, snapFilmCues } from "./filmEdits";
+import { labelAlternatives, mascotAlternatives, readableFilmText, snapFilmCues } from "./filmEdits";
 import { numbersIn, supported, supportSet, unsupportedNumbers } from "./grounding";
 
 type DrawingLayout = { width: number; height: number; spots: Record<string, [number, number]> };
@@ -587,8 +587,10 @@ export async function finishFilm({ cues, art, beats, drawings = [], timing, tool
     };
     await tryLocal(snapFilmCues(film.sheet, timing));
     await tryLocal(readableFilmText(film.sheet, notes));
-    for (const candidate of labelAlternatives(film.sheet, notes)) {
-      if (await tryLocal(candidate)) break;
+    for (const alternatives of [labelAlternatives, mascotAlternatives]) {
+      for (const candidate of alternatives(film.sheet, notes)) {
+        if (await tryLocal(candidate)) break;
+      }
     }
   }
   // A repair is kept only when it leaves no more geometry problems than before, so it can never make a scene worse.
