@@ -74,6 +74,8 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-24 The faster start is on by default (owner's decision): opening scenes of 25, 25, 35 and 50 s, drawings beside the cue sheet, voice and cues during the fact check, visual checks only when they fit before playback. First scene in 35-54 s in test runs, down from 100-125 s.
+  Known: maths openings skip rise over run, one label was cut off, and a very short film can pause about 5 s before scene 2. Not verified: the real app.
 - 2026-12-23 The script step now defaults to Sonnet too (owner's decision): Haiku only for drawings, checks and repairs. Not timed in this mix yet.
 - 2026-12-23 Live variables (`src/devmode/knobs.ts`): code declares `knob(id, default, …)` or `prompt(id, …)` and calls it to read the value; changes sit in localStorage (`tangent.knobs`) and count only in developer mode. Covers the film prompts, effort per step, scene length, pauses, checks, voice name and the look (`src/film/look.ts`, redrawn at once).
   Evidence: all film prompts and call options compared with the previous version, identical.

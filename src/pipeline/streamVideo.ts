@@ -24,8 +24,8 @@ const scenesAtOnce = knob("gen.concurrency", 3, { group: GROUP, label: "Scenes m
 const scenesAhead = knob("gen.lookahead", 3, { group: GROUP, label: "Scenes made ahead of the one playing", min: 1, max: 10 });
 const factChecking = knob("gen.factCheck", true, { group: GROUP, label: "Check facts against the source" });
 const factSeconds = knob("gen.factSeconds", 20, { group: GROUP, label: "Longest wait for the fact check (s)", min: 2, max: 120 });
-const speculativeFilm = knob("gen.speculativeFilm", false, { group: GROUP, label: "Start film narration and cues during fact checking" });
-const deadlineReview = knob("gen.deadlineReview", false, { group: GROUP, label: "Fit visual checks and local repairs into playback deadlines" });
+const speculativeFilm = knob("gen.speculativeFilm", true, { group: GROUP, label: "Start film narration and cues during fact checking" });
+const deadlineReview = knob("gen.deadlineReview", true, { group: GROUP, label: "Fit visual checks and local repairs into playback deadlines" });
 const reviewFrom = knob("gen.reviewFrom", 2, { group: GROUP, label: "First scene that gets a visual check", help: "1 checks every scene and makes the start slower; 99 never checks.", min: 1, max: 99 });
 
 export type PipelineEvent =
