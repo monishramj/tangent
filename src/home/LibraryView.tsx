@@ -29,7 +29,8 @@ export type MoveTarget = { id: string | null; name: string; indent?: boolean };
 type Mutation = void | Promise<void>;
 export type LibraryViewProps = {
   scope: LibraryScope;
-  folders?: { id: string; name: string; count: number }[];
+  /** The folders of a course; on Home, the courses, last used first. */
+  folders?: { id: string; name: string; count: number; emoji?: string }[];
   appearances?: Appearances;
   /** Everything here with its sections once read: the course's files, or the whole library on Home (for search). */
   studySources?: StudySource[];
@@ -81,11 +82,12 @@ export default function LibraryView(props: LibraryViewProps) {
     { label: 'Rename folder', onSelect: () => props.onFolderAction({ kind: 'rename', folderId: f.id }) }, 'separator',
     { label: 'Delete folder…', onSelect: () => props.onFolderAction({ kind: 'delete', folderId: f.id }) },
   ];
-  const scopeMenu = (): MenuItem[] => scope.kind === 'home' ? [] : scope.kind === 'folder' ? folderMenu(scope, false) : [
-    { label: 'New folder', onSelect: () => props.onFolderAction({ kind: 'create', parentId: scope.id }) },
-    { label: 'Rename course', onSelect: () => props.onFolderAction({ kind: 'rename', folderId: scope.id }) }, 'separator',
-    { label: 'Delete course…', onSelect: () => props.onFolderAction({ kind: 'delete', folderId: scope.id }) },
+  const courseMenu = (id: string): MenuItem[] => [
+    { label: 'New folder', onSelect: () => props.onFolderAction({ kind: 'create', parentId: id }) },
+    { label: 'Rename course', onSelect: () => props.onFolderAction({ kind: 'rename', folderId: id }) }, 'separator',
+    { label: 'Delete course…', onSelect: () => props.onFolderAction({ kind: 'delete', folderId: id }) },
   ];
+  const scopeMenu = (): MenuItem[] => scope.kind === 'home' ? [] : scope.kind === 'folder' ? folderMenu(scope, false) : courseMenu(scope.id);
   const fileRows = (files: SourceSummary[], label = 'Reading material') => <ul className="tl-rows" aria-label={label} onKeyDown={e => arrowFocus(e, '.tl-file-open')}>
     {files.map(s => { const upload = props.uploads?.find(item => item.path === s.pdfPath), count = props.videoCounts?.get(s.pdfPath) ?? 0, sections = props.studySources?.find(x => x.id === s.id)?.sections?.length;
       return <li key={s.id} draggable
@@ -111,7 +113,11 @@ export default function LibraryView(props: LibraryViewProps) {
 
   const groups = useMemo(() => scope.kind === 'home' ? [] : courseMap(props.studySources ?? [], videos), [props.studySources, videos, scope.kind]);
   if (scope.kind === 'home') return <div className="tl-page">
-    <HomePage {...props} alert={alert} loadingView={loading} fileRows={fileRows} actions={actions} />
+    <HomePage {...props} alert={alert} loadingView={loading} fileRows={fileRows} actions={actions}
+      courses={folders.length > 0 && <section className="tl-section"><h2>Recent courses</h2><ul className="tl-folders" aria-label="Recent courses" onKeyDown={e => arrowFocus(e, '.tl-folder')}>{folders.slice(0, 4).map(c => {
+        const made = videos.filter(v => props.appearances?.get(v.source.pdfPath)?.course?.id === c.id).length;
+        return <li key={c.id}><button className="tl-folder" onClick={() => props.onOpenFolder(c.id)} onContextMenu={e => show(e, `${c.name} actions`, courseMenu(c.id))} {...drop(c.id, c.id)}>
+          <CourseDrawing drawing={courseDrawing(c.name, c.emoji)} size={30} stroke={2.5} /><span className="tl-row-text"><strong>{c.name}</strong><small>{c.count} {c.count === 1 ? 'file' : 'files'}{made > 0 && `, ${made} ${made === 1 ? 'video' : 'videos'}`}</small></span></button></li>; })}</ul></section>} />
     {menu}
   </div>;
 
@@ -165,8 +171,8 @@ function DropHere({ name, onAddFiles }: { name: string; onAddFiles: () => void }
 const FILTERS = [['all', 'All'], ['new', 'Not watched'], ['watched', 'Watched']] as const;
 type Filter = typeof FILTERS[number][0];
 
-function HomePage({ studySources = [], sources, videos, appearances, pendingSources = [], onAddFiles, onChooseSections, onOpenSource, alert, loadingView, fileRows, actions }: LibraryViewProps & {
-  alert: React.ReactNode; loadingView: React.ReactNode; fileRows: (files: SourceSummary[], label?: string) => React.ReactNode; actions: React.ComponentProps<typeof ResumeCard>['actions'];
+function HomePage({ studySources = [], sources, videos, appearances, pendingSources = [], onAddFiles, onChooseSections, onOpenSource, courses, alert, loadingView, fileRows, actions }: LibraryViewProps & {
+  courses: React.ReactNode;  alert: React.ReactNode; loadingView: React.ReactNode; fileRows: (files: SourceSummary[], label?: string) => React.ReactNode; actions: React.ComponentProps<typeof ResumeCard>['actions'];
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
@@ -190,6 +196,7 @@ function HomePage({ studySources = [], sources, videos, appearances, pendingSour
     {resume && !query ? <><PageHead title="Pick up where you left off">{add}</PageHead>{alert}<ResumeCard {...resume} course={courseOf(resume.video.source.pdfPath)} actions={actions} /></>
       : <><PageHead title={query ? 'Search' : 'Home'}>{add}</PageHead>{alert}</>}
     {pendingSources.length > 0 && !query && <section className="tl-pending" aria-label="Uploads">{fileRows(pendingSources, 'Being read')}</section>}
+    {!query && courses}
     <section aria-label="Video library">
       <div className="tl-tools"><h2>{query ? 'Videos' : 'Your videos'}</h2>
         <div className="tl-tabs" role="group" aria-label="Show videos">{FILTERS.map(([id, label]) => <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div>
