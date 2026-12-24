@@ -13,6 +13,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Scrollbars hidden app-wide (`src/index.css`); scrolling still works.
 
 ## Log
+- 2026-12-24: Home shows up to four recent courses as folders under the resume card, ordered by last opened, watched or given a video (`recentCourses` in Home.tsx). Opening a course saves `openedAt`.
 - 2026-12-24 New look, from the mockups the owner picked: sidebar with chalk course drawings, Home with one resume card and all videos, and a course page with a chapter strip over a chalk trail (`CourseTrail.tsx`, model in `chapters.ts`). Sections without a video are checkboxes on the trail; the bar at the bottom makes the video. Folders use the same page. Settings, Setup: one `main` per page, text lined up with its heading.
   Pictures come from the film (`src/media/thumbs.ts`): one frame per video, drawn once while the library is open, stored as `thumb-<videoId>`. Older videos show the course drawing. The chalk line is a set of ready-made tiles (`src/home/chalk`), placed by `trailLine.ts`; nothing animates.
   Gone: course filter chips (courses are in the sidebar, search matches their names), emoji for courses, the separate selecting mode on a book's page.

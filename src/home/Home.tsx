@@ -17,6 +17,7 @@ import { chooseTranscription } from '../library';
 import { irCache, tauriJsonStore, type JsonStore } from '../storage/store';
 import { addFolder, addSource, courseOf, deleteFolder, scopeOf, removeSource, emptyLibrary, isOfficeSource, isSourceFile, moveSource, readLibrary, recentVideos, saveLibrary, type Library } from '../storage/library';
 import { tauriVideoStore, type VideoBundle, type VideoStore } from '../storage/videos';
+import { readWatchProgress } from '../storage/watchProgress';
 import { selectedProvider } from '../llm/registry';
 import type { LLMProvider } from '../llm/provider';
 import { sourceQueue, preparationLabel, isPreparing } from './ingestQueue';
@@ -140,7 +141,11 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     return () => stop.abort();
   }, [active, ready, videos, jsonStore]);
   const home = () => { setError(''); navigate({ s: 'home' }); };
-  const openFolder = (id: string) => { setError(''); navigate({ s: 'folder', folderId: id }); };
+  const openFolder = (id: string) => {
+    setError(''); navigate({ s: 'folder', folderId: id });
+    // Home lists the last used courses first.
+    void update(current => { const used = courseOf(current, id)?.id; return { ...current, folders: current.folders.map(f => f.id === used ? { ...f, openedAt: Date.now() } : f) }; }).catch(() => {});
+  };
   const fileInput = useRef<HTMLInputElement>(null);
   const choose = () => {
     if (!isTauri()) { fileInput.current?.click(); return; }
@@ -193,6 +198,15 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     return item ? isPreparing(item) || item.status === 'failed' : !held.includes(s.pdfPath); // a new file is queued a moment after it is added
   });
   const appearances = new Map(library.sources.map(s => [s.pdfPath, { course: courses.find(c => c.id === courseOf(library, s.folderId)?.id) }]));
+  /** Last opened, last watched or last given a video. */
+  const recentCourses = () => {
+    const used = new Map(library.folders.map(f => [f.id, f.openedAt ?? 0]));
+    for (const v of videos) {
+      const id = appearances.get(v.source.pdfPath)?.course?.id;
+      if (id) used.set(id, Math.max(used.get(id) ?? 0, v.createdAt, readWatchProgress(v.id)?.updatedAt ?? 0));
+    }
+    return courses.map(c => ({ id: c.id, name: c.name, emoji: c.emoji, count: countIn(scopeOf(library, c.id)) })).sort((x, y) => used.get(y.id)! - used.get(x.id)!);
+  };
   const inFolder = useMemo(() => folder ? allStudy.filter(inScope) : allStudy, [allStudy, folder?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const folderVideos = useMemo(() => recentVideos(videos, folder ? new Set(inFolder.map(s => s.pdfPath)) : undefined), [videos, inFolder]); // eslint-disable-line react-hooks/exhaustive-deps
   if (lessonsRef) lessonsRef.current = pdfPath => {
@@ -232,7 +246,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       passages={content && (isOfficeSource(source.pdfPath) || isPhotoSource(source.pdfPath)) ? sectionsPassages(content.ir, content.sections.map(s => s.id)) : undefined}
       onGenerate={(ids, detail) => startPicks([{ sourceId: source.id, sectionIds: ids }], detail)} />
     : <LibraryView scope={scope}
-      folders={scope.kind === 'course' ? courses.find(c => c.id === scope.id)?.folders : undefined}
+      folders={scope.kind === 'course' ? courses.find(c => c.id === scope.id)?.folders : scope.kind === 'home' ? recentCourses() : undefined}
       appearances={appearances} pendingSources={pendingSources} studySources={inFolder}
       sources={library.sources.filter(s => folder ? s.folderId === folder.id : inScope(s))}
       onChooseSections={(id, sectionId) => { setError(''); navigate({ s: 'source', sourceId: id, folderId: folder?.id, seedSelection: sectionId ? [sectionId] : [] }); }}

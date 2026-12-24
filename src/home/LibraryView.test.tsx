@@ -205,3 +205,16 @@ it('Clear drops the picks; folders open from Sources', () => {
   fireEvent.click(within(screen.getByRole('list', { name: 'Folders' })).getByRole('button', { name: /^Unit 1/ }));
   expect(p.onOpenFolder).toHaveBeenCalledWith('unit1');
 });
+
+it('Home shows recent courses as folders; one opens, takes a dropped file, and hides while searching', () => {
+  const p = props({ scope: { kind: 'home' }, folders: [{ id: 'stat', name: 'STAT 350', count: 2 }, { id: 'bio', name: 'BIOL 110', count: 1 }], studySources: [{ id: '0', name: 'Chapter 0.pdf', pdfPath: '/0.pdf', folderId: 'stat' }] });
+  render(<LibraryView {...p} />);
+  const folders = within(screen.getByRole('list', { name: 'Recent courses' })).getAllByRole('button');
+  expect(folders.map(f => f.textContent)).toEqual(['STAT 3502 files', 'BIOL 1101 file']);
+  fireEvent.click(folders[1]);
+  expect(p.onOpenFolder).toHaveBeenCalledWith('bio');
+  fireEvent.drop(folders[0], { dataTransfer: { types: [SOURCE_DRAG], getData: () => '1' } });
+  expect(p.onMoveSource).toHaveBeenCalledWith('1', 'stat');
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'x' } });
+  expect(screen.queryByRole('list', { name: 'Recent courses' })).toBeNull();
+});
