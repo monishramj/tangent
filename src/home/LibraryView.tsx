@@ -195,8 +195,8 @@ function HomePage({ studySources = [], sources, videos, appearances, pendingSour
   return <>
     {resume && !query ? <><PageHead title="Pick up where you left off">{add}</PageHead>{alert}<ResumeCard {...resume} course={courseOf(resume.video.source.pdfPath)} actions={actions} /></>
       : <><PageHead title={query ? 'Search' : 'Home'}>{add}</PageHead>{alert}</>}
-    {pendingSources.length > 0 && !query && <section className="tl-pending" aria-label="Uploads">{fileRows(pendingSources, 'Being read')}</section>}
     {!query && courses}
+    {pendingSources.length > 0 && !query && <section className="tl-pending" aria-label="Uploads">{fileRows(pendingSources, 'Being read')}</section>}
     <section aria-label="Video library">
       <div className="tl-tools"><h2>{query ? 'Videos' : 'Your videos'}</h2>
         <div className="tl-tabs" role="group" aria-label="Show videos">{FILTERS.map(([id, label]) => <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div>
