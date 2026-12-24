@@ -1,6 +1,6 @@
 // Small chalk drawings, one per course (plain SVG), and the stickman (the films' own drawing).
 import { useEffect, useRef } from 'react';
-import { blink, drawMascot, LOADER, LOADERS, LOOK, paintShapes, STATES, type Shape } from '@motion/film/mascot';
+import { blink, drawLoading, drawMascot, paintShapes, STATES, type Shape } from '@motion/film/mascot';
 const PATHS = {
   book: ['Book', 'M16 8C12 5 8 5 3 6v22c5-1 9-1 13 2 4-3 8-3 13-2V6c-5-1-9-1-13 2zM16 8v22'],
   curve: ['Curve', 'M5 6Q16 46 27 6M3 27H29M18 34 30 10'],
@@ -39,8 +39,8 @@ export function CourseDrawing({ drawing, size = 19, stroke = 3 }: { drawing: Dra
 /** The film's stickman, alive: `sit` on the edge of something, `stand`, or only his face while work is going on (`load`). */
 const mascotViews = {
   sit: { box: [0, 0, 150, 240], draw: (t: number) => drawMascot(blink(STATES.sit(t), t)) },
-  stand: { box: [0, -8, 150, 208], draw: (t: number) => drawMascot(blink(STATES.idle(t), t)) },
-  load: { box: [-62, -62, 124, 124], draw: (t: number) => LOADERS[LOADER](t, LOOK) },
+  stand: { box: [0, 0, 150, 200], draw: (t: number) => drawMascot(blink(STATES.idle(t), t)) },
+  load: { box: [-62, -62, 124, 124], draw: (t: number) => drawLoading(t) },
 } satisfies Record<string, { box: number[]; draw: (t: number) => Shape[] }>;
 export function Stickman({ height, className, view }: { height: number; className?: string; view: keyof typeof mascotViews }) {
   const canvas = useRef<HTMLCanvasElement>(null), { box: [x, y, w, h] } = mascotViews[view], width = height * w / h;

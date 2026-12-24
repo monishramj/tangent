@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { act, armJoints, BONE, change, drawMascot, legJoints, LOADERS, LOOKS, STATES, type State } from "./mascot";
+import { act, armJoints, BONE, change, drawLoading, drawMascot, legJoints, STATES, type State } from "./mascot";
 
 const names = Object.keys(STATES) as State[], far = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const times = Array.from({ length: 24 }, (_, i) => i * .13);
@@ -38,9 +38,9 @@ describe("the mascot", () => {
     }
     expect(at(4.6).flip).toBe(true); expect(at(6).flip).toBe(false);
   });
-  it("draws every state, look and loading face with finite points", () => {
-    for (const look of Object.values(LOOKS)) for (const t of times) {
-      const shapes = [...names.flatMap(n => drawMascot(STATES[n](t), look)), ...Object.values(LOADERS).flatMap(l => l(t, look))];
+  it("draws every state and the loading face with finite points", () => {
+    for (const t of times) {
+      const shapes = [...names.flatMap(n => drawMascot(STATES[n](t))), ...drawLoading(t)];
       expect(shapes.every(s => s.points.length > 2 && s.points.flat().every(Number.isFinite))).toBe(true);
     }
   });

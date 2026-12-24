@@ -154,9 +154,8 @@ export function createDraw(
       // Fading: drawn whole on a layer first, or his limbs would show through his body.
       layer = alpha < 0.995 ? layerFor(ctx.getTransform()) : null,
       on = layer ?? ctx,
-      colours = { white: tone("#F5F5F4", highlight), grey: tone("#C9C9C7", highlight), ink: "#0C0C0D", gap: BG, accent };
+      colours = { white: tone("#F5F5F4", highlight), grey: tone("#C9C9C7", highlight), ink: "#0C0C0D", gap: BG };
     drawMascot(body).forEach((shape, i) => {
-      on.globalAlpha = (layer ? 1 : alpha) * (shape.opacity ?? 1);
       on.fillStyle = colours[shape.tone];
       rough(on, shape.points, shape.tone === "ink" ? 0.55 : shape.tone === "gap" ? 0 : 1.7, i * 17);
       on.fill();
