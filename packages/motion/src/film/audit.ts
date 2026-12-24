@@ -64,6 +64,19 @@ export function boundsAt(
   ];
 }
 
+const FADE = 0.25;
+/** How far from now the camera is looked at when fading text, in seconds. */
+export const FADE_STEPS = [-0.25, -0.2, -0.15, -0.1, -0.05, 0, 0.05, 0.1, 0.15, 0.2, 0.25];
+/** Opacity for text a moving camera carries over the frame edge: gone before a third of its height is cut, back once it is whole. `cameras` match FADE_STEPS. */
+export function edgeFade(item: LiveItem, pose: ItemPose, cameras: Camera[], time: number): number {
+  if (!textKinds.has(item.kind)) return 1;
+  return Math.min(1, ...cameras.map((camera, i) => {
+    const [left, top, right, bottom] = boundsAt(item, pose, camera, time);
+    const inside = Math.min(left, top, 1600 - right, 900 - bottom);
+    return clamp(1 + (3 * inside) / Math.max(1, bottom - top)) + Math.abs(FADE_STEPS[i]) / FADE;
+  }));
+}
+
 // Widen or shift a settled shot when nearby text spills past its edges.
 export function hold(
   items: LiveItem[],
