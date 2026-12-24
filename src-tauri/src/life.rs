@@ -3,7 +3,7 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
-use std::process::Child;
+use std::process::{Child, Command};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -24,16 +24,15 @@ impl Children {
     fn family(&self) -> std::sync::MutexGuard<'_, Family> { self.0.lock().unwrap_or_else(|e| e.into_inner()) }
     pub fn closing(&self) -> bool { self.family().closing }
 
-    /// Refused (and the child ended) once the app is quitting, so nothing new slips past `kill_all`.
-    pub fn track(&'static self, child: &mut Child) -> Result<Tracked, String> {
+    /// Refused once the app is quitting. The list stays locked while the child starts (that can take a moment),
+    /// so `kill_all` waits for it instead of missing it.
+    pub fn spawn(&'static self, cmd: &mut Command) -> Result<(Child, Tracked), String> {
         let mut family = self.family();
-        if family.closing {
-            drop(family);
-            crate::checks::kill_tree(child);
-            return Err(CLOSING.into());
-        }
+        if family.closing { return Err(CLOSING.into()); }
+        let child = cmd.spawn().map_err(|e| e.to_string())?;
         family.pids.push(child.id());
-        Ok(Tracked(self, child.id()))
+        let tracked = Tracked(self, child.id());
+        Ok((child, tracked))
     }
 
     /// Quit: end every child and everything it started, now, however busy it is.
@@ -144,18 +143,15 @@ mod tests {
     fn quitting_ends_busy_children_and_refuses_new_ones() {
         use std::os::unix::process::CommandExt;
         static OWN: Children = Children(Mutex::new(Family { closing: false, pids: Vec::new() }));
-        let start = || std::process::Command::new("/bin/sleep").arg("30").process_group(0).spawn().unwrap();
-        let (mut busy, mut finished) = (start(), start());
-        let _busy = OWN.track(&mut busy).unwrap();
-        drop(OWN.track(&mut finished).unwrap());
+        let start = || OWN.spawn(Command::new("/bin/sleep").arg("30").process_group(0));
+        let ((mut busy, _busy), (mut finished, forgotten)) = (start().unwrap(), start().unwrap());
+        drop(forgotten);
         OWN.kill_all();
         assert!(!busy.wait().unwrap().success());
         assert!(finished.try_wait().unwrap().is_none(), "a forgotten child is not ours to end");
         finished.kill().unwrap();
         finished.wait().unwrap();
-        let mut late = start();
-        assert_eq!(OWN.track(&mut late).err().unwrap(), CLOSING);
-        assert!(late.try_wait().unwrap().is_some());
+        assert_eq!(start().err().unwrap(), CLOSING);
     }
 
     #[test]

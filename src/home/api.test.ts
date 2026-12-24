@@ -5,14 +5,21 @@ import { cachedSectionText, ingestPdf, listSections, repairSections, sectionText
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockResolvedValue("r"), convertFileSrc: (path: string) => `asset:${path}` }));
 vi.mock("@tauri-apps/api/path", () => ({ appDataDir: vi.fn().mockResolvedValue("/data"), join: vi.fn(async (...p: string[]) => p.join("/")) }));
 
-it("wraps ingest_pdf and list_sections over sidecar_call", async () => {
+it("wraps ingest_pdf and repair_sections over sidecar_call", async () => {
   await ingestPdf("/a.pdf");
   expect(invoke).toHaveBeenCalledWith("sidecar_call", { method: "ingest_pdf", params: { path: "/a.pdf" }, timeoutMs: 900_000 });
   const ir = { sections: [] };
   await repairSections(ir, "/a.pdf");
   expect(invoke).toHaveBeenCalledWith("sidecar_call", { method: "repair_sections", params: { ir, path: "/a.pdf" } });
-  await listSections(ir);
-  expect(invoke).toHaveBeenCalledWith("sidecar_call", { method: "list_sections", params: { ir } });
+});
+
+it("lists sections in reading order without the sidecar, with the ids folded into them", async () => {
+  vi.mocked(invoke).mockClear();
+  const leaf = { id: "c", title: "Child", level: 2, anchors: [{ page: 2 }], children: [], merged: ["old"], markdown: "text" };
+  const ir = { sections: [{ id: "p", title: "Parent", level: 1, anchors: [], children: [leaf] }] };
+  expect(await listSections(ir)).toEqual([{ id: "p", title: "Parent", level: 1, anchors: [] }, { id: "c", title: "Child", level: 2, anchors: [{ page: 2 }], merged: ["old"] }]);
+  expect(cachedSectionText(ir, "old")).toBe("text");
+  expect(invoke).not.toHaveBeenCalled();
 });
 
 it("reads cached section markdown including descendants", () => {

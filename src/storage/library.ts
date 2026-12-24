@@ -1,6 +1,8 @@
 import { newId, sourceFor, type JsonStore, type Source } from './store';
 import type { VideoBundle } from './videos';
 
+/** Outlines saved before this are tidied once more (sidecar `outline.py`). */
+export const OUTLINE_VERSION = 2;
 export const isOfficeSource = (path: string) => /\.(pptx|docx)$/i.test(path);
 export const isSourceFile = (path: string) => /\.(pdf|pptx|docx)$/i.test(path);
 export type LibrarySource = Source & { folderId?: string | null; thumbnailUrl?: string; pageCount?: number };
