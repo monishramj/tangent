@@ -4,7 +4,8 @@ import { setDevOn, setKnob } from "../devmode/knobs";
 import type { LLMProvider } from "../llm/provider";
 import { supportSet } from "./grounding";
 import type { FilmTools } from "../film/inspect";
-import { streamVideo, type PipelineEvent } from "../pipeline/streamVideo";
+import { streamVideo, type FilmRun, type PipelineEvent } from "../pipeline/streamVideo";
+import { Blocked } from "../llm/steady";
 import { applyEdits, deliveryOf, describePieces, filmTiming, fitDrawingLayout, finishFilm, generateFilmArt, generateFilmScript, inventedNumbers, neverShow, rampSceneSeconds, targetScenes, tidySheet } from "./film";
 import { mascotAlternatives } from "./filmEdits";
 
@@ -264,6 +265,46 @@ describe("film pipeline", () => {
       setKnob("gen.speculativeFilm", undefined);
       setDevOn(false);
     }
+  });
+
+  it("goes on from what was saved without asking again for scripts, drawings or finished scenes", async () => {
+    const first = provider();
+    let run: FilmRun | undefined;
+    const base = { sectionMarkdown: "The block rests. The shelf moves.", ttsAlign, film: clean };
+    const events = await collect(streamVideo({ ...base, provider: first, onRun: r => { run = structuredClone(r); } }));
+    const [one] = events.flatMap(e => e.type === "scene" ? [e] : []);
+    expect(run).toMatchObject({ plan: ["one", "two"], scripts: [{ art }, { art }] });
+    const second = provider();
+    ttsAlign.mockClear();
+    const onScene = vi.fn(async (e: PipelineEvent) => e);
+    const resumed = await collect(streamVideo({ ...base, provider: second, onScene, resume: { run, finished: new Map([[0, one]]), checkpoints: [] } }));
+    expect(resumed.map(e => e.type === "scene" && e.sceneId)).toEqual(["scene-1", false, "scene-2"]);
+    expect(resumed[0]).toBe(one);
+    expect(second.calls).toEqual(["motion"]);
+    expect(ttsAlign).toHaveBeenCalledTimes(1);
+    expect(onScene.mock.calls).toHaveLength(1); // the finished one is not saved again
+    // Only the script that is missing is written.
+    const third = provider();
+    await collect(streamVideo({ ...base, provider: third, resume: { run: { ...run!, scripts: [run!.scripts[0], null] }, finished: new Map([[0, one]]), checkpoints: [] } }));
+    expect(third.calls.filter(k => k === "script" || k === "art")).toEqual(["script", "art"]);
+  });
+
+  it("a scene whose script fails keeps its number, so the ones after it are not renumbered", async () => {
+    const p = provider();
+    const complete: LLMProvider["complete"] = async prompt => {
+      if (kind(prompt) === "script" && !prompt.includes("Write scene ")) return script(says, { plan: ["one", "two", "three"] });
+      if (kind(prompt) === "script" && prompt.includes("Write scene 2")) throw new Error("no answer");
+      return p.complete(prompt.replace("Write scene 3", "Write scene 2"));
+    };
+    const events = await collect(streamVideo({ sectionMarkdown: "The block rests. The shelf moves.", provider: { complete }, ttsAlign, film: clean }));
+    expect(events.filter(e => e.type !== "checkpoints")).toMatchObject([{ type: "scene", sceneId: "scene-1" }, { type: "error", sceneId: "scene-2", scope: "scene" }, { type: "scene", sceneId: "scene-3" }]);
+  });
+
+  it("ends with the reason when nothing can go on, even where a failure is normally let pass", async () => {
+    const p = provider({ review: () => { throw new Blocked("limit"); } });
+    await expect(collect(streamVideo({ sectionMarkdown: "The block rests.", provider: p, ttsAlign, film: { ...clean, frames: async () => "png" } }))).rejects.toThrow("limit");
+    const disk = streamVideo({ sectionMarkdown: "The block rests.", provider: provider(), ttsAlign, film: clean, onScene: async () => { throw new Blocked("disk"); } });
+    await expect(collect(disk)).rejects.toThrow("disk");
   });
 
   it("looks at real frames from the second scene on", async () => {
