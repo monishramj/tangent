@@ -67,6 +67,8 @@ jobs:
           # Empty on a manual dry run: tauri-action then builds without touching releases.
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: Tangent ${{ github.ref_name }}
+          releaseBody: |
+            Free for noncommercial use under the [PolyForm Noncommercial License 1.0.0](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/LICENSE).
           releaseDraft: true
           prerelease: false
           generateReleaseNotes: true
