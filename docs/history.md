@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-23 Voice samples and the film comparison page left the repo again; they were added by mistake (still on disk).
 - 2026-12-23 Sonnet is the default for the script as well as the animation; Haiku does the rest.
 - 2026-12-23 Prompts, limits, voice and look became live variables for developer mode.
 - 2026-12-23 Default is now Haiku with Sonnet for the animation step.
