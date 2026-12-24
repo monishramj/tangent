@@ -51,3 +51,18 @@ export function labelAlternatives(sheet: string, notes: string[]): string[] {
     ...lines.slice(0, index), `${kind} ${id} ${Number(x) + dx} ${Number(y) + dy} ${size}${content}`, ...lines.slice(index + 1),
   ].join("\n"));
 }
+
+/** The stickman standing on words or an equation: smaller, and lower or further aside, until he is clear of it. */
+export function mascotAlternatives(sheet: string, notes: string[]): string[] {
+  const lines = sheet.split("\n");
+  for (const [index, line] of lines.entries()) {
+    const match = /^piece\s+(\S+)\s+mascot\s+(-?[\d.]+)\s+(-?[\d.]+)\s+([\d.]+)(.*)$/.exec(line.trim());
+    if (!match) continue;
+    const [, id, x, y, scale, rest] = match;
+    if (!notes.some(note => note.startsWith(`${id} overlaps `) || note.includes(` overlaps ${id} (`))) continue;
+    return [1, 0.75, 0.55].flatMap(size => [[0, 0], [0, 50], [-160, 0], [160, 0]].map(([dx, dy]) => [
+      ...lines.slice(0, index), `piece ${id} mascot ${Number(x) + dx} ${Number(y) + dy} ${+(Number(scale) * size).toFixed(2)}${rest}`, ...lines.slice(index + 1),
+    ].join("\n")));
+  }
+  return [];
+}

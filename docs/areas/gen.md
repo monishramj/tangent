@@ -75,6 +75,7 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-24: when the stickman covers an equation or label, `mascotAlternatives` tries him smaller, lower or further aside before any model repair.
 - 2026-12-24 New narrators: Caramel-2 (16 steps, one take) with a line check, NeuTTS Mini 1 as the fallback, moods and pauses from the script, narrator loaded while the script is written, repeated lines reused.
   Measured on the M4 Max (4 threads, nice 10): Caramel 0.46 s of work per second of speech, 0.52-0.58 with the check and retries, 3.6 GB; NeuTTS 0.035, 0.66 GB. About a quarter of Caramel takes fail the check; spoken maths fails more often than prose.
   The aligner cannot hear number words (its training text had none), so numbers are not checked. Not verified: any listening, Windows, Linux, 8 GB Macs.
