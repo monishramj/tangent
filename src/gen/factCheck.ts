@@ -54,14 +54,14 @@ export async function factCheckBeats({ beats, sources, provider }: { beats: Beat
   let cut = new Set<number>(bad);
   if (bad.length) try {
     const prev = JSON.stringify(out.map(({ say, visualIntent, passages }) => ({ say, visualIntent, ...(passages ? { passages } : {}) })));
-    const fixed = parseRepair(await provider.complete(`These narration beats were judged unsupported by their source paragraphs. Rewrite ONLY beats ${bad.join(", ")} so every fact, number and claim comes from the source, keeping their meaning and place. If the source does not support the idea, say a plainly true one-sentence version of what it does say. Speech rules hold: short sentences, no parentheticals. Return JSON only: an object keyed by beat index, like {"${bad[0]}": {"say": "...", "visualIntent": "..."}}.\n${dataRule(["source", "previous_answer"])}\n${dataBlock("source", sourceText(sources))}\n${dataBlock("previous_answer", prev)}\n${dataReminder(["source", "previous_answer"])}`, { ...SCRIPT_OPTS, model: modelFor("script") }), out, bad);
+    const fixed = parseRepair(await provider.complete(`These narration beats were judged unsupported by their source paragraphs. Rewrite ONLY beats ${bad.join(", ")} so every fact, number and claim comes from the source, keeping their meaning and place. If the source does not support the idea, say a plainly true one-sentence version of what it does say. Never repeat what another beat already says. Speech rules hold: short sentences, no parentheticals. Return JSON only: an object keyed by beat index, like {"${bad[0]}": {"say": "...", "visualIntent": "..."}}.\n${dataRule(["source", "previous_answer"])}\n${dataBlock("source", sourceText(sources))}\n${dataBlock("previous_answer", prev)}\n${dataReminder(["source", "previous_answer"])}`, { ...SCRIPT_OPTS, model: modelFor("script") }), out, bad);
     if (fixed && fixed.length === out.length) {
       const repaired = bad.map(i => ({ ...out[i], ...fixed[i], ...(out[i].passages ? { passages: out[i].passages } : {}) }));
       // The repair must pass the same deterministic gates and the fact-check again, else the beat is cut.
       const again = await checkBeats(repaired, sources, provider);
       const all = sources.map(s => s.markdown).join("\n");
       bad.forEach((i, k) => {
-        if (repaired[k].say !== out[i].say && again[k].verdict !== "unsupported" && !checkScript([repaired[k]]).length && !checkGrounding([repaired[k]], all).length) {
+        if (repaired[k].say !== out[i].say && again[k].verdict !== "unsupported" && !out.some((b, j) => j !== i && !cut.has(j) && repeats(repaired[k].say, b.say)) && !checkScript([repaired[k]]).length && !checkGrounding([repaired[k]], all).length) {
           out[i] = repaired[k]; checks[i] = again[k]; cut.delete(i); log.push(`beat ${i}: repaired`);
         }
       });
@@ -73,6 +73,13 @@ export async function factCheckBeats({ beats, sources, provider }: { beats: Beat
   const unchecked = checks.flatMap((c, i) => !cut.has(i) && c.verdict !== "supported" ? [i] : []);
   if (unchecked.length) log.push(`unchecked beats ${unchecked.join(", ")}`);
   return { beats: out.filter((_, i) => !cut.has(i)), sayChanged, checked: !unchecked.length, log };
+}
+
+/** Two lines that say the same thing: most of the longer words of the shorter one are in the other. */
+export function repeats(a: string, b: string): boolean {
+  const words = (s: string) => new Set(s.toLowerCase().match(/[a-z]{4,}/g));
+  const [x, y] = [words(a), words(b)].sort((p, q) => p.size - q.size);
+  return x.size >= 4 && [...x].filter(w => y.has(w)).length / x.size >= 0.6;
 }
 
 /** Share of factually correct beats (including wrong-anchor cases) flagged unsupported. */
