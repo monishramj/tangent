@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-23 CLAUDE.md removed at the owner's request: it was out of date and pulled the writing the wrong way. The old text is in git.
 - 2026-12-23 Voice samples and the film comparison page left the repo again; they were added by mistake (still on disk).
 - 2026-12-23 Sonnet is the default for the script as well as the animation; Haiku does the rest.
 - 2026-12-23 Prompts, limits, voice and look became live variables for developer mode.
