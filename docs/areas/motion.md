@@ -77,6 +77,9 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 
 ## Log
 
+- 2026-12-23 Letters are chalk too, calmer than the drawings (`LETTER_CHALK` 0.65, equations 0.52; full strength eats `=` and `-`). One baked picture per letter and size, so live numbers stay cheap: about 2 ms a frame, unchanged. `letterChalk: 0` gives plain letters; `chalk` scales the drawings.
+  Evidence: three strengths compared side by side in Orca. Not verified: WKWebView fonts.
+
 - 2026-12-23 Film engine: `visible(time)` lists on-screen pieces with their boxes, `MASCOT_ART` is exported (append it last so generated art cannot replace it), `measureOnly` checks a film without rasterising.
 
 - 2026-12-23 Reviewed the film port in Orca's browser: `light` wrote `p` where the renderer reads `progress`, so the accent never showed. Fixed, with a test.
