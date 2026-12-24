@@ -7,9 +7,9 @@ function CopyCommand({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => { void navigator.clipboard?.writeText(command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); };
   return (
-    <div className="mt-2 flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2">
+    <div className="mt-2 flex items-center gap-2 rounded-xl bg-bg py-1.5 pr-1.5 pl-3">
       <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-sm">{command}</code>
-      <button type="button" className="shrink-0 rounded-md border border-line px-3 py-1 text-xs" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+      <button type="button" className="round shrink-0 rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-semibold" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
     </div>
   );
 }
@@ -48,16 +48,16 @@ export default function FirstLaunch({ check = runLaunchChecks, onContinue, headi
   const Title = heading;
   return (
     <main className={heading === "h1" ? "fixed inset-0 overflow-auto bg-bg" : "min-w-0"}>
-      <div className="mx-auto flex max-w-xl flex-col gap-6 px-6 py-16">
+      <div className={heading === "h1" ? "mx-auto flex max-w-xl flex-col gap-6 px-6 py-16" : "flex flex-col gap-4"}>
         <div>
-          <Title className="text-3xl font-medium tracking-tight">Before you start</Title>
+          <Title className={heading === "h1" ? "round text-3xl font-bold" : "round text-base font-semibold"}>Before you start</Title>
           <p className="mt-2 text-sm text-muted">Choose the AI provider Tangent uses to write your videos. These checks don't send a prompt.</p>
         </div>
-        {heading === "h1" && <ProviderSelect value={provider} onChange={selectProvider} installations={checked?.result.installations} />}
+        {heading === "h1" && <div className="tl-box"><ProviderSelect value={provider} onChange={selectProvider} installations={checked?.result.installations} /></div>}
         <ul aria-label="Setup checks" className="flex flex-col gap-3">
           {busy && !result && <li className="text-sm text-subtle">Checking…</li>}
           {rows.map(row => (
-            <li key={row.id} data-status={row.ok ? "ok" : row.pending ? "pending" : "fail"} className="rounded-xl border border-line px-4 py-3">
+            <li key={row.id} data-status={row.ok ? "ok" : row.pending ? "pending" : "fail"} className="rounded-2xl bg-surface px-4.5 py-3.5">
               <p className={`flex items-center gap-2 font-medium ${row.pending ? "text-muted" : ""}`}>
                 <span aria-hidden className={`size-2.5 rounded-full border border-fg ${row.ok ? "bg-fg" : ""}`} />
                 {row.title}
@@ -73,8 +73,8 @@ export default function FirstLaunch({ check = runLaunchChecks, onContinue, headi
         </ul>
         {error && <p role="alert" className="text-sm text-muted">{error}</p>}
         <div className="flex gap-3">
-          <button type="button" className="h-11 rounded-lg border border-line px-4 disabled:opacity-40" disabled={busy} onClick={() => void run()}>Re-check</button>
-          <button type="button" className="h-11 rounded-lg bg-fg px-4 font-medium text-bg disabled:opacity-40" disabled={!ready || busy} onClick={onContinue}>Continue</button>
+          <button type="button" className="round h-10 rounded-full bg-surface-2 px-4.5 text-sm font-semibold disabled:opacity-40" disabled={busy} onClick={() => void run()}>Re-check</button>
+          <button type="button" className="round h-10 rounded-full bg-fg px-4.5 text-sm font-semibold text-bg disabled:opacity-40" disabled={!ready || busy} onClick={onContinue}>Continue</button>
         </div>
       </div>
     </main>

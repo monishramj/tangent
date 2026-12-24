@@ -1,0 +1,120 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown01Icon } from '@hugeicons/core-free-icons';
+import Icon from '@/components/Icon';
+import { useContextMenu } from '@/components/ui/ContextMenu';
+import { DETAIL_LEVELS, estimateMinutesFor, type DetailLevel } from '../gen/script';
+import { plainError } from '../plainError';
+import { readWatchProgress, watchFraction } from '../storage/watchProgress';
+import type { CourseGroup } from './course';
+import { Stickman, type Drawing } from './drawings';
+import PickDock from './PickDock';
+import { buildTrail, countStops, currentStop, openAtFirst, picksOf, type Chapter, type Stop } from './chapters';
+import { layTrail } from './trailLine';
+import { VideoCard, type VideoActions } from './VideoList';
+
+export type MakeVideo = {
+  detail: DetailLevel; onDetailChange: (d: DetailLevel) => void;
+  /** Markdown of one section plus descendants, for the length estimate. */
+  sectionMarkdown: (sourceId: string, id: string) => string;
+  onGenerate: (picks: { sourceId: string; sectionIds: string[] }[], detail: DetailLevel) => void | Promise<void>;
+};
+const chapterDomId = (index: number) => `tl-chapter-${index}`;
+
+function status(stops: Stop[]) {
+  const { made, watched, all } = countStops(stops);
+  return !made ? `${all} ${all === 1 ? 'section' : 'sections'}` : `${made} of ${all} made${made === watched ? ', all watched' : ''}`;
+}
+
+/** Small bars per chapter, one per section. A chapter's bars jump to it. */
+function ChapterStrip({ chapters, here, picked, onGo }: { chapters: Chapter[]; here?: Stop; picked: Set<string>; onGo: (index: number) => void }) {
+  const many = chapters.length > 6, total = chapters.reduce((n, c) => n + c.stops.length, 0);
+  const bar = (s: Stop) => {
+    if (picked.has(s.key)) return { 'data-s': 'picked' };
+    const progress = s.video && readWatchProgress(s.video.id);
+    return { 'data-s': !s.video ? undefined : progress?.watched ? 'watched' : progress?.position ? 'started' : 'made',
+      style: progress?.position && !progress.watched ? { '--f': `${Math.round(watchFraction(progress) * 100)}%` } as React.CSSProperties : undefined };
+  };
+  return <nav className="tl-strip" aria-label="Chapters" data-many={many || undefined} data-dense={total > 110 || undefined}>{chapters.map((c, i) => <button key={c.key} style={{ flexGrow: c.stops.length }}
+    aria-current={here && c.stops.includes(here) ? 'location' : undefined} title={[c.number, c.title].filter(Boolean).join(' ')} aria-label={`${[c.number, c.title].filter(Boolean).join(' ')}, ${status(c.stops)}`} onClick={() => onGo(i)}>
+    <span className="tl-strip-bars" aria-hidden>{c.stops.map(s => <i key={s.key} {...bar(s)} />)}</span>
+    <span className="tl-strip-name" aria-hidden>{many ? c.number || i + 1 : c.title}</span></button>)}</nav>;
+}
+
+export default function Trail({ groups, make, drawing, onChoose, onOpenSource, ...actions }: VideoActions & {
+  groups: CourseGroup[]; drawing?: Drawing; make?: MakeVideo; onChoose: (sourceId: string, sectionId?: string) => void; onOpenSource: (sourceId: string) => void;
+}) {
+  const chapters = useMemo(() => buildTrail(groups), [groups]);
+  const here = currentStop(chapters);
+  // Until a chapter is folded by hand, the open ones follow the work (sections often arrive after the page does).
+  const [opened, setOpened] = useState<Set<string> | null>(null);
+  const open = opened ?? openAtFirst(chapters, here);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState('');
+  const { show, menu } = useContextMenu();
+  const trail = useRef<HTMLDivElement>(null);
+  const shape = `${chapters.map(c => `${c.key}${open.has(c.key)}${c.stops.map(s => s.video?.id ?? '').join()}`).join()}|${here?.key}|${picked.size > 0}`;
+
+  const lay = useCallback(() => { if (trail.current) layTrail(trail.current); }, []);
+  useLayoutEffect(lay, [lay, shape]);
+  useEffect(() => {
+    const el = trail.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => { if (el.clientWidth && el.clientWidth !== width) { width = el.clientWidth; lay(); } });
+    observer.observe(el);
+    void document.fonts?.ready.then(lay);
+    return () => observer.disconnect();
+  }, [lay]);
+
+  const fold = (key: string, on = !open.has(key)) => setOpened(() => { const next = new Set(open); if (on) next.add(key); else next.delete(key); return next; });
+  const goTo = (i: number) => {
+    fold(chapters[i].key, true);
+    requestAnimationFrame(() => {
+      const chapter = document.getElementById(chapterDomId(i));
+      chapter?.scrollIntoView?.({ block: 'start' });
+      chapter?.querySelector<HTMLElement>('.tl-fold')?.focus({ preventScroll: true });
+    });
+  };
+  const pick = (keys: string[], on: boolean) => setPicked(current => { const next = new Set(current); keys.forEach(k => { if (on) next.add(k); else next.delete(k); }); return next; });
+  const free = (c: Chapter) => c.stops.filter(s => !s.video).map(s => s.key);
+  // A section that got its video (or left the book) is no longer picked.
+  const valid = useMemo(() => new Set(chapters.flatMap(free)), [chapters]);
+  const live = useMemo(() => new Set([...picked].filter(k => valid.has(k))), [picked, valid]);
+  const picks = useMemo(() => picksOf(chapters, live), [chapters, live]);
+  const parts = useMemo(() => make && live.size ? picks.flatMap(p => p.sectionIds.map(id => ({ title: groups.find(g => g.source.id === p.sourceId)?.source.sections?.find(s => s.id === id)?.title ?? id, markdown: make.sectionMarkdown(p.sourceId, id) }))) : [], [picks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const minutes = useMemo(() => new Map(DETAIL_LEVELS.map(d => [d, parts.length ? estimateMinutesFor(parts, d) : 0])), [parts]);
+  const generate = async () => {
+    if (!make || starting) return;
+    setStarting(true); setError('');
+    try { await make.onGenerate(picks, make.detail); setPicked(new Set()); } catch (e) { setError(`Couldn't make the video. ${plainError(e)}`); }
+    finally { setStarting(false); }
+  };
+  const sources = new Set(chapters.map(c => c.source.id)).size;
+
+  return <>
+    <ChapterStrip chapters={chapters} here={here} picked={live} onGo={goTo} />
+    {error && <p className="tl-error" role="alert">{error}</p>}
+    <div className="tl-trail" ref={trail} data-picking={live.size > 0 || undefined}>{chapters.map((c, i) => {
+      const isOpen = open.has(c.key), { made, all } = countStops(c.stops), keys = free(c), chosen = keys.filter(k => live.has(k)).length;
+      return <section key={c.key} id={chapterDomId(i)} className="tl-chapter" data-open={isOpen || undefined} aria-label={[c.number, c.title].filter(Boolean).join(' ')}>
+        {sources > 1 && c.source.id !== chapters[i - 1]?.source.id && <p className="tl-trail-source"><button onClick={() => onOpenSource(c.source.id)}>{c.source.name}</button></p>}
+        <header><button className="tl-fold" aria-expanded={isOpen} onClick={() => fold(c.key)}>
+          <span className="tl-dot" data-s={chosen ? 'picked' : made === all ? 'full' : made ? 'part' : undefined} />
+          <h2>{c.number && <span>{c.number}</span>}{c.title}</h2><span className="tl-fold-status">{status(c.stops)}</span><Icon icon={ArrowDown01Icon} size={17} /></button>
+          {make && keys.length > 1 && <button className="tl-all" onClick={() => { pick(keys, chosen < keys.length); if (chosen < keys.length) fold(c.key, true); }}>{chosen === keys.length ? 'Clear' : `Pick all ${keys.length}`}</button>}</header>
+        {isOpen && <ul className="tl-stops">{c.stops.map(s => <li key={s.key} data-here={s === here || undefined}>
+          {s.video && !s.same ? <VideoCard video={s.video} drawing={drawing} {...actions} />
+            : s.video ? <button className="tl-stop" data-same onClick={() => actions.onOpen(s.video!)}><i /><b>{s.title}</b><span>In “{s.video.title}”</span></button>
+              : <label className="tl-stop" onContextMenu={e => show(e, `${s.title} actions`, [
+                ...(make ? [{ label: live.has(s.key) ? 'Clear' : 'Pick', onSelect: () => pick([s.key], !live.has(s.key)) }] : []),
+                { label: 'Open in the book', onSelect: () => onChoose(s.sourceId, s.id) }])}>
+                <input type="checkbox" checked={live.has(s.key)} disabled={!make} onChange={e => pick([s.key], e.target.checked)} /><b>{s.title}</b>{s.pages > 0 && <span>{s.pages} {s.pages === 1 ? 'page' : 'pages'}</span>}</label>}
+          {s === here && <><Stickman height={48} className="tl-guy" /><span className="sr-only">You are here</span></>}
+        </li>)}</ul>}
+      </section>;
+    })}</div>
+    {make && <PickDock count={live.size} detail={make.detail} onDetail={make.onDetailChange} minutesFor={d => minutes.get(d) ?? 0} starting={starting} onClear={() => setPicked(new Set())} onMake={() => void generate()} />}
+    {menu}
+  </>;
+}
