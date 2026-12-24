@@ -34,7 +34,7 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 
 ### Inference providers
 - **Desktop inference uses the selected CLI.** Claude Code is the default, and Settings → General also offers Codex. Both use the CLI’s existing login.
-- **Model tiers:** `CompleteOpts.model` picks `haiku` (default) or `sonnet` (script). Rust maps these to Haiku/Sonnet for Claude and GPT-6.2 Sol/Astra for Codex. Keep the Claude allowlist in sync with `src/llm/claudeCli.ts`.
+- **Models:** pipeline steps ask `modelFor(step)` (`src/llm/models.ts`); the default is each provider's first entry. Never switch models silently. Keep `models.ts`, `claudeCli.ts` and `llm.rs` in sync.
 - Caveats: cold-start latency (unsuitable for the instant tutor), it eats the 5-hr Pro limit, and the ToS for driving it from my own app must be re-checked **before the OSS release** defaults to it.
 - **Provider interface from day one:** `ClaudeCodeCLI` (backend #1), `Ollama` (local fallback + tutor fast path), API-key providers (Claude/Gemini/OpenAI) for other users and later.
 - **Ollama (open):** the first-launch screen does not offer it. Add the row when a real local `complete()` works.
@@ -74,6 +74,9 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-23 Model choice: `src/llm/models.ts` lists every model per provider; `modelFor(step)` gives the picked one (one for the whole video, optional per step: script, art, motion, check, repair). `CompleteOpts.effort` reaches Claude and Codex.
+  Three lists must stay in sync: `models.ts`, `claudeCli.ts`, `llm.rs`. Settings shows a rough cost only for measured models.
+  Evidence: Settings/llm tests, 18 Rust llm tests. Not verified: a live call to every listed model.
 - 2026-11-18 Antigravity is selectable as **experimental**. agy 1.5.9 print mode always has tools (run_command, write_file, search_web, ...) and runs them unasked; no flag/session setting disables them (`disabledTools`, `pluginsDisabled` rejected; `--mode plan` ignored), and `write_file` ignores `--sandbox` (wrote to ~ in a probe). Tangent runs `agy --sandbox --disable-slash-commands` with stream-json stdin in an empty temp dir, and `collect` kills the tree on any step other than user_input/agent_response (beat write_file 3/3 live). Models gemini-3.8-flash-medium/high; no photos; no login probe. Calls are saved in agy history. Not verified: a full generation on agy (it may reach for tools and get killed).
 - 2026-11-18 Checkpoint generate + grounding calls get a 300 s timeout (was the 120 s default); a 7-PDF, 67-scene video timed out and shipped with no checkpoints (dev.log 03:35:05). Not verified: a long run after the change.
 - 2026-11-18 Claude remains the default. Codex uses GPT-6.2 Sol for fast calls and GPT-6.2 Astra for scripts.

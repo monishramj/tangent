@@ -10,6 +10,7 @@ import { version } from "../../package.json";
 
 import logo from "../../assets/tangent-icon.png";
 import ShortcutsSection from "./settings/Shortcuts";
+import ModelSetting from "./settings/ModelSetting";
 import FirstLaunch from "@/firstLaunch/FirstLaunch";
 import ProviderSelect from "@/firstLaunch/ProviderSelect";
 import { getChoice, setChoice, type ProviderName } from "@/llm/registry";
@@ -77,6 +78,7 @@ function ProviderSetting() {
   };
   return <>
     <ProviderSelect value={provider} onChange={change} installations={installations} />
+    <ModelSetting provider={provider} />
     {error && <p role="alert">{error}</p>}
   </>;
 }
