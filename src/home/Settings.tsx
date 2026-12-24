@@ -119,7 +119,7 @@ function DeveloperSetting() {
     catch (e) { setError(`Couldn't change developer mode. ${plainError(e)}`); }
   };
   return <section aria-labelledby="developer-heading"><h2 id="developer-heading">Developer</h2>
-    <label className="tl-setting-row" htmlFor="dev-mode"><span>Developer mode<small>Log each generation step, sidecar and AI provider call, and Python errors to a file for debugging.</small></span>
+    <label className="tl-setting-row" htmlFor="dev-mode"><span>Developer mode<small>Adds a Dev tab on the right edge, where you can change prompts and settings, edit the scene on screen, and read AI calls and the log. Also writes a log file.</small></span>
       <Select id="dev-mode" value={on ? 'on' : 'off'} disabled={!desktop} onChange={e => void toggle(e.target.value === 'on')}><option value="off">Off</option><option value="on">On</option></Select></label>
     {on && path && <p className="text-sm text-subtle">Log: <code className="select-all">{path}</code> (Python errors start logging after the next relaunch).</p>}
     {error && <p role="alert" className="text-sm text-muted">{error}</p>}

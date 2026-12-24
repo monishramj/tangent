@@ -19,6 +19,7 @@
     "allow-dev-log",
     "allow-dev-mode",
     "allow-set-dev-mode",
+    "allow-dev-log-tail",
     "allow-save-video-bundle",
     "allow-list-video-bundles",
     "allow-load-video-bundle",

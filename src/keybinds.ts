@@ -18,13 +18,14 @@ export const actions = {
   fullscreen: { label: 'Toggle fullscreen', group: 'App' },
   home: { label: 'Go Home / back', group: 'App' },
   settings: { label: 'Open Settings', group: 'App' },
+  devPanel: { label: 'Developer panel (developer mode only)', group: 'App' },
 } as const;
 export type ActionId = keyof typeof actions;
 export const defaultBindings: Record<ActionId, readonly string[]> = {
   playPause: ['Space', 'k'], seekBack: ['ArrowLeft'], seekForward: ['ArrowRight'],
   seekBack5: ['j'], seekForward5: ['l'], speedDown: ['<'], speedUp: ['>'], captions: ['c'],
   ask: ['a'], transcript: ['t'], textbook: ['b'], checks: ['q'], closePanel: ['Escape'],
-  newFolder: ['Mod+Shift+n'], choosePdfs: ['Mod+o'], fullscreen: ['f'], home: ['Mod+['], settings: ['Mod+,'],
+  newFolder: ['Mod+Shift+n'], choosePdfs: ['Mod+o'], fullscreen: ['f'], home: ['Mod+['], settings: ['Mod+,'], devPanel: ['Mod+Shift+d'],
 };
 export const KEYBINDS_KEY = 'tangent.keybinds';
 export const KEYBINDS_CHANGED = 'tangent:keybinds-changed';

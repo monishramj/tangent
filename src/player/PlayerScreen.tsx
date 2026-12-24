@@ -1,5 +1,5 @@
 import { readWatchProgress, saveWatchProgress, WATCHED_FRACTION } from "../storage/watchProgress";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ArrowLeft02Icon, BookOpen01Icon, BubbleChatIcon, CheckListIcon, ClosedCaptionIcon, FullScreenIcon, GoBackward10SecIcon, GoForward10SecIcon, PauseIcon, PlayIcon, TextAlignLeftIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import useKeybinds from "@/hooks/useKeybinds";
@@ -8,6 +8,10 @@ import Menu from "@/components/ui/Menu";
 import Icon from "@/components/Icon";
 import Stage from "@/Stage";
 import FilmStage from "@/film/FilmStage";
+import type { FilmScene } from "@/film/types";
+import { devOn, subscribeKnobs } from "@/devmode/knobs";
+import { offerScene } from "@/devmode/scene";
+import type { VideoStore } from "@/storage/videos";
 import type { VisibleFilmItem } from "@motion/film";
 import type { LLMProvider } from "@/llm/provider";
 import { selectedProvider } from "@/llm/registry";
@@ -66,6 +70,7 @@ export type PlayerProps = {
   section?: string; // source markdown for the tutor
   provider?: LLMProvider;
   store?: JsonStore;
+  videoStore?: VideoStore; // developer mode saves an edited scene here
   progress?: Progress;
   onRetry?: () => void;
   onBack?: () => void;
@@ -77,7 +82,7 @@ export type PlayerProps = {
   followSources?: FollowSource[];
 };
 
-export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, progress, onRetry, onBack, autoPlay = false, initialError, textbook, followSources, trackWatch = false }: PlayerProps) {
+export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, onRetry, onBack, autoPlay = false, initialError, textbook, followSources, trackWatch = false }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
@@ -426,6 +431,25 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   useEffect(() => {
     if (!current?.film) setPresentedFilm(null);
   }, [current]);
+  // Developer mode: the scene on screen can be edited; edits stay in this player until they are saved to the video.
+  const dev = useSyncExternalStore(subscribeKnobs, devOn);
+  const [filmEdits, setFilmEdits] = useState<Record<string, FilmScene>>({});
+  useEffect(() => {
+    const film = current && (filmEdits[current.sceneId] ?? current.film);
+    if (!dev || !film) return;
+    const { sceneId } = current;
+    offerScene({
+      name: `Scene ${sceneIndex + 1}`, film, edited: film !== current.film, source: section, provider,
+      show: next => setFilmEdits(({ [sceneId]: _old, ...rest }) => next ? { ...rest, [sceneId]: next } : rest),
+      save: async next => {
+        if (!videoId || !videoStore) throw new Error("This video isn't saved.");
+        const bundle = await videoStore.load(videoId);
+        if (!bundle.complete) throw new Error("Wait until the whole video is made, then save.");
+        await videoStore.save({ ...bundle, scenes: bundle.scenes.map(s => s.sceneId === sceneId ? { ...s, film: next } : s) });
+      },
+    });
+    return () => offerScene(null);
+  }, [dev, current, sceneIndex, filmEdits, section, provider, videoId, videoStore]);
   const waiting = !current && !error;
   const p = barDuration ? time / barDuration * 100 : 0;
   const toggle = playing ? pause : play;
@@ -491,7 +515,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
             className={`relative aspect-video w-full overflow-hidden bg-bg ${canPlay && !activeCp ? "cursor-pointer" : ""}`}>
             {isSkip(current) && <SkipCard />}
             {current && !current.film && !isSkip(current) && <Stage previous={previousScene?.film ? undefined : previousScene} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotateRef={annotateRef} timeRef={localTime} snapshotRef={snapshotRef} />}
-            {filmStages.map(s => s?.film && <FilmStage key={s.sceneId} film={s.film}
+            {filmStages.map(s => s?.film && <FilmStage key={s.sceneId} film={filmEdits[s.sceneId] ?? s.film}
               hidden={s !== current && s !== outgoingFilm}
               {...(s === current ? {
                 drawRef: filmDrawRef, annotateRef: filmAnnotateRef, timeRef: localTime,

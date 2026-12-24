@@ -17,6 +17,7 @@ import type { LLMProvider } from "./llm/provider";
 import { giphyKey, giphySearch } from "./media/giphy";
 import { devlog } from "./devlog";
 import { plainError } from "./plainError";
+import DevPanel from "./devmode/DevPanel";
 import FirstLaunch from "./firstLaunch/FirstLaunch";
 import { checksPassed, markChecksPassed } from "./firstLaunch/checks";
 
@@ -47,13 +48,14 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
           ? current : { s: "generate", args, attempt: 0, back: libraryRoute });
       }}
       onOpenVideo={video => setScreen({ s: "watch", video, back: libraryRoute })} /></div>
-    {screen.s === 'watch' && <Watch video={screen.video} provider={provider} store={store} onBack={() => setScreen(libraryRoute)} />}
+    {screen.s === 'watch' && <Watch video={screen.video} provider={provider} store={store} videoStore={videoStore} onBack={() => setScreen(libraryRoute)} />}
     {screen.s === 'generate' && <Generate key={`${screen.attempt}:${generationKey(screen.args)}`} args={screen.args} provider={provider} store={store} videoStore={videoStore}
       onRetry={() => setScreen(current => current === screen ? { ...screen, attempt: screen.attempt + 1 } : current)} onBack={() => setScreen(libraryRoute)} />}
+    <DevPanel />
   </>;
 }
 
-function Watch({ video, provider, store, onBack }: { video: VideoBundle; provider?: LLMProvider; store: JsonStore; onBack: () => void }) {
+function Watch({ video, provider, store, videoStore, onBack }: { video: VideoBundle; provider?: LLMProvider; store: JsonStore; videoStore: VideoStore; onBack: () => void }) {
   const stream = useMemo(() => replayStream(video), [video]);
   const [pages, setPages] = useState<number[]>([]);
   const [followSources, setFollowSources] = useState<FollowSource[] | undefined>();
@@ -98,7 +100,7 @@ function Watch({ video, provider, store, onBack }: { video: VideoBundle; provide
     return () => { live = false; };
   }, [video, store]);
   return <PlayerScreen stream={stream} title={video.title} kicker={video.source.sectionTitle !== video.title ? video.source.sectionTitle : "Tangent"}
-    textbook={{ pdfPath: video.source.pdfPath, pages }} followSources={followSources} videoId={video.id} section={source.markdown} passages={source.passages} provider={provider} store={store} autoPlay trackWatch onBack={onBack} />;
+    textbook={{ pdfPath: video.source.pdfPath, pages }} followSources={followSources} videoId={video.id} section={source.markdown} passages={source.passages} provider={provider} store={store} videoStore={videoStore} autoPlay trackWatch onBack={onBack} />;
 }
 
 /** Read the section, start the pipeline, record it into a bundle, and play it as it streams. */
@@ -168,7 +170,7 @@ function Generate({ args, provider, store, videoStore, onRetry, onBack }: {
   }), []);
   const ended = useMemo(() => (async function* () {})(), []);
   const error = state && "error" in state ? state.error : null;
-  return <PlayerScreen stream={state && "stream" in state ? state.stream : error ? ended : waiting} key={state && "stream" in state ? "live" : error ? "error" : "wait"} title={args.meta.title}
+  return <PlayerScreen stream={state && "stream" in state ? state.stream : error ? ended : waiting} key={state && "stream" in state ? "live" : error ? "error" : "wait"} title={args.meta.title} videoStore={videoStore}
     kicker={args.meta.pdfPath.split(/[\\/]/).pop()} videoId={videoId} section={state && "markdown" in state ? state.markdown : ""} passages={state && "passages" in state ? state.passages : []} provider={provider} store={store}
     textbook={{ pdfPath: args.meta.pdfPath, pages: isOfficeSource(args.meta.pdfPath) ? [] : sectionPages(args.ir, args.sectionIds.join("+")) }}
     followSources={state && "followSources" in state ? state.followSources : undefined}
