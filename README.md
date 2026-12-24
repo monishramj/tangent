@@ -48,7 +48,7 @@ PDF / PPTX / DOCX / photo
   -> sections (Docling)
   -> script written for speech (Claude Code)
   -> math and numbers made speakable, checked against the source
-  -> narration (PocketTTS) and word-level timing
+  -> narration (Caramel-2 on Apple Silicon, NeuTTS Mini 1 elsewhere) and word-level timing
   -> animated scenes from templates
   -> player on one audio clock, with the tutor for your questions
 ```
@@ -80,7 +80,7 @@ The first public beta is in progress. Planned for v2: MP4 export, a video editor
 
 ## Credits
 
-Built on [Docling](https://github.com/docling-project/docling), [PocketTTS](https://github.com/kyutai-labs/pocket-tts), [PDFium](https://pdfium.googlesource.com/pdfium/), [Tauri](https://tauri.app), [PixiJS](https://pixijs.com), [React Bits](https://reactbits.dev), [Hugeicons](https://hugeicons.com), [KaTeX](https://katex.org) and [Motion](https://motion.dev). Licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Built on [Docling](https://github.com/docling-project/docling), [Caramel-2](https://cloudy.so/caramel) by Cloudy, [NeuTTS](https://github.com/neuphonic/neutts) by Neuphonic, [PDFium](https://pdfium.googlesource.com/pdfium/), [Tauri](https://tauri.app), [PixiJS](https://pixijs.com), [React Bits](https://reactbits.dev), [Hugeicons](https://hugeicons.com), [KaTeX](https://katex.org) and [Motion](https://motion.dev). Licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 

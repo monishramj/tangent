@@ -11,6 +11,12 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo monishramj/tangent   # p
 ```
 The key must be the one whose public half is `plugins.updater.pubkey` in `tauri.conf.json`; a different key breaks updates for installed apps. Never commit it.
 
+## The voice file (once per voice version)
+Windows and Linux (and small or slow Macs) speak with NeuTTS Mini 1, whose download page needs an account, so Tangent serves it from its own release:
+1. Build `release-assets/neutts-mini-1.zip` with `scripts/prepare-voice.py` (it says how). The checksum in `sidecar/tangent_sidecar/voice-assets.json` must match the zip, so upload exactly the file the committed checksum was made from.
+2. Create a public release tagged `voices-1`, marked as pre-release so the updater ignores it, and attach the zip: `gh release create voices-1 release-assets/neutts-mini-1.zip --prerelease --title "Voice files" --notes "NeuTTS Mini 1 for Tangent. Licence and notices are inside."`
+Without it, narration fails on those computers.
+
 ## Dry run (no release)
 GitHub -> Actions -> Release -> Run workflow (pick the branch). All four builds run; installers land as workflow artifacts (3 days). Do this before the first real tag and after any packaging change.
 

@@ -5,6 +5,13 @@ requires-python = ">=3.11,<3.13"
 dependencies = [
     "docling>=2.60,<3",
     "pocket-tts==2.1.0",
+    # Caramel-2 (Apple Silicon) and NeuTTS Mini 1 (everything else); see voices.py.
+    "mlx==0.32.5; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "tokenizers",
+    "huggingface-hub",
+    "neutts==2.0.0; sys_platform != 'darwin' or platform_machine == 'arm64'",
+    "scipy",
+    "pyloudnorm==0.2.0",
     "numpy",
     "soundfile",
     "torch==2.15.0",

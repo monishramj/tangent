@@ -1,5 +1,6 @@
 # Tangent history
 - 2026-12-24 New look for the whole app: chalk trail per course, pictures from the films, one resume card on Home, calmer Settings, and a list of the course's videos in the player.
+- 2026-12-24 New narrators picked by ear: Caramel-2 on Apple Silicon Macs, NeuTTS Mini 1 elsewhere, with moods and pauses written into the script.
 - 2026-12-23 Developer panel: change prompts, settings and the scene on screen while the app runs, and read AI calls and the log.
 - 2026-12-23 CLAUDE.md removed at the owner's request: it was out of date and pulled the writing the wrong way. The old text is in git.
 - 2026-12-23 Voice samples and the film comparison page left the repo again; they were added by mistake (still on disk).

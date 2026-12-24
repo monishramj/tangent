@@ -2,11 +2,12 @@ import { factCheckBeats } from "../gen/factCheck";
 import { generateScript, type ScriptResult, type Beat, type DetailLevel } from "../gen/script";
 import { generateGroupScene, recentFor } from "../gen/scene";
 import { chunkBeats, type Figure, type ScenePlan } from "../gen/plan";
-import { breathOf, cuesStillMatch, filmTiming, finishFilm, generateCueSheet, generateFilmArt, generateFilmScript, type Drawing, type FilmScript, type CueSheet } from "../gen/film";
+import { breathOf, cuesStillMatch, deliveryOf, filmTiming, finishFilm, generateCueSheet, generateFilmArt, generateFilmScript, type Drawing, type FilmScript, type CueSheet } from "../gen/film";
 import type { FilmTools } from "../film/inspect";
 import type { FilmScene } from "../film/types";
 import { generateCheckpoints, type Checkpoint, type Exercise } from "../gen/checkpoints";
 import { resolveGifs, type GifSearch } from "../media/giphy";
+import type { Delivery } from "./sidecarTts";
 import { splitBeatAudio, type Segment } from "./splitAudio";
 import { mathToSpeech } from "../speech/mathToSpeech";
 import { compileOps } from "@motion/dsl/ops";
@@ -48,7 +49,7 @@ type Options = {
    * Synthesize one scene WAV from its spoken beats (one segment each, separated by a short silence)
    * and return word times plus each segment's {start, end}, all on that WAV's clock.
    */
-  ttsAlign: (segments: string[], options?: { signal?: AbortSignal; sceneId: string; gapSec?: number[] }) => Promise<{
+  ttsAlign: (segments: string[], options?: { signal?: AbortSignal; sceneId: string; gapSec?: number[] } & Delivery) => Promise<{
     wavPath: string; sec: number; words: Word[]; segments: Segment[];
   }>;
   concurrency?: number;
@@ -187,7 +188,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
       const original = group.beats;
       const initialSpoken = original.map(beat => mathToSpeech(beat.say));
       const makeVoice = (beats: Beat[], spoken: string[]) => keep(async () => {
-        const audio = await Promise.race([ttsAlign(spoken, { sceneId, signal: controller.signal, gapSec: beats.map(breathOf) }), aborted]);
+        const audio = await Promise.race([ttsAlign(spoken, { sceneId, signal: controller.signal, gapSec: beats.map(breathOf), ...deliveryOf(beats, spoken) }), aborted]);
         checkAudio(audio, spoken);
         return audio;
       });

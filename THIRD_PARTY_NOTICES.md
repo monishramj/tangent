@@ -58,11 +58,22 @@ Crate licences are from crates.io for the current 1.x/2.x/0.18/0.10 line, not an
 | --- | --- | --- |
 | docling | MIT | https://github.com/docling-project/docling |
 | pocket-tts | MIT | https://github.com/kyutai-labs/pocket-tts |
+| mlx (Apple Silicon) | MIT | https://github.com/ml-explore/mlx |
+| tokenizers | Apache-2.0 | https://github.com/huggingface/tokenizers |
+| neutts | NeuTTS Open License | https://github.com/neuphonic/neutts |
+| scipy | BSD-3-Clause | https://scipy.org |
+| pyloudnorm | MIT | https://github.com/csteinmetz1/pyloudnorm |
 | numpy | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://numpy.org |
 | soundfile | BSD-3-Clause | https://github.com/bastibe/python-soundfile |
 | torch | Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib | https://pytorch.org |
 | torchaudio | BSD (PyPI classifier; SPDX expression not published) | https://github.com/pytorch/audio |
 | pytest (dev) | MIT | https://docs.pytest.org |
+
+## Voices
+
+- **Caramel-2** (Apple Silicon Macs). Copyright 2026 Cloudy Softwares Inc. (https://cloudy.so), Apache-2.0, distilled from VoxCPM2 by OpenBMB (Apache-2.0). `sidecar/tangent_sidecar/caramel.py` is a changed copy of its inference code and `loudness.py` holds its mastering step; licence and NOTICE are in `sidecar/tangent_sidecar/licenses/caramel`. The weights are downloaded from https://huggingface.co/naklecha/caramel-2.
+- **NeuTTS Mini 1** (everything else). Copyright Neuphonic Limited, NeuTTS Open License 1.1: free to use and pass on with its licence, but organisations with a yearly revenue of US$1 million or more need a commercial licence. Licence in `sidecar/tangent_sidecar/licenses/neutts`; the model files come from Tangent's own release. Its mood voices were made from Caramel-2 speech.
+- **MMS_FA aligner weights** (word times, line check on Macs). The torchaudio documentation lists them as **CC-BY-NC 4.0**: not for commercial use. Tangent has used them since the first version. Replace them before Tangent is ever sold.
 
 ## Flags
 
