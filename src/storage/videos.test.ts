@@ -207,3 +207,11 @@ it("round-trips film data alongside legacy scenes", async () => {
   expect((await replayed.next()).value).toMatchObject({ type: "scene", film, wavPath: "/data/videos/film/scene-1.wav" });
   expect((await replayed.next()).value).not.toHaveProperty("film");
 });
+
+it("a video with a scene that was never made keeps its checkpoints at the right scenes", async () => {
+  const saved = (n: number) => ({ sceneId: `scene-${n}`, scene: { scene: "s", objects: [], beats: [] } as never, timeline: { totalSec: 1 } as never, audioFile: "/a.wav", durationSec: 1 });
+  const cp = (id: string, afterScene: number) => ({ id, afterScene }) as never;
+  const events: PipelineEvent[] = [];
+  for await (const e of replayStream({ id: "v", title: "t", createdAt: 0, complete: false, source, scenes: [saved(1), saved(3)], checkpoints: [cp("a", 0), cp("b", 1), cp("c", 2)] })) events.push(e);
+  expect(events[2]).toMatchObject({ items: [{ id: "a", afterScene: 0 }, { id: "c", afterScene: 1 }] });
+});

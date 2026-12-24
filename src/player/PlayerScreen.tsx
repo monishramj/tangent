@@ -293,7 +293,11 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     threadStore(store).list(videoId).then(setThreads, () => {});
     results(store).get(videoId).then(saved => setCpResults(p => { const next = { ...saved, ...p }; resultsRef.current = next; return next; }), () => {});
   }, [videoId, store]);
-  const saveThreads = (next: Thread[]) => { setThreads(next); if (videoId) void threadStore(store).save(videoId, next).catch(() => {}); };
+  /** Show and save one thread, newest first. An answer that arrives late leaves threads opened meanwhile alone. */
+  const saveThread = (thread: Thread) => {
+    setThreads(all => [thread, ...all.filter(x => x.id !== thread.id)]);
+    if (videoId) void threadStore(store).put(videoId, thread).catch(() => {});
+  };
   const saveResult = (id: string, r: CheckpointResult) => {
     const prev = resultsRef.current[id];
     if (r.skipped && prev && !prev.skipped) return; // skipping a retry never erases a real answer
@@ -361,8 +365,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     let thread = threads.find(x => x.id === threadId);
     const base = thread ?? { id: newId("t"), videoId: videoId ?? "", t, sceneId: queue.current?.sceneId, title: question, messages: [] };
     thread = { ...base, messages: [...base.messages, { role: "user", text: question, at: now }] };
-    let next = [thread, ...threads.filter(x => x.id !== thread!.id)];
-    saveThreads(next); setActiveThread(thread.id); setThinking(true);
+    saveThread(thread); setActiveThread(thread.id); setThinking(true);
     try {
       // What the student sees and hears right now: the live scene graph, its description, the line being said, and a frame.
       const live = isSkip(queue.current) ? undefined : queue.current;
@@ -385,8 +388,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
       devlog(`tutor failed ${String(e)}`);
       thread = { ...thread, messages: [...thread.messages, { role: "tutor", text: "I couldn't answer that just now. Try asking again.", at: Date.now() }] };
     }
-    next = [thread, ...next.filter(x => x.id !== thread!.id)];
-    saveThreads(next); setThinking(false);
+    saveThread(thread); setThinking(false);
   };
 
   const generating = !done && !error && !!progress && progress.scenesTotal > 0 && progress.scenesReady < progress.scenesTotal;
