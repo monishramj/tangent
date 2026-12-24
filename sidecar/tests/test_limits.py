@@ -112,6 +112,20 @@ def test_thermal_pause_and_resume():
     assert events == ["paused", 5, "paused", 5]
 
 
+def test_reading_waits_for_the_video_and_gives_its_memory_back(monkeypatch, tmp_path):
+    states, events = iter([True, True, True, False]), []
+    limits.wait_for_video(paused=lambda: events.append("paused"), free=lambda: events.append("free"),
+                          making=lambda: next(states), sleep=events.append)
+    assert events == ["free", "paused", 2, "paused", 2]
+    limits.wait_for_video(free=lambda: pytest.fail("no video"), making=lambda: False)
+    monkeypatch.delenv("TANGENT_MAKING_FILE", raising=False)
+    assert not limits.making_video()
+    monkeypatch.setenv("TANGENT_MAKING_FILE", str(tmp_path / "making"))
+    assert not limits.making_video()
+    (tmp_path / "making").touch()
+    assert limits.making_video()
+
+
 def test_unknown_thermal_state_does_not_hang():
     limits.wait_until_cool(source=lambda: None, sleep=lambda _: pytest.fail("slept"))
 

@@ -80,6 +80,24 @@ def wait_until_cool(source=None, sleep=None, paused=lambda: None):
         sleep(5)
 
 
+def making_video():
+    """The app keeps this file while it makes a video."""
+    path = os.environ.get("TANGENT_MAKING_FILE")
+    return bool(path) and os.path.exists(path)
+
+
+def wait_for_video(paused=lambda: None, free=lambda: None, making=None, sleep=None):
+    """A video being made goes first: give back the memory, then wait for it."""
+    making = making or making_video
+    sleep = sleep or time.sleep
+    if not making():
+        return
+    free()
+    while making():
+        paused()
+        sleep(2)
+
+
 def _alive(pid: int) -> bool:
     if sys.platform == "win32":
         # os.kill(pid, 0) terminates processes on Windows; query a handle instead.
