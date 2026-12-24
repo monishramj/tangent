@@ -27,7 +27,7 @@ A change is "done" when you can show **exact commands, pass counts, and what you
 - **Python.** Sidecar tests guard the stdout-must-stay-clean RPC protocol (`test_rpc.py`, `test_ingest.py`) and the ingest CPU limits (`test_limits.py`), which exist because Docling runs hot (2026-11-13 cooler-ingest entry).
 - **Windows advisory.** `96780b6` fixed Windows CLI discovery and Docling device selection; the first CI run still found 3 Rust + 7 Python failures plus 5 fixture errors on Windows that macOS never showed (macOS-only paths, no `os.nice`). That is exactly what Windows CI is for, and why it is allowed to be red for now.
 - **Secrets.** `31815f6` (webview may read only allowlisted secrets, owner-only files) is the kind of rule that needs a test, not a promise.
-- **Hooks.** `.githooks/pre-commit` refuses code changes with no `docs/history.md` or area-note entry, typechecks when `.ts/.tsx` is staged, and keeps `CLAUDE.md` <= 10 000 bytes. `.githooks/pre-push` runs `bun run test:focused` on only the directories you changed (everything if root config changed). Focused is a speed-up, not a replacement for CI.
+- **Hooks.** `.githooks/pre-commit` refuses code changes with no `docs/history.md` or area-note entry and typechecks when `.ts/.tsx` is staged. `.githooks/pre-push` runs `bun run test:focused` on only the directories you changed (everything if root config changed). Focused is a speed-up, not a replacement for CI.
 
 ## Day to day
 

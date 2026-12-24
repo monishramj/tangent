@@ -1,6 +1,6 @@
 # Generation (script, grounding, TTS, gifs, providers)
 
-Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
+Area note. Newest Log entries first, ≤ 6 lines each.
 - Design: [generation-accuracy.md](../generation-accuracy.md)
 
 ## Contract

@@ -72,7 +72,7 @@ bun install
 bunx tauri dev
 ```
 
-Testing is described in [docs/testing-and-ci.md](docs/testing-and-ci.md). Releases:  [docs/release.md](docs/release.md). Project notes: [CLAUDE.md](CLAUDE.md).
+Testing is described in [docs/testing-and-ci.md](docs/testing-and-ci.md). Releases:  [docs/release.md](docs/release.md). Project notes: [docs/README.md](docs/README.md).
 
 ## Roadmap
 

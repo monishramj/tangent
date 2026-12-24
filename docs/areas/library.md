@@ -1,6 +1,6 @@
 # Library, sources, storage
 
-Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
+Area note. Newest Log entries first, ≤ 6 lines each.
 - Design: [ui-review.md](../ui-review.md)
 
 ## Contract
