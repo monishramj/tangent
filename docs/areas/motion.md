@@ -1,6 +1,6 @@
 # Motion engine, DSL, templates, style
 
-Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
+Area note. Newest Log entries first, ≤ 6 lines each.
 - Design: [motion-identity.md](../motion-identity.md)
 
 ## Contract

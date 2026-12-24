@@ -1,6 +1,6 @@
 # PDF ingest (Docling, IR, sidecar)
 
-Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
+Area note. Newest Log entries first, ≤ 6 lines each.
 
 
 ## Contract
