@@ -1,6 +1,7 @@
 """Pure segment layout and alignment offset logic (no models)."""
 
-from tangent_sidecar.tts import alignable, layout_segments, merge_alignments
+from tangent_sidecar.tts import layout_segments, merge_alignments
+from tangent_sidecar.voices import tokens
 
 
 def test_layout_puts_gaps_between_segments_only():
@@ -19,8 +20,8 @@ def test_merge_offsets_word_times_by_segment_start():
                      {"word": "three.", "start": 1.85, "end": 2.1}]
 
 
-def test_alignable_drops_tokens_without_letters():
-    assert alignable("Hello, 42 !!! it's") == [("Hello,", "hello"), ("it's", "it's")]
+def test_tokens_drop_tokens_without_letters():
+    assert tokens("Hello, 42 !!! it's") == [("Hello,", "hello"), ("it's", "it's")]
 
 
 def test_layout_uses_each_gap_including_the_final_silence():
