@@ -1,7 +1,7 @@
 //! Packaged-only Python setup. uv's cache and incomplete env survive cancellation.
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::{fs, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}}, time::Duration};
+use std::{fs, io::{BufRead, BufReader}, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}}, time::Duration};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -77,11 +77,30 @@ pub struct Setup {
 impl Default for Setup {
     fn default() -> Self {
         Self { cancel: Arc::new(AtomicBool::new(false)), running: AtomicBool::new(false),
-            progress: Mutex::new(Progress::new("needed", "python", 0, "First setup downloads about 2–3 GB. Downloads are reused if you cancel or retry.")) }
+            progress: Mutex::new(Progress::new("needed", "python", 0, "First setup downloads several GB. Downloads are reused if you cancel or retry.")) }
     }
 }
 impl Setup {
     pub fn cancel(&self) { self.cancel.store(true, Ordering::SeqCst); }
+}
+
+const PHASES: [&str; 3] = ["python", "packages", "voice"];
+
+fn phase_message(phase: &str) -> &'static str {
+    match phase {
+        "python" => "Preparing Python",
+        "packages" => "Downloading and installing document and voice tools (about 2–3 GB)",
+        _ => "Downloading the narrator's voice",
+    }
+}
+
+/// `voice 123 456` from `python -m tangent_sidecar.voices` (bytes) as a line for the setup window.
+fn voice_progress(line: &str) -> Option<String> {
+    let mut parts = line.split(' ');
+    let what = match parts.next()? { "voice" => "the narrator's voice", "timing" => "word timing", _ => return None };
+    let done: f64 = parts.next()?.parse().ok()?;
+    let total: f64 = parts.next()?.parse().ok()?;
+    (total > 0.0).then(|| format!("Downloading {what}: {:.0} of {:.0} MB", done / 1e6, total / 1e6))
 }
 
 // Only successful uv sync followed by a real interpreter gets a completion marker.
@@ -92,15 +111,20 @@ fn install(runtime: &Runtime, cancel: &AtomicBool, mut emit: impl FnMut(Progress
     if runtime.marker().exists() { fs::remove_file(runtime.marker()).map_err(|e| e.to_string())?; }
     let mut current_phase = "python";
     let result = (|| {
-        for phase in ["python", "packages"] {
+        for phase in PHASES {
             current_phase = phase;
             for attempt in 1..=3 {
                 if cancel.load(Ordering::SeqCst) { return Err("Setup cancelled. You can resume anytime.".into()); }
-                emit(Progress::new("installing", phase, attempt, if phase == "python" { "Preparing Python" } else { "Downloading and installing document and voice tools (about 2–3 GB)" }));
+                emit(Progress::new("installing", phase, attempt, phase_message(phase)));
                 match uv(phase, attempt) {
                     Ok(()) => break,
                     Err(error) => {
                         if cancel.load(Ordering::SeqCst) { return Err("Setup cancelled. You can resume anytime.".into()); }
+                        if attempt == 3 && phase == "voice" {
+                            // Reading works without a voice, and the first video downloads what is still missing.
+                            eprintln!("setup: voice not downloaded yet: {error}");
+                            break;
+                        }
                         if attempt == 3 { return Err(error); }
                         emit(Progress::new("retrying", phase, attempt, "Download interrupted. Retrying with cached downloads…"));
                     }
@@ -121,8 +145,10 @@ fn install(runtime: &Runtime, cancel: &AtomicBool, mut emit: impl FnMut(Progress
     result
 }
 
-fn run_uv(runtime: &Runtime, phase: &str, cancel: &AtomicBool) -> Result<(), String> {
-    let uv = runtime.resource.join(if cfg!(windows) { "uv.exe" } else { "uv" });
+fn run_uv(runtime: &Runtime, phase: &str, cancel: &AtomicBool, line: impl Fn(&str) + Send + 'static) -> Result<(), String> {
+    // The voice phase runs the environment uv just made; everything else about the child is the same.
+    let voice = phase == "voice";
+    let uv = if voice { runtime.python() } else { runtime.resource.join(if cfg!(windows) { "uv.exe" } else { "uv" }) };
     #[cfg(unix)]
     let mut cmd = {
         // The shell watchdog survives an app crash and kills uv's entire group.
@@ -141,7 +167,10 @@ fn run_uv(runtime: &Runtime, phase: &str, cancel: &AtomicBool) -> Result<(), Str
         cmd.creation_flags(0x08000000 | 0x00000004); // CREATE_NO_WINDOW | CREATE_SUSPENDED: joins the job before it can spawn
         cmd
     };
-    if phase == "python" {
+    if voice {
+        cmd.args(["-m", "tangent_sidecar.voices"]).current_dir(runtime.project())
+            .env("HF_HOME", runtime.data.join("models")).env("PYTHONNOUSERSITE", "1").env("PYTHONDONTWRITEBYTECODE", "1");
+    } else if phase == "python" {
         cmd.args(["python", "install", PYTHON]);
     } else {
         cmd.args(["sync", "--frozen", "--no-dev", "--python", PYTHON, "--managed-python", "--project"])
@@ -152,7 +181,7 @@ fn run_uv(runtime: &Runtime, phase: &str, cancel: &AtomicBool) -> Result<(), Str
         .env("UV_CACHE_DIR", runtime.data.join("cache"))
         .env("UV_HTTP_RETRIES", "3")
         .env("UV_CONCURRENT_DOWNLOADS", "2").env("UV_CONCURRENT_BUILDS", "1").env("UV_CONCURRENT_INSTALLS", "2")
-        .stdin(Stdio::null()).stdout(Stdio::null());
+        .stdin(Stdio::null()).stdout(if voice { Stdio::piped() } else { Stdio::null() });
     let log = fs::File::create(runtime.data.join("setup.log")).map_err(|e| e.to_string())?;
     cmd.stderr(log);
     let mut child = cmd.spawn().map_err(|e| format!("Could not start bundled uv: {e}"))?;
@@ -171,6 +200,9 @@ fn run_uv(runtime: &Runtime, phase: &str, cancel: &AtomicBool) -> Result<(), Str
             let _ = child.kill(); let _ = child.wait();
             return Err("Could not start bundled uv".into());
         }
+    }
+    if let Some(out) = child.stdout.take() {
+        std::thread::spawn(move || for text in BufReader::new(out).lines().map_while(Result::ok) { line(&text) });
     }
     loop {
         if cancel.load(Ordering::SeqCst) {
@@ -234,7 +266,15 @@ pub fn bootstrap_start(app: AppHandle, state: State<'_, Setup>) -> Result<(), St
         let _ = install(&runtime, &state.cancel, |progress| {
             *state.progress.lock().unwrap() = progress.clone();
             let _ = app.emit("runtime-setup", &progress);
-        }, |phase, _| run_uv(&runtime, phase, &state.cancel));
+        }, |phase, attempt| {
+            let (app, phase) = (app.clone(), phase.to_string());
+            run_uv(&runtime, &phase.clone(), &state.cancel, move |text| {
+                let Some(message) = voice_progress(text) else { return };
+                let progress = Progress::new("installing", &phase, attempt, &message);
+                *app.state::<Setup>().progress.lock().unwrap() = progress.clone();
+                let _ = app.emit("runtime-setup", &progress);
+            })
+        });
         state.running.store(false, Ordering::SeqCst);
         if runtime.ready() {
             let handoff = hand_off(|| open_main(&app).map_err(|e| e.to_string()), || {
@@ -372,18 +412,27 @@ printf '%s\n' "$@" >> "$UV_PYTHON_INSTALL_DIR/../args"
 if [ "$1" = python ]; then exit 0; fi
 mkdir -p "$UV_PROJECT_ENVIRONMENT/bin"
 : > "$UV_PROJECT_ENVIRONMENT/bin/python"
+printf '#!/bin/sh\necho "$HF_HOME" "$@" >> "%s"\necho voice 5 10\n' "$UV_PYTHON_INSTALL_DIR/../args" > "$UV_PROJECT_ENVIRONMENT/bin/python"
+chmod +x "$UV_PROJECT_ENVIRONMENT/bin/python"
 "#).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
         let cancel = AtomicBool::new(false);
-        install(&uv.0, &cancel, |_| {}, |phase, _| run_uv(&uv.0, phase, &cancel)).unwrap();
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        install(&uv.0, &cancel, |_| {}, |phase, _| {
+            let seen = seen.clone();
+            run_uv(&uv.0, phase, &cancel, move |text| seen.lock().unwrap().push(text.to_string()))
+        }).unwrap();
         assert!(uv.0.ready());
         let args = fs::read_to_string(uv.0.data.join("args")).unwrap();
         assert!(args.contains("--frozen\n--no-dev"));
+        assert!(args.contains(&format!("{} -m tangent_sidecar.voices", uv.0.data.join("models").display())));
+        for _ in 0..50 { if !seen.lock().unwrap().is_empty() { break; } std::thread::sleep(Duration::from_millis(20)); }
+        assert_eq!(*seen.lock().unwrap(), ["voice 5 10"]);
         assert!(args.contains(uv.0.resource.join("sidecar").to_str().unwrap()));
         fs::write(&path, "#!/bin/sh\nsleep 30\n").unwrap();
         let cancel = Arc::new(AtomicBool::new(false)); let flag = cancel.clone();
         let thread = std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(150)); flag.store(true, Ordering::SeqCst); });
-        assert!(run_uv(&uv.0, "python", &cancel).is_err());
+        assert!(run_uv(&uv.0, "python", &cancel, |_| {}).is_err());
         thread.join().unwrap();
     }
     #[test]
@@ -417,7 +466,16 @@ mkdir -p "$UV_PROJECT_ENVIRONMENT/bin"
             calls += 1;
             if attempt == 1 { Err("network".into()) } else { uv.run(phase) }
         }).unwrap();
-        assert_eq!(calls, 4); assert!(retry); assert!(uv.0.ready());
+        assert_eq!(calls, 6); assert!(retry); assert!(uv.0.ready());
+    }
+    #[test]
+    fn voice_progress_is_readable_and_a_missing_voice_does_not_block_the_app() {
+        assert_eq!(voice_progress("voice 512000000 2390171130").unwrap(), "Downloading the narrator's voice: 512 of 2390 MB");
+        assert_eq!(voice_progress("timing 1000000 2000000").unwrap(), "Downloading word timing: 1 of 2 MB");
+        for junk in ["", "voice", "voice x y", "Loading 1 2", "voice 1 0"] { assert!(voice_progress(junk).is_none()); }
+        let uv = FakeUv::new(); let mut tries = 0;
+        install(&uv.0, &AtomicBool::new(false), |_| {}, |phase, _| if phase == "voice" { tries += 1; Err("404".into()) } else { uv.run(phase) }).unwrap();
+        assert_eq!(tries, 3); assert!(uv.0.ready());
     }
     #[test]
     fn failed_network_and_cancel_never_mark_complete_and_can_resume() {

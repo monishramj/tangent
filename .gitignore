@@ -34,3 +34,4 @@ src-tauri/resources/runtime/*
 # private eval manifests, extracted sections and replay answers
 scripts/eval-local*.json
 scripts/eval-local/
+/release-assets/

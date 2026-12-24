@@ -7,6 +7,8 @@ import { modelFor, type VideoStep } from "../llm/models";
 import { devlog } from "../devlog";
 import { knob, prompt as promptKnob } from "../devmode/knobs";
 import type { BeatAudio } from "@motion/dsl/compile";
+import { mathToSpeech } from "../speech/mathToSpeech";
+import { MOODS, type Delivery, type Mood } from "../pipeline/sidecarTts";
 import type { FilmScene } from "../film/types";
 import type { FilmTools } from "../film/inspect";
 import { dataBlock, dataReminder, dataRule, neutralize, stripWatermarks } from "./sanitize";
@@ -17,7 +19,8 @@ import { numbersIn, supported, supportSet, unsupportedNumbers } from "./groundin
 
 type DrawingLayout = { width: number; height: number; spots: Record<string, [number, number]> };
 export type Drawing = { id: string; what: string; parts: string[]; layout?: DrawingLayout };
-export type FilmBeatPlan = { treatment: string; breath: number; duringBreath: string };
+/** `pauses` quotes the words of the line a short pause follows; missing in older films. */
+export type FilmBeatPlan = { treatment: string; breath: number; duringBreath: string; mood?: Mood; pauses?: string[] };
 export type FilmBeat = Beat & { film: FilmBeatPlan };
 export type FilmScript = { beats: FilmBeat[]; drawings: Drawing[]; plan: string[] };
 
@@ -67,10 +70,31 @@ export function rampSceneSeconds(total: number, ramp: string, normal: number, li
 
 export const breathOf = (beat: Beat) => Math.min(maxBreath(), Math.max(minBreath(), (beat as Partial<FilmBeat>).film?.breath ?? 0.45));
 
+/** How the narrator says each line. A quoted pause whose words a rewrite removed is simply dropped, so a mark can
+ *  never be spoken, captioned or counted as a word. */
+export function deliveryOf(beats: Beat[], spoken: string[]): Required<Delivery> {
+  const words = (text: string) => text.split(/\s+/).filter(Boolean).map(w => w.toLowerCase().replace(/[^a-z0-9']/g, ""));
+  const plans = beats.map(b => (b as Partial<FilmBeat>).film);
+  return {
+    moods: plans.map(plan => plan?.mood ?? "calm"),
+    pauses: plans.map((plan, i) => {
+      const line = words(spoken[i]);
+      const after = (plan?.pauses ?? []).slice(0, 2).flatMap(quote => {
+        const wanted = words(mathToSpeech(quote));
+        const at = wanted.length ? line.findIndex((_, k) => wanted.every((w, j) => line[k + j] === w)) : -1;
+        const last = at + wanted.length - 1;
+        return at >= 0 && last < line.length - 1 ? [last] : [];
+      });
+      return [...new Set(after)].sort((a, b) => a - b);
+    }),
+  };
+}
+
 // ---- Script -------------------------------------------------------------------------------------
 
 const ScriptBeat = z.object({
   say: z.string().min(1), treatment: z.string().catch("drawing"), see: z.string().min(1),
+  mood: z.enum(MOODS).catch("calm"), pauses: z.array(z.string()).catch([]),
   breath: z.coerce.number().catch(0.5), during_breath: z.string().catch(""),
   cite: z.string().optional().catch(undefined), passages: z.array(z.string()).optional().catch(undefined),
 });
@@ -98,6 +122,7 @@ Pictures. Every beat shows ONE idea with the one treatment that explains it best
 At most 5 things on screen. Consecutive beats keep the same drawing or turn it into the next one. No slides of text; on-screen words are labels of at most 3 words. Boxes joined by arrows, light bulbs, gears, brains and circuit backgrounds are banned.
 
 Pacing. The picture needs air. Each beat has "breath": seconds of silence after it, 0.2 when the next line runs straight on, about 0.6 between thoughts, 1.0-2.5 when something plays out that the viewer should simply watch, or after a surprise. Use at least two long breaths. A process is shown slowly once before it is ever shown fast. Say it, then let it happen; never narrate five events in one sentence.
+Delivery. Each beat has a "mood": calm (plain telling, the default), curious (a question opening up, something odd), confident (the point lands), amused (something charming or silly), serious (the hard step, a cost, a danger). Pick what the words themselves ask for; it changes a few times in a scene, not at every line. Easy lines run on with short breaths. The one hard step slows down: a shorter sentence, serious or curious, a pause inside it, a long breath after it. "pauses" quotes the 1-3 words, copied exactly from "say", after which the voice stops for a moment, best at a comma or right before the word that matters. Usually [], at most one per beat and three per scene. Never write pauses, dots or stage directions into "say".
 
 Narration.
 - Connected talk, sentences of very different lengths but never more than 22 words, each growing out of the last. Never three short ones in a row. Talk to one person. Each beat is one or two whole sentences, never half of one, and never starts with "it".
@@ -114,7 +139,7 @@ export type FilmPart = { index: number; plan: string[]; previous: Beat[] };
 
 function scriptPrompt(o: { source: string; scenes: number; tagged: boolean; several: boolean; durations: number[]; part?: FilmPart }): string {
   const { part, scenes } = o;
-  const fields = `{"say","treatment","see":"what is on screen, what moves, what is marked in the accent colour","breath":seconds,"during_breath":"what plays out in the silence"${o.tagged ? ',"passages":["ids of the source blocks this beat rewrites, usually 1 or 2"]' : ""},"cite":"only if the source prints a page like p. 12"}`;
+  const fields = `{"say","treatment","see":"what is on screen, what moves, what is marked in the accent colour","mood":"calm","pauses":[],"breath":seconds,"during_breath":"what plays out in the silence"${o.tagged ? ',"passages":["ids of the source blocks this beat rewrites, usually 1 or 2"]' : ""},"cite":"only if the source prints a page like p. 12"}`;
   const duration = o.durations[part?.index ?? 0];
   const scene = duration === undefined ? sceneLength()
     : `Aim for ${duration} seconds including pauses, with about ${Math.round(duration * 1.9)} spoken words.${
@@ -160,7 +185,7 @@ export async function generateFilmScript(o: {
     const sid = several ? beatSourceId({ passages: ids, cite: b.cite }, sourceIds) : undefined;
     const cite = sid && b.cite && !sourceIds.has(b.cite.split("/")[0]) ? `${sid}/${b.cite}` : b.cite;
     return { say: cleanSay(b.say), visualIntent: b.see, ...(cite ? { cite } : {}), ...(ids ? { passages: ids } : {}),
-      film: { treatment: b.treatment, breath: b.breath, duringBreath: b.during_breath } };
+      film: { treatment: b.treatment, breath: b.breath, duringBreath: b.during_breath, mood: b.mood, pauses: b.pauses } };
   };
   let answer: z.infer<typeof ScriptAnswer> | undefined;
   let problem = "";
