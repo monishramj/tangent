@@ -5,8 +5,9 @@ export type CompleteOpts = {
   signal?: AbortSignal;
   /** Base64 PNGs (no data: prefix) shown to the model before the prompt. Providers without vision reject attachments. */
   images?: string[];
-  /** Fast (haiku) or strong (sonnet) tier. The provider maps the tier to its own model. */
-  model?: "haiku" | "sonnet";
+  /** A provider model ID or the legacy fast (haiku) and strong (sonnet) tiers. */
+  model?: string;
+  effort?: "low" | "medium" | "high";
 };
 export interface LLMProvider {
   /** Returns the raw text completion. `system` is optional. Rejects on timeout/failure. */

@@ -3,7 +3,8 @@ import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStd
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { LLMProvider } from "./provider";
+import { MODELS } from "./models";
+import type { CompleteOpts, LLMProvider } from "./provider";
 
 export type Spawn = (command: string, args: string[], options: SpawnOptionsWithoutStdio) => ChildProcessWithoutNullStreams;
 
@@ -18,11 +19,16 @@ export const CLAUDE_BASE_ARGS = [
 ];
 export const CLAUDE_ENV = { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
 
-export function claudeArgs(system?: string, withImages = false, model: "haiku" | "sonnet" = "haiku"): string[] {
+export function claudeArgs(system?: string, withImages = false, model = "haiku", effort?: CompleteOpts["effort"]): string[] {
+  if (!MODELS.claude.some(option => option.id === model)) throw new Error(`Unknown Claude model: ${model}`);
+  if (effort !== undefined && effort !== "low" && effort !== "medium" && effort !== "high") {
+    throw new Error(`Unknown thinking effort: ${effort}`);
+  }
   const args = [...CLAUDE_BASE_ARGS.map(a => a === "haiku" ? model : a), ...(withImages
     ? ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
     : ["--output-format", "text"])];
   if (system !== undefined) args.push("--system-prompt", system);
+  if (effort !== undefined) args.push("--effort", effort);
   return args;
 }
 
@@ -52,8 +58,9 @@ export class ClaudeCodeCLI implements LLMProvider {
     return new Promise((resolve, reject) => {
       if (opts.signal?.aborted) return reject(new Error("Claude CLI aborted"));
       const images = opts.images ?? [];
+      const args = claudeArgs(opts.system, images.length > 0, opts.model, opts.effort);
       const cwd = mkdtempSync(join(tmpdir(), "tangent-llm-"));
-      const child = this.spawnProcess("claude", claudeArgs(opts.system, images.length > 0, opts.model),
+      const child = this.spawnProcess("claude", args,
         { stdio: "pipe", cwd, env: { ...process.env, ...CLAUDE_ENV } });
       let stdout = "";
       let stderr = "";
