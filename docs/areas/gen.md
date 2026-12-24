@@ -142,3 +142,5 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 Proof: focused script/pipeline/storage tests cover boundaries, every lint class, mixed accuracy failures, and saved passage IDs; TypeScript passed.
 Not verified: live model/eval runs, real audio, native builds.
 - 2026-11-16 Script rule 8 (everyday words) and a stiff-word lint: utilize, subsequently, furthermore, thus, aforementioned, commence, endeavor, plus verb inflections. Whole word, so thusly and utilization miss; therefore and demonstrate stay prompt-only. Hits use the targeted repair, then the existing step-10 waiver (stiff-word counts as minor, at most floor(beats/10), recorded on styleWaived). Accuracy still fails or is cut. Evidence: `src/gen/script.test.ts`. Not verified: narration on a real section.
+
+- Film generation logs when each scene finishes and when continuous playback would need it, with any earlier stall reflected in later deadlines. These deadlines model normal-speed playback starting at first-scene readiness.
