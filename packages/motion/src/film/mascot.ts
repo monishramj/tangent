@@ -4,8 +4,8 @@
  */
 export type XY = [number, number];
 /** `ink` sits on his face, `gap` is a line of background that keeps a limb readable in front of him. */
-export type Tone = "white" | "grey" | "ink" | "gap" | "accent";
-export type Shape = { points: XY[]; tone: Tone; opacity?: number };
+export type Tone = "white" | "grey" | "ink" | "gap";
+export type Shape = { points: XY[]; tone: Tone };
 
 const D = Math.PI / 180, TAU = Math.PI * 2;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -34,7 +34,7 @@ type Deep<T> = { [K in keyof T]?: T[K] extends number ? number : Deep<T[K]> };
 type Tree = { [key: string]: number | Tree };
 
 export const BONE = { arm: 21, fore: 20, thigh: 19.5, shin: 19.5 };
-const NECK = 112, SHOULDER = 124, HEAD: XY = [75, 58];
+const SHOULDER = 124, HEAD: XY = [75, 68];
 
 function over<T>(base: T, change: Deep<T>): T {
   const out = { ...base } as Tree;
@@ -79,82 +79,61 @@ const place = (points: XY[], x: number, y: number, turn = 0, s = 1): XY[] => {
   return points.map(([a, b]) => [x + a * c - b * i, y + a * i + b * c]);
 };
 
-// ---- looks: a circle, two eyes, a small smile. What differs is the line of the limbs and the eyes.
+// ---- the look: a circle, two eyes, a small smile, and lines that bend
 
-export type Look = {
-  eye: { w: number; h: number; gap: number; y: number; shine: number }; mouth: { y: number; s: number; ink: number };
-  /** half width of arms and legs, of the body, radius of the round ends (0 = just the line), and whether a limb is one curve without a joint */
-  limb: number; body: number; ends: number; noodle: boolean;
-};
-const EYES = { w: 7.2, h: 11.6, gap: 21, y: 8, shine: 0 }, SMILE = { y: 29, s: 1, ink: 2.2 };
-export const LOOKS = {
-  bendy: { eye: EYES, mouth: SMILE, limb: 5.4, body: 7, ends: 0, noodle: false },
-  noodle: { eye: EYES, mouth: SMILE, limb: 4.6, body: 6.2, ends: 0, noodle: true },
-  round: { eye: { ...EYES, shine: 1 }, mouth: SMILE, limb: 4.2, body: 6.6, ends: 7, noodle: false },
-  slim: { eye: { w: 5.8, h: 6.6, gap: 22, y: 8, shine: 0 }, mouth: { y: 25, s: 1.1, ink: 2 }, limb: 3.2, body: 4, ends: 0, noodle: true },
-} satisfies Record<string, Look>;
-export type LookName = keyof typeof LOOKS;
+/** Half widths of the lines. */
+const LIMB = 6.5, BODY = 8.2, INK = 2.5;
+const EYE_W = 7.2, EYE_H = 11.6, EYE_GAP = 21, EYE_Y = 8, MOUTH_Y = 29;
 const RADIUS = 56, CIRCLE: XY[] = steps(48).slice(0, -1).map(k => [Math.cos(k * TAU) * RADIUS, Math.sin(k * TAU) * RADIUS - 3]);
 
 // ---- face
 
-const RING = 27;
 /** `ring` 0..1 turns a feature into a piece of a turning ring: his loading face. */
-type Ring = { k: number; at: number; span: number };
+type Ring = { k: number; at: number; span: number; radius: number; /** half width at its back and front end */ fat: XY };
 /** The feature first gathers into a dot where it is, then runs out to the ring and stretches along it. */
 function toRing(at: number[][], cx: number, cy: number, ring: Ring): number[][] {
   const dot = smooth(cl(ring.k / .4)), run = smooth(cl((ring.k - .35) / .65)), n = at.length - 1, c = Math.cos(ring.at), i = Math.sin(ring.at);
   return at.map((p, j) => {
     const u = -Math.cos(Math.PI * j / n), w = Math.sin(Math.PI * j / n);
     if (!run) return [cx + u * 4.8, cy, 0, w * 4.8].map((v, m) => mix(p[m], v, dot));
-    const a = ring.at + u * ring.span / 2 * run, half = mix(4.8, 3.9, run) * w ** mix(1, .45, run), slide = u * 4.8 * (1 - run * .4);
-    return [mix(cx, c * RING, run) + (Math.cos(a) - c) * RING - i * slide, mix(cy, i * RING, run) + (Math.sin(a) - i) * RING + c * slide, -Math.cos(a) * half, -Math.sin(a) * half];
+    // A line with round ends, laid along the ring (whose middle is his face's middle, 3 above 0).
+    const R = ring.radius, r = mix(4.8, u < 0 ? ring.fat[0] : ring.fat[1], run), L = R * ring.span / 2 * run, along = u * (L + r), past = cl((Math.abs(along) - L) / r);
+    const a = ring.at + along / R, half = mix(r, mix(4.8, mix(ring.fat[0], ring.fat[1], cl(along / (L || 1) / 2 + .5)), run), 1 - past) * Math.sqrt(1 - past * past);
+    return [mix(cx, c * R, run) + (Math.cos(a) - c) * R, mix(cy, i * R - 3, run) + (Math.sin(a) - i) * R, -Math.cos(a) * half, -Math.sin(a) * half];
   });
 }
 
-function eye(e: Eye, look: Look, side: 1 | -1, cx: number, cy: number, ring?: Ring): Shape[] {
-  const w = look.eye.w * e.w, h = look.eye.h * e.h, line = look.mouth.ink, wide = 8, lean = side * e.lean * D, c = Math.cos(lean), i = Math.sin(lean);
+function eye(e: Eye, side: 1 | -1, cx: number, cy: number, ring?: Ring): Shape[] {
+  const w = EYE_W * e.w, h = EYE_H * e.h, wide = 8, lean = side * e.lean * D, c = Math.cos(lean), i = Math.sin(lean);
   // Centre and half-thickness at each place along the eye; its three forms (open, a closed line, squeezed) are blended there.
-  let at = steps(20).map(k => {
-    const u = -Math.cos(Math.PI * k), s = Math.sin(Math.PI * k), taper = line * s ** .35;
+  let at = steps(28).map(k => {
+    const u = -Math.cos(Math.PI * k), s = Math.sin(Math.PI * k), taper = INK * s ** .35;
     const open = [w * u * c, w * u * i, -h * s * i, h * s * c], arc = [wide * u, -e.bend * (1 - u * u) + e.bend * .4, 0, taper];
     const half = 1 - Math.sqrt(u * u + .012) * 2, nx = 7.5, ny = wide * 2 * Math.sign(u) * cl(Math.abs(u) * 6), l = Math.hypot(nx, ny);
     const fold = [-side * wide * half * .85, u * 7.6, nx / l * taper, -side * ny / l * taper];
     return open.map((o, n) => mix(mix(o, arc[n], e.shut), fold[n], e.squeeze));
   }).map(([x, y, ox, oy]) => [x + cx, y + cy, ox, oy]);
   if (ring?.k) at = toRing(at, cx, cy, ring);
-  const shapes: Shape[] = [{ tone: "ink", points: [...at.map(([x, y, ox, oy]) => [x - ox, y - oy] as XY), ...at.reverse().map(([x, y, ox, oy]) => [x + ox, y + oy] as XY)] }];
-  const r = 2.7 * look.eye.shine * (1 - e.shut) * (1 - e.squeeze) * (1 - cl((ring?.k ?? 0) * 4));
-  if (r > .3) shapes.push({ tone: "white", points: dot(cx + w * .25, cy - h * .42, r) });
-  return shapes;
+  return [{ tone: "ink", points: [...at.map(([x, y, ox, oy]) => [x - ox, y - oy] as XY), ...at.reverse().map(([x, y, ox, oy]) => [x + ox, y + oy] as XY)] }];
 }
-const dot = (x: number, y: number, r: number): XY[] => steps(16).slice(0, -1).map(k => [x + Math.cos(k * TAU) * r, y + Math.sin(k * TAU) * r]);
-function mouth(m: Mouth, look: Look, ring?: Ring): Shape[] {
-  const s = look.mouth.s, y0 = look.mouth.y + m.y;
-  let at = steps(24).map(k => {
-    const u = -Math.cos(Math.PI * k), edge = Math.sin(Math.PI * k), t = look.mouth.ink * edge ** .35, o = m.open * s * edge ** mix(1.5, 1, m.round);
-    const c = y0 + m.bend * s * (.5 - u * u) + Math.sin(u * Math.PI * 2) * m.wave + m.tilt * u, top = c - t - o * (1 - m.drop), bottom = c + t + o * (1 + m.drop);
-    return [m.x + m.w * s * u, (top + bottom) / 2, 0, (bottom - top) / 2];
+function mouth(m: Mouth, ring?: Ring): Shape[] {
+  const y0 = MOUTH_Y + m.y;
+  let at = steps(28).map(k => {
+    const u = -Math.cos(Math.PI * k), edge = Math.sin(Math.PI * k), t = INK * edge ** .35, o = m.open * edge ** mix(1.5, 1, m.round);
+    const c = y0 + m.bend * (.5 - u * u) + Math.sin(u * Math.PI * 2) * m.wave + m.tilt * u, top = c - t - o * (1 - m.drop), bottom = c + t + o * (1 + m.drop);
+    return [m.x + m.w * u, (top + bottom) / 2, 0, (bottom - top) / 2];
   });
   if (ring?.k) at = toRing(at, m.x, y0, ring);
   return [{ tone: "ink", points: [...at.map(([x, y, ox, oy]) => [x - ox, y - oy] as XY), ...at.reverse().map(([x, y, ox, oy]) => [x + ox, y + oy] as XY)] }];
 }
-export type Loading = { ring?: number; spin?: number; dots?: number; time?: number };
-/** His head alone, around 0,0. `load` turns the face into a loading face. */
-export function drawHead(face: Face, look: Look, load: Loading = {}): Shape[] {
-  const { eye: e } = look, ring = (i: number): Ring | undefined => load.ring ? { k: load.ring, at: (load.spin ?? 0) - Math.PI / 2 + [2, 0, 1][i] * TAU / 3 + .9, span: 1.35 } : undefined;
-  const far = -e.gap + 9 + face.x, near = e.gap + 9 + face.x, y = e.y + face.y;
-  const shapes: Shape[] = [{ points: CIRCLE, tone: "white" }];
-  shapes.push(...eye(face.eyeB, look, -1, far + face.eyeB.dx, y + face.eyeB.dy, ring(0)), ...eye(face.eyeF, look, 1, near + face.eyeF.dx, y + face.eyeF.dy, ring(1)));
-  const m = { ...face.mouth, x: face.mouth.x + 9 + face.x * 1.05, y: face.mouth.y + face.y };
-  if (load.dots) {
-    const t = load.time ?? 0;
-    for (const i of [0, 1, 2]) {
-      const hop = Math.max(0, Math.sin((t * 1.15 - i * .16) * TAU)) ** 1.5;
-      shapes.push({ tone: "ink", points: dot(m.x + (i - 1) * 11, look.mouth.y + m.y - hop * 7, 3.4) });
-    }
-  } else shapes.push(...mouth(m, look, ring(2)));
-  return shapes;
+/** The three rings are for his far eye, his near eye and his mouth. */
+export type Loading = (Ring | undefined)[];
+/** His head alone, around 0,0. `load` gathers the face into a turning ring. */
+export function drawHead(face: Face, load?: Loading): Shape[] {
+  const y = EYE_Y + face.y;
+  return [{ points: CIRCLE, tone: "white" },
+    ...eye(face.eyeB, -1, 9 - EYE_GAP + face.x + face.eyeB.dx, y + face.eyeB.dy, load?.[0]), ...eye(face.eyeF, 1, 9 + EYE_GAP + face.x + face.eyeF.dx, y + face.eyeF.dy, load?.[1]),
+    ...mouth({ ...face.mouth, x: face.mouth.x + 9 + face.x * 1.05, y: face.mouth.y + face.y }, load?.[2])];
 }
 
 // ---- body
@@ -177,59 +156,46 @@ export function legJoints(pose: Pose, front: boolean): Joints {
   const along = r / 2, out = Math.sqrt(Math.max(0, BONE.thigh ** 2 - along ** 2));
   return { a, b: [a[0] + ux * along + uy * out, a[1] + uy * along - ux * out], c: [a[0] + ux * r, a[1] + uy * r] };
 }
-/** The limb as a line: bent softly at the joint, or (`noodle`) one curve from end to end, just as long. */
-function limb({ a, b, c }: Joints, noodle: boolean, from = 0): XY[] {
-  const near = (p: XY, q: XY, k: number): XY => [mix(p[0], q[0], k), mix(p[1], q[1], k)];
-  let line: XY[];
-  if (noodle) {
-    const middle = near(a, c, .5), full = Math.hypot(b[0] - a[0], b[1] - a[1]) + Math.hypot(c[0] - b[0], c[1] - b[1]);
-    const curve = (k: number) => { const pull = near(middle, b, k); return steps(14).map(t => near(near(a, pull, t), near(pull, c, t), t)); };
-    const long = (l: XY[]) => l.reduce((sum, p, i) => i ? sum + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0, 0);
-    let lo = 1, hi = 2.6;
-    for (let i = 0; i < 7; i++) { const k = (lo + hi) / 2; if (long(curve(k)) < full) lo = k; else hi = k; }
-    line = curve(lo);
-  } else {
-    const p = near(a, b, .45), q = near(b, c, .55);
-    line = [a, near(a, p, .5), ...steps(8).map(k => near(near(p, b, k), near(b, q, k), k)), near(q, c, .5), c];
-  }
+/** The limb as a line that bends softly at the joint. `from` leaves out the first part. */
+function limb({ a, b, c }: Joints, from = 0): XY[] {
+  const near = (p: XY, q: XY, k: number): XY => [mix(p[0], q[0], k), mix(p[1], q[1], k)], p = near(a, b, .45), q = near(b, c, .55);
+  const line = [a, near(a, p, .5), ...steps(8).map(k => near(near(p, b, k), near(b, q, k), k)), near(q, c, .5), c];
   return line.slice(Math.floor(from * line.length));
 }
 /** A glove with one finger out, as one plain shape pointing right. */
 const GLOVE = closed([[-9, -6], [-2, -9.4], [3, -16], [8.4, -17], [9.6, -12], [8, -8.4], [24, -7.8], [28, -4.2], [24, -.8], [14.5, -.2], [14.8, 5], [11, 9.6], [2, 11.2], [-7, 8.6], [-10.5, 2]], 4);
 export const STICK = 46;
 
-export function drawMascot(pose: Pose, look: Look = LOOK, load?: Loading): Shape[] {
-  const shapes: Shape[] = [], w = look.limb;
+export function drawMascot(pose: Pose): Shape[] {
+  const shapes: Shape[] = [];
   const line = (j: Joints, front: boolean, gapFrom: number) => {
     const tone: Tone = front ? "white" : "grey";
-    if (gapFrom < 1) shapes.push({ tone: "gap", points: stroke(limb(j, look.noodle, gapFrom), () => w + 2.6) });
-    if (gapFrom < 1 && look.ends) shapes.push({ tone: "gap", points: dot(...j.c, look.ends + 2.6) });
-    shapes.push({ tone, points: stroke(limb(j, look.noodle), () => w) });
-    if (look.ends) shapes.push({ tone, points: dot(...j.c, look.ends) });
+    if (gapFrom < 1) shapes.push({ tone: "gap", points: stroke(limb(j, gapFrom), () => LIMB + 2.6) });
+    shapes.push({ tone, points: stroke(limb(j), () => LIMB) });
   };
   // Arms that come near his face go in front of it, with a dark edge so they can be seen there.
   const high = (arm: Arm) => arm.up > 70 || Math.cos(arm.fore * D) < -.3;
   const arm = (front: boolean) => {
     const j = armJoints(pose, front);
-    if (front && pose.stick > .02) shapes.push(...pointer(j.c, pose, w));
+    if (front && pose.stick > .02) shapes.push(...pointer(j.c, pose));
     line(j, front, high(front ? pose.armF : pose.armB) ? .45 : front && pose.stick < .02 ? .6 : 1);
   };
   line(legJoints(pose, false), false, 1);
   if (!high(pose.armB)) arm(false);
   line(legJoints(pose, true), true, 1);
-  const neck = turnAt([75, NECK - 8], pose, pose.lean), hip: XY = [75 + pose.x, pose.hip + pose.y - 1];
-  shapes.push({ tone: "white", points: stroke([neck, [mix(neck[0], hip[0], .5) + pose.lean * .1, mix(neck[1], hip[1], .5)], hip], () => look.body) });
+  const neck = turnAt([75, SHOULDER - 14], pose, pose.lean), hip: XY = [75 + pose.x, pose.hip + pose.y - 1];
+  shapes.push({ tone: "white", points: stroke([neck, [mix(neck[0], hip[0], .5) + pose.lean * .1, mix(neck[1], hip[1], .5)], hip], () => BODY) });
   const at = turnAt([HEAD[0] + pose.head.x, HEAD[1] + pose.head.y + 50], pose, pose.lean), q = pose.head.squash;
   // The head turns around the neck and keeps its volume when it squashes.
-  for (const s of drawHead(pose.face, look, load)) shapes.push({ ...s, points: place(s.points.map(([x, y]) => [x * (1 + q), (y - 50) * (1 - q)]), at[0], at[1], pose.head.turn + pose.lean * .5) });
+  for (const s of drawHead(pose.face)) shapes.push({ ...s, points: place(s.points.map(([x, y]) => [x * (1 + q), (y - 50) * (1 - q)]), at[0], at[1], pose.head.turn + pose.lean * .5) });
   if (high(pose.armB)) arm(false);
   arm(true);
   return shapes;
 }
-function pointer(at: XY, pose: Pose, w: number): Shape[] {
+function pointer(at: XY, pose: Pose): Shape[] {
   const out = smooth(cl(pose.stick)), c = Math.cos(pose.aim * D), s = Math.sin(pose.aim * D), far: XY = [at[0] + c * STICK * out, at[1] + s * STICK * out];
   const glove = place(GLOVE, far[0] + c * 9 * out, far[1] + s * 9 * out, pose.aim, .95 * out);
-  return [{ tone: "grey", points: stroke([[at[0] - c * 13 * out, at[1] - s * 13 * out], far], () => w * .5) }, { tone: "white", points: glove }];
+  return [{ tone: "grey", points: stroke([[at[0] - c * 13 * out, at[1] - s * 13 * out], far], () => LIMB * .45) }, { tone: "white", points: glove }];
 }
 
 // ---- how he acts
@@ -266,7 +232,7 @@ export const STATES = {
     face: { y: 4, ...both({ lean: 20, h: .82, dy: 2.5 }), mouth: { w: 7, bend: -6, y: 1 + wave(t, .22) * .5, wave: .4 } } }),
   shock: t => over(REST, { hip: 154.5, shrug: 3, y: -Math.max(0, 1 - t * 4) * 6, x: wave(t, 9) * .7, head: { y: -4, squash: -.035 }, footF: { x: 88 }, footB: { x: 60 },
     face: { y: -3, ...both({ w: 1.1, h: 1.22 }), mouth: { w: 6.2, bend: 0, open: 7.6, drop: .15, round: 1, y: 3 } },
-    armF: { up: 108, fore: 134 + wave(t, 9, .3) * 4 }, armB: { up: 108, fore: 134 + wave(t, 9, .1) * 4 } }),
+    armF: { up: 100, fore: 128 + wave(t, 9, .3) * 4 }, armB: { up: 100, fore: 128 + wave(t, 9, .1) * 4 } }),
   wince: t => over(REST, { hip: 159, lean: -8, shrug: 5, x: wave(t, 7) * .6, head: { turn: -5, y: 3, squash: .02 }, footF: { x: 86 }, footB: { x: 60 },
     face: { x: -3, ...both({ squeeze: 1 }), mouth: { w: 9, bend: -1, wave: 1.7 } },
     armF: { up: 74, fore: 172 }, armB: { up: 58, fore: 20 } }),
@@ -275,7 +241,7 @@ export const STATES = {
   proud: t => { const k = wave(t, .7); return over(REST, { hip: 155, lean: -3, head: { turn: -5 + k * 1.5, squash: k * .008 }, footF: { x: 88 }, footB: { x: 61 }, face: { y: -2, ...both({ shut: 1, bend: 6 }), mouth: { w: 11, bend: 8 } },
     armF: { up: 62, fore: -46 }, armB: { up: 62, fore: -46 } }); },
   cheer: t => { const hop = Math.abs(wave(t, 1.1)); return over(REST, { y: -hop * 13, head: { squash: .05 - hop * .08, turn: wave(t, .55) * 4 }, footF: { x: 87, y: 192.5 - hop * 15 }, footB: { x: 61, y: 192.5 - hop * 11 },
-    face: { ...both({ shut: 1, bend: 9 }), mouth: { w: 13, bend: 2, open: 9, round: .5, y: -1 } }, armF: { up: 100 + hop * 14, fore: 118 + hop * 16 }, armB: { up: 100 + hop * 14, fore: 118 + hop * 16 } }); },
+    face: { ...both({ shut: 1, bend: 9 }), mouth: { w: 13, bend: 2, open: 9, round: .5, y: -1 } }, armF: { up: 98 + hop * 8, fore: 114 + hop * 14 }, armB: { up: 98 + hop * 8, fore: 114 + hop * 14 } }); },
   /** Something rests on his head: arms out like on a tightrope, tipping to keep it level. */
   carry: t => { const tip = wave(t, .45) + wave(t, .8, .2) * .35; return over(REST, { hip: 157 + wave(t, .9) * .6, lean: tip * 1.6, head: { turn: -tip * 1.6 }, footF: { x: 87 }, footB: { x: 62 }, face: { y: -3, ...both({ dy: -4 }), mouth: { w: 6, bend: 2.5 } },
     armF: { up: 84 + tip * 13, fore: 100 + tip * 16 }, armB: { up: 84 - tip * 13, fore: 100 - tip * 16 } }); },
@@ -368,35 +334,28 @@ export function act(a: Acting): { pose: Pose; flip: boolean } {
 
 // ---- loading: his face alone, around 0,0 (about 116 wide)
 
-const headWith = (face: Face, look: Look, load: Loading, turn: number, squash: number) => drawHead(face, look, load).map(s => ({ ...s, points: place(s.points.map(([x, y]) => [x * (1 + squash), 50 + (y - 50) * (1 - squash)]), 0, 0, turn) }));
-export const LOADERS = {
-  /** His eyes and mouth gather into dots, chase each other round his face, and come back as a smile. */
-  chase: (t: number, look: Look) => {
-    const c = t % 3.4, ring = smooth(cl((c - .5) / .55)) * (1 - smooth(cl((c - 2.5) / .5))), land = Math.max(0, 1 - Math.abs(c - 3.02) / .16);
-    const spin = (c - .5) * 5.4, face = c > 2.9 || c < .3 ? over(REST.face, both({ shut: c > 2.9 ? 1 : 1 - cl(c / .2), bend: 7 })) : REST.face;
-    return headWith(face, look, { ring, spin }, Math.sin(ring * Math.PI) * 3, land * .04);
-  },
-  /** An orange spark circles him and he follows it with his eyes. */
-  watch: (t: number, look: Look) => {
-    const a = t * 2.6 - 1.2, c = Math.cos(a), s = Math.sin(a), face = over(REST.face, { x: c * 6 - 4, y: s * 4, ...both({ dx: c * 3.5, dy: s * 4.5, h: 1.05 }), mouth: { w: 5, bend: 1, open: 3.4 - s * 1.2, drop: .2, round: 1 } });
-    const spark: Shape[] = [0, 1, 2, 3, 4, 5].map(i => ({ tone: "accent" as const, opacity: 1 - i * .17, points: dot(Math.cos(a - i * .13) * 67, Math.sin(a - i * .13) * 67 - 3, 5.2 - i * .8) }));
-    return [...headWith(face, look, {}, c * 5, 0), ...spark.reverse()];
-  },
-  /** He looks up, thinking, while his mouth is three hopping dots. */
-  dots: (t: number, look: Look) => headWith(over(STATES.think(t).face, { eyeF: { shut: 0 } }), look, { dots: 1, time: t }, Math.sin(t * 1.4) * 4, 0),
+/** Turning forms his eyes and mouth can take; `spin` in radians, `k` how far they are from being a face. */
+export const SPINNERS = {
+  thirds: (k: number, spin: number) => [2, 0, 1].map(i => ({ k, at: spin + i * TAU / 3 - .7, span: 1.35, radius: 27, fat: [4.4, 4.4] as XY })),
+  rim: (k: number, spin: number) => [2, 0, 1].map(i => ({ k, at: spin + i * TAU / 3 - .7, span: 1.55, radius: 41, fat: [4.6, 4.6] as XY })),
+  stretch: (k: number, spin: number) => [2, 0, 1].map(i => ({ k, at: spin * .8 + i * TAU / 3 - .7, span: 1.05 + Math.sin(spin * 1.1) * .75, radius: 31, fat: [4.6, 4.6] as XY })),
+  comet: (k: number, spin: number) => [1, 0, 2].map(i => ({ k, at: spin * 1.1 - .7 - i * 1.3, span: 1.42, radius: 30, fat: [[4, 6.4], [2.1, 4.2], [.4, 2.3]][i] as XY })),
+  dots: (k: number, spin: number) => [1, 0, 2].map(i => ({ k, at: spin * 1.05 - .7 - i * .62, span: 0, radius: 30, fat: [[7, 7], [5.4, 5.4], [3.8, 3.8]][i] as XY })),
+  lap: (k: number, spin: number) => [undefined, undefined, { k, at: spin * .95 + Math.PI / 2, span: 1.35, radius: 46, fat: [3.6, 3.6] as XY }],
 };
-export type Loader = keyof typeof LOADERS;
+export type Spinner = keyof typeof SPINNERS;
+/** His eyes and mouth gather into dots, chase each other round his face, and come back as a smile. */
+export function drawLoading(t: number, style: Spinner = "thirds"): Shape[] {
+  const c = t % 3.4, ring = smooth(cl((c - .5) / .55)) * (1 - smooth(cl((c - 2.5) / .5))), land = Math.max(0, 1 - Math.abs(c - 3.02) / .16) * .04, spin = (c - .5) * 5.4;
+  const smile = c > 2.9 || c < .3, a = spin * .95 + Math.PI / 2, look = style === "lap" ? ring : 0;
+  const face = over(REST.face, { x: look * (Math.cos(a) * 4 - 9), y: look * (Math.sin(a) * 4 - 10), ...both({ dx: look * Math.cos(a) * 1.5, dy: look * Math.sin(a) * 3, ...(smile ? { shut: c > 2.9 ? 1 : 1 - cl(c / .2), bend: 7 } : {}) }) });
+  return drawHead(face, ring ? SPINNERS[style](ring, spin) : undefined).map(s => ({ ...s, points: place(s.points.map(([x, y]) => [x * (1 + land), 50 + (y - 50) * (1 - land)]), 0, 0, Math.sin(ring * Math.PI) * 3) }));
+}
 
-/** The look he has everywhere, and the loading face the app uses. */
-export const LOOK: Look = LOOKS.bendy;
-export const LOADER: Loader = "chase";
-const TONES: Record<Tone, string> = { white: "#F5F5F4", grey: "#C9C9C7", ink: "#0C0C0D", gap: "#0F1011", accent: "#FF7A3D" };
+const TONES: Record<Tone, string> = { white: "#F5F5F4", grey: "#C9C9C7", ink: "#0C0C0D", gap: "#0F1011" };
 export function paintShapes(ctx: CanvasRenderingContext2D, shapes: Shape[], gap = TONES.gap): void {
-  const alpha = ctx.globalAlpha;
   for (const s of shapes) {
-    ctx.globalAlpha = alpha * (s.opacity ?? 1);
     ctx.fillStyle = s.tone === "gap" ? gap : TONES[s.tone];
     ctx.beginPath(); s.points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill();
   }
-  ctx.globalAlpha = alpha;
 }
