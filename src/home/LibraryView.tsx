@@ -75,17 +75,17 @@ export default function LibraryView(props: LibraryViewProps) {
     { heading: 'Move to' },
     ...(props.moveTargets ?? []).map(t => ({ label: t.name, indent: t.indent, checked: (s.folderId ?? null) === t.id, disabled: busy,
       onSelect: () => { if ((s.folderId ?? null) !== t.id) void mutate(() => props.onMoveSource(s.id, t.id)); } })),
-    ...(props.onDeleteSource ? ['separator' as const, { label: 'Delete…', onSelect: () => setConfirmDelete(s.id) }] : []),
+    ...(props.onDeleteSource ? ['separator' as const, { label: 'Delete…', danger: true, onSelect: () => setConfirmDelete(s.id) }] : []),
   ];
   const folderMenu = (f: { id: string }, open = true): MenuItem[] => [
     ...(open ? [{ label: 'Open', onSelect: () => props.onOpenFolder(f.id) }] : []),
     { label: 'Rename folder', onSelect: () => props.onFolderAction({ kind: 'rename', folderId: f.id }) }, 'separator',
-    { label: 'Delete folder…', onSelect: () => props.onFolderAction({ kind: 'delete', folderId: f.id }) },
+    { label: 'Delete folder…', danger: true, onSelect: () => props.onFolderAction({ kind: 'delete', folderId: f.id }) },
   ];
   const courseMenu = (id: string): MenuItem[] => [
     { label: 'New folder', onSelect: () => props.onFolderAction({ kind: 'create', parentId: id }) },
     { label: 'Rename course', onSelect: () => props.onFolderAction({ kind: 'rename', folderId: id }) }, 'separator',
-    { label: 'Delete course…', onSelect: () => props.onFolderAction({ kind: 'delete', folderId: id }) },
+    { label: 'Delete course…', danger: true, onSelect: () => props.onFolderAction({ kind: 'delete', folderId: id }) },
   ];
   const scopeMenu = (): MenuItem[] => scope.kind === 'home' ? [] : scope.kind === 'folder' ? folderMenu(scope, false) : courseMenu(scope.id);
   const fileRows = (files: SourceSummary[], label = 'Reading material') => <ul className="tl-rows" aria-label={label} onKeyDown={e => arrowFocus(e, '.tl-file-open')}>

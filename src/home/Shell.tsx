@@ -51,7 +51,7 @@ export function Sidebar({ courses, active, reading, jobs = [], loading, onJob = 
         onContextMenu={e => show(e, `${c.name} actions`, [
           { label: 'New folder', onSelect: () => onFolderAction({ kind: 'create', parentId: c.id }) },
           { label: 'Rename course', onSelect: () => onFolderAction({ kind: 'rename', folderId: c.id }) }, 'separator',
-          { label: 'Delete course…', onSelect: () => onFolderAction({ kind: 'delete', folderId: c.id }) },
+          { label: 'Delete course…', danger: true, onSelect: () => onFolderAction({ kind: 'delete', folderId: c.id }) },
         ])}>
         <CourseDrawing drawing={courseDrawing(c.name, c.emoji)} /><span className="tl-side-name">{c.name}</span>
       </button>
@@ -59,7 +59,7 @@ export function Sidebar({ courses, active, reading, jobs = [], loading, onJob = 
         <button className="tl-side-item tl-side-sub" aria-current={current(f.id)} onClick={() => onOpenFolder(f.id)} {...drop(f.id, f.id)}
           onContextMenu={e => show(e, `${f.name} actions`, [
             { label: 'Rename folder', onSelect: () => onFolderAction({ kind: 'rename', folderId: f.id }) }, 'separator',
-            { label: 'Delete folder…', onSelect: () => onFolderAction({ kind: 'delete', folderId: f.id }) },
+            { label: 'Delete folder…', danger: true, onSelect: () => onFolderAction({ kind: 'delete', folderId: f.id }) },
           ])}>
           <span className="tl-side-name">{f.name}</span>
         </button></li>)}</ul>}

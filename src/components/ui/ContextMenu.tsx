@@ -1,9 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Tick02Icon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 
 export type MenuItem =
-  | { label: string; onSelect: () => void; disabled?: boolean; checked?: boolean; indent?: boolean }
+  | { label: string; onSelect: () => void; disabled?: boolean; checked?: boolean; indent?: boolean; danger?: boolean }
   | { heading: string }
   | 'separator';
 type Open = { x: number; y: number; label: string; items: MenuItem[]; returnFocus: HTMLElement | null };
@@ -56,13 +57,14 @@ function ContextMenu({ x, y, label, items, onClose }: Open & { onClose: () => vo
     addEventListener('blur', gone); addEventListener('resize', gone);
     return () => { document.removeEventListener('pointerdown', away, true); removeEventListener('blur', gone); removeEventListener('resize', gone); };
   }, [x, y, onClose]);
-  return <div ref={root} role="menu" aria-label={label} className="ui-menu-content tl-context-menu" style={pos}
+  // On the page itself: inside a card, the cards after it would be drawn over the menu.
+  return createPortal(<div ref={root} role="menu" aria-label={label} className="ui-menu-content tl-context-menu" style={pos}
     // Menu keys stop here: the sidebar and row lists have their own arrow handlers.
     onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); onClose(); } else arrowFocus(e, '[role^="menuitem"]'); }}
     onContextMenu={e => e.preventDefault()}>
     {items.map((item, i) => item === 'separator' ? <span key={i} className="ui-menu-rule" role="separator" />
       : 'heading' in item ? <span key={i} className="ui-menu-heading">{item.heading}</span>
       : <button key={i} type="button" tabIndex={-1} disabled={item.disabled} role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked}
-        className={item.indent ? 'tl-menu-indent' : undefined} onClick={() => { onClose(); item.onSelect(); }}>{item.label}{item.checked && <span aria-hidden><Icon icon={Tick02Icon} size={14} /></span>}</button>)}
-  </div>;
+        className={item.danger ? 'ui-menu-danger' : item.indent ? 'tl-menu-indent' : undefined} onClick={() => { onClose(); item.onSelect(); }}>{item.label}{item.checked && <span aria-hidden><Icon icon={Tick02Icon} size={14} /></span>}</button>)}
+  </div>, document.body);
 }
