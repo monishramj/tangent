@@ -167,6 +167,11 @@ describe("cue sheets", () => {
     },
   );
 
+  it("reads a sheet with Windows line endings the same way", () => {
+    const sheet = cacheMotion.replace(/\r\n/g, "\n");
+    expect(parseFilm(sheet.replace(/\n/g, "\r\n"))).toEqual(parseFilm(sheet));
+  });
+
   it("rejects cue-sheet SVG injection", () => {
     const film = parseFilm(
       'line unsafe #FFFFFF "M0 0 L10 10<script>"\nbar unsafe 0 0 10 10 #nonhex',
