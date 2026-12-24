@@ -104,18 +104,20 @@ The converter limits model CPU threads to one; first use may download weights.
 The adapter writes unique `tangent-<uuid>.wav` files directly in the OS temp
 folder, then uses `convertFileSrc` for playback. Tauri must enable the
 `protocol-asset` Cargo feature and `app.security.assetProtocol` with a scope of
-`$TEMP/tangent-*.wav` (configured in this repo). Temp audio lasts until OS
-cleanup; session-owned cleanup/persistent audio caching is deferred.
+`$TEMP/tangent-*.wav` (configured in this repo). The app removes the file once
+the scene is saved with the video; day-old leftovers go at the next start.
 
-The Rust `sidecar_call` IPC accepts optional `timeoutMs` (default 300000).
-The response timeout starts after the serialized request is sent, excluding
-queue wait and process spawn. A timeout or transport error kills/resets the
-connection so a subsequent request cannot receive a stale response. Blocking
-work runs on Tauri's blocking pool. `ping` uses its own lazy sidecar process,
-so long ingest/TTS calls do not block it; it checks that separate connection,
-not whether the generation worker is idle. Work requests remain serial.
-Aborting a session stops consumption promptly; an already dispatched IPC call
-continues until completion/timeout and may leave a temp WAV.
+The Rust `sidecar_call` IPC accepts optional `timeoutMs` (default 300000): the
+longest silence, not counting queue wait, spawn or time asleep. A progress line
+(`{"id", "progress"}`, sent by `ingest_pdf`, `tts_align` and `tts_warm`) starts
+it anew. A sidecar that dies, goes silent or answers nonsense is replaced once
+and asked again; the second failure is an error starting `sidecar stopped working`.
+
+There are three processes, each serial: `voice` (`tts_*`), `reader`
+(`ingest_pdf`, background priority) and `quick` (everything else). Cancelling
+ends the process for `voice` and `reader`; `quick` work just finishes.
+While a video is being made the app keeps the file named by `TANGENT_MAKING_FILE`;
+the reader then frees its models between pieces and waits.
 
 `TANGENT_SIDECAR_DIR` overrides the uv project directory. Debug builds otherwise
 use `CARGO_MANIFEST_DIR/../sidecar`. Release builds without an override return

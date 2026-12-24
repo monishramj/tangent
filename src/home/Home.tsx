@@ -6,7 +6,9 @@ import useKeybinds from '@/hooks/useKeybinds';
 import { open } from '@tauri-apps/plugin-dialog';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import LibraryView, { type LibraryScope, type MoveTarget } from './LibraryView';
-import { FolderDialog, Sidebar, isSourceDrag, type CourseNode, type FolderAction } from './Shell';
+import { FolderDialog, Sidebar, isSourceDrag, type CourseNode, type FolderAction, type JobAction } from './Shell';
+import { JobsShown } from './VideoList';
+import { sourceOf, videoJobs, type VideoJobs } from '../pipeline/jobs';
 import { courseMap, coursePlaylist } from './course';
 import { courseDrawing } from './drawings';
 import { forgetThumb, prepareThumbs } from '../media/thumbs';
@@ -30,10 +32,14 @@ export type LibraryRoute = { s: 'settings' } | { s: 'home' } | { s: 'folder'; fo
 export type CourseLessons = (pdfPath: string) => { course: string; videos: VideoBundle[] };
 const isTauri = () => '__TAURI_INTERNALS__' in window;
 
-export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store = tauriVideoStore, jsonStore = tauriJsonStore, provider = selectedProvider, route: controlledRoute, onNavigate, active = true, lessonsRef }: {
-  onStart?: (ids: string[], ir: IR, meta: StartMeta, extras?: ExtraSource[]) => void; onOpenVideo?: (video: VideoBundle) => void;
+export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store = tauriVideoStore, jsonStore = tauriJsonStore, provider = selectedProvider, route: controlledRoute, onNavigate, active = true, lessonsRef, jobs: owner }: {
+  onStart?: (ids: string[], ir: IR, meta: StartMeta, extras?: ExtraSource[]) => void | Promise<void>; onOpenVideo?: (video: VideoBundle) => void;
   store?: VideoStore; jsonStore?: JsonStore; provider?: LLMProvider; route?: LibraryRoute; onNavigate?: (route: LibraryRoute) => void; active?: boolean; lessonsRef?: RefObject<CourseLessons | null>;
+  /** The app's one owner of videos being made. */
+  jobs?: VideoJobs;
 }) {
+  const [jobs] = useState(() => owner ?? videoJobs({ store: jsonStore, videoStore: store, provider }));
+  const making = useSyncExternalStore(jobs.subscribe, jobs.snapshot);
   const [localRoute, setLocalRoute] = useState<LibraryRoute>({ s: 'home' });
   const route = controlledRoute ?? localRoute;
   const navigate = onNavigate ?? setLocalRoute;
@@ -130,9 +136,11 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     void unlisten.catch(e => setError(`Couldn't listen for dropped files. ${plainError(e)}`));
     return () => { void unlisten.then(fn => fn(), () => {}); };
   }, []);
+  // A video joins the list with its first scene, and changes when it stops, goes on or is done.
+  const jobsKey = making.map(j => `${j.id}${j.state}${j.made > 0}`).join();
   useEffect(() => {
     if (active && ready) void store.list().then(bundles => setVideos(recentVideos(bundles))).catch(e => setError(plainError(e)));
-  }, [active, ready, store]);
+  }, [active, ready, store, jobsKey]);
   // Film pictures are drawn while the library is on screen, never beside a playing video.
   useEffect(() => {
     if (!active || !ready || !videos.length) return;
@@ -162,9 +170,20 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     choosePdfs: choose,
   }, active);
   const openVideo = async (video: VideoBundle) => {
-    try { onOpenVideo(await store.load(video.id)); } catch (e) { setError(`Couldn't open the saved video. ${plainError(e)}`); }
+    try { onOpenVideo(making.some(j => j.id === video.id) ? video : await store.load(video.id)); } catch (e) { setError(`Couldn't open the saved video. ${plainError(e)}`); }
   };
-  const removeVideo = async (id: string) => { await store.remove(id); forgetThumb(id, jsonStore); setVideos(current => current.filter(v => v.id !== id)); };
+  const removeVideo = async (id: string) => {
+    await jobs.discard(id); // still being made: ends first, so nothing is written behind the deletion
+    await store.remove(id);
+    forgetThumb(id, jsonStore);
+    for (const doc of ['threads', 'checks']) void jsonStore.remove(`${doc}-${id}`).catch(() => {});
+    setVideos(current => current.filter(v => v.id !== id));
+  };
+  const onJob = (action: JobAction, id: string) => {
+    const job = making.find(j => j.id === id)!;
+    if (action === 'open') onOpenVideo({ id, title: job.title, createdAt: job.createdAt, complete: false, scenes: [], source: sourceOf(job) });
+    else void (async () => { await jobs[action](id); })().catch(e => setError(plainError(e)));
+  };
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true });
   const countIn = (ids: Set<string>) => library.sources.filter(s => s.folderId && ids.has(s.folderId)).length;
   const courses = library.folders.filter(f => !f.parentId).sort(byName).map(c => ({
@@ -185,7 +204,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     const titles = parts.flatMap(p => p.sectionIds.map(id => p.sections.find(s => s.id === id)?.title ?? id));
     const [first, ...rest] = parts.map(({ sections: _, ...p }) => p);
     const meta = { pdfPath: first.pdfPath, title: multiTitle(titles), detail };
-    if (rest.length) onStart(first.sectionIds, first.ir, meta, rest); else onStart(first.sectionIds, first.ir, meta);
+    return rest.length ? onStart(first.sectionIds, first.ir, meta, rest) : onStart(first.sectionIds, first.ir, meta);
   };
   const setDetailSaved = (value: DetailLevel) => { setDetail(value); void jsonStore.write('video-detail', value).catch(e => setError(plainError(e))); };
   // Sections are stable once read, so the course map is only rebuilt when a file or a video changes.
@@ -226,11 +245,11 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     const gone = library.sources.find(s => s.id === id);
     if (!gone) return;
     // Videos belong to their PDF; leaving them would also bring the source back on the next launch (bundle recovery).
-    const owned = (await store.list()).filter(v => v.source.pdfPath === gone.pdfPath);
-    for (const v of owned) { await store.remove(v.id); forgetThumb(v.id, jsonStore); }
+    queue.remove(gone.pdfPath);
+    const owned = new Set([...making.filter(j => j.parts[0].pdfPath === gone.pdfPath), ...(await store.list()).filter(v => v.source.pdfPath === gone.pdfPath)].map(v => v.id));
+    for (const id of owned) await removeVideo(id);
     await update(current => removeSource(current, id));
     await irCache(jsonStore).remove(id).catch(() => {});
-    setVideos(current => current.filter(v => v.source.pdfPath !== gone.pdfPath));
   };
   const moveTo = (id: string, target: string | null) => update(current => moveSource(current, id, target)).catch(e => setError(plainError(e)));
   const sourceVideos = useMemo(() => recentVideos(videos, new Set([source?.pdfPath ?? ''])), [videos, source?.pdfPath]);
@@ -244,7 +263,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       loading={loading} progress={progress} error={error || (job?.status === 'failed' ? job.error : '')} cleanupPending={job?.status === 'tidying'} warning={job?.warning} onRetryCleanup={job?.status === 'failed' || job?.warning ? () => { queue.enqueue(source.pdfPath, true); } : undefined} preparation={job}
       onOpenVideo={v => void openVideo(v)} onDeleteVideo={removeVideo}
       passages={content && (isOfficeSource(source.pdfPath) || isPhotoSource(source.pdfPath)) ? sectionsPassages(content.ir, content.sections.map(s => s.id)) : undefined}
-      onGenerate={(ids, detail) => startPicks([{ sourceId: source.id, sectionIds: ids }], detail)} />
+      onGenerate={(ids, detail) => { void (async () => { await startPicks([{ sourceId: source.id, sectionIds: ids }], detail); })().catch(e => setError(`Couldn't make the video. ${plainError(e)}`)); }} />
     : <LibraryView scope={scope}
       folders={scope.kind === 'course' ? courses.find(c => c.id === scope.id)?.folders : scope.kind === 'home' ? recentCourses() : undefined}
       appearances={appearances} pendingSources={pendingSources} studySources={inFolder}
@@ -261,7 +280,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       onMoveSource={(id, target) => update(current => moveSource(current, id, target))} onDeleteSource={deleteSource}
       loading={!ready && !error ? 'Opening your library…' : ''} error={error} onRetry={error ? () => { setError(''); if (!ready) setLoadAttempt(n => n + 1); } : undefined} />;
   const dropFiles = route.s !== 'settings';
-  return <div className="tl-app">
+  return <JobsShown value={making}><div className="tl-app">
     {photoImport && <PhotoConfirm count={photoImport.filter(isPhotoSource).length} onCancel={() => setPhotoImport(null)} onConfirm={() => { const paths = photoImport; setPhotoImport(null); void importPaths(paths, true); }} />}
     {dialog && (dialog.kind === 'create' || dialogFolder) && <FolderDialog key={JSON.stringify(dialog)} action={dialog} name={dialogFolder?.name} isCourse={dialog.kind === 'create' ? !dialog.parentId : !dialogFolder?.parentId} onClose={() => setDialog(null)}
       onCreate={async (name, emoji) => {
@@ -276,7 +295,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
         if (folder && (folder.id === gone.id || folder.parentId === gone.id)) { if (gone.parentId) openFolder(gone.parentId); else home(); }
       }} />}
     <Sidebar courses={courses} active={route.s === 'settings' ? 'settings' : folder ? folder.id : 'home'}
-      reading={reading && readingSource ? { name: readingSource.name, label: reading.progress?.label ?? preparationLabel(reading), onOpen: () => navigate({ s: 'source', sourceId: readingSource.id }) } : undefined}
+      reading={reading && readingSource ? { name: readingSource.name, label: reading.progress?.label ?? preparationLabel(reading), onOpen: () => navigate({ s: 'source', sourceId: readingSource.id }) } : undefined} jobs={making} onJob={onJob}
       onHome={home} onOpenFolder={openFolder} onSettings={() => navigate({ s: 'settings' })} onFolderAction={setDialog} onDropSource={moveTo} />
     <main className="tl-main" data-testid={dropFiles ? 'dropzone' : undefined}
       onDragOver={dropFiles ? e => { if (isSourceDrag(e)) return; e.preventDefault(); setFileOver(true); } : undefined}
@@ -287,5 +306,5 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     </main>
     <input ref={fileInput} type="file" multiple accept=".jpg,.jpeg,.png,.heic,.webp,application/pdf,.pdf,.pptx,.docx,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden
       onChange={e => { void importPaths(Array.from(e.target.files ?? []).map(file => (file as File & { path?: string }).path ?? file.name)); e.target.value = ''; }} />
-  </div>;
+  </div></JobsShown>;
 }

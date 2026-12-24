@@ -5,6 +5,8 @@ import TextField from '@/components/ui/TextField';
 import { arrowFocus, useContextMenu } from '@/components/ui/ContextMenu';
 import { plainError } from '../plainError';
 import logo from '../../assets/tangent-icon.png';
+import type { Job } from '../pipeline/jobs';
+import { jobLabel } from './VideoList';
 import { CourseDrawing, courseDrawing, drawingLabel, drawings, Stickman, type Drawing } from './drawings';
 
 /** dataTransfer type for a PDF row dragged onto a course or folder. */
@@ -15,6 +17,8 @@ export const isSourceDrag = (e: DragEvent) => Array.from(e.dataTransfer?.types ?
 export type CourseNode = { id: string; name: string; emoji: string; folders: { id: string; name: string }[] };
 /** The book being read right now, for the stickman in the sidebar. */
 export type ReadingNow = { name: string; label: string; onOpen: () => void };
+/** What the user can do with a video that is being made, waiting or paused. */
+export type JobAction = 'open' | 'stop' | 'resume' | 'startAgain' | 'remove';
 export type FolderAction = { kind: 'create'; parentId: string | null } | { kind: 'rename' | 'delete'; folderId: string };
 type Mutation = void | Promise<void>;
 
@@ -29,14 +33,15 @@ export function useSourceDrop(onDrop: (sourceId: string, folderId: string | null
   });
 }
 
-export function Sidebar({ courses, active, reading, onHome, onOpenFolder, onSettings, onFolderAction, onDropSource }: {
-  courses: CourseNode[]; active: string; reading?: ReadingNow;
+export function Sidebar({ courses, active, reading, jobs = [], onJob = () => {}, onHome, onOpenFolder, onSettings, onFolderAction, onDropSource }: {
+  courses: CourseNode[]; active: string; reading?: ReadingNow; jobs?: Job[]; onJob?: (action: JobAction, id: string) => void;
   onHome: () => void; onOpenFolder: (id: string) => void; onSettings: () => void;
   onFolderAction: (action: FolderAction) => void; onDropSource: (sourceId: string, folderId: string | null) => Mutation;
 }) {
   const { show, menu } = useContextMenu();
   const drop = useSourceDrop(onDropSource);
   const current = (key: string) => active === key ? 'page' as const : undefined;
+  const making = jobs.find(j => j.state === 'making');
   return <nav className="tl-sidebar" aria-label="Library" onKeyDown={e => arrowFocus(e, '.tl-side-item')}>
     <div className="tl-side-brand"><img src={logo} alt="" />tangent</div>
     <button className="tl-side-item" aria-current={current('home')} onClick={onHome} {...drop('home', null)}><Icon icon={Home01Icon} size={19} /><span className="tl-side-name">Home</span></button>
@@ -60,7 +65,14 @@ export function Sidebar({ courses, active, reading, onHome, onOpenFolder, onSett
         </button></li>)}</ul>}
     </li>)}</ul> : <p className="tl-side-empty">No courses yet. Add one for each class.</p>}
     <div className="tl-side-foot">
-      {reading && <button className="tl-side-reading" onClick={reading.onOpen}><Stickman height={44} /><span><b>Reading {reading.name}</b>{reading.label}</span></button>}
+      {jobs.length > 0 && <ul className="tl-side-jobs" aria-label="Videos being made">{[...(making ? [making] : []), ...jobs.filter(j => j !== making)].map(j => <li key={j.id}>
+        <button className="tl-side-reading" onClick={() => onJob('open', j.id)}>{j === making && <Stickman height={44} />}<span><b>{j.title}</b>{j.state === 'paused' && j.reason || jobLabel(j)}</span></button>
+        <span className="tl-side-job-actions">
+          {j.state === 'making' && <button aria-label={`Stop making ${j.title}`} onClick={() => onJob('stop', j.id)}>Stop</button>}
+          {j.state === 'paused' && <button aria-label={`${j.lost ? 'Start again with' : 'Continue'} ${j.title}`} onClick={() => onJob(j.lost ? 'startAgain' : 'resume', j.id)}>{j.lost ? 'Start again' : 'Continue'}</button>}
+          {j.state !== 'making' && <button aria-label={`Remove ${j.title}`} onClick={() => onJob('remove', j.id)}>Remove</button>}
+        </span></li>)}</ul>}
+      {reading && <button className="tl-side-reading" onClick={reading.onOpen}>{!making && <Stickman height={44} />}<span><b>Reading {reading.name}</b>{reading.label}</span></button>}
       <button className="tl-side-item" aria-current={current('settings')} onClick={onSettings}><Icon icon={PreferenceHorizontalIcon} size={19} /><span className="tl-side-name">Settings</span></button>
     </div>
     {menu}
