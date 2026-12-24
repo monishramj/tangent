@@ -24,7 +24,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Scene N plays while N+1 generates. Time-to-first-frame ≈ one scene's generation (~10–20 s target).
 - Invariant: per-scene generation (script → TTS → align → DSL → compile) < scene playback time. Keep ≥1 scene of buffer; show a buffering state if starved.
 - Script generation is two Sonnet calls: an opening of exactly 3 beats plus a short remaining outline, then the rest with the accepted opening text as context. Scene 1 TTS/DSL overlaps the second call; later groups append without changing the first scene.
-- Both parts use the same speech and numeric gates. A lexical join guard repairs/cuts repeated definitions or explanatory sentences; it cannot recognize every paraphrase. Part 2 transport failures retry once, then emit an ordered error so the saved video is Partial and already playing scenes remain usable.
+- Both parts use the same speech and numeric gates. A lexical join guard repairs/cuts repeated definitions or explanatory sentences; it cannot recognize every paraphrase. Part 2 transport failures retry once; then that scene is skipped in its place and the scenes already playing stay usable. The unfinished video can be continued.
 - Dev logs stamp `script-part-1-start/ready`, `script-part-2-start/ready/failed`, and `first-scene-ready` with elapsed milliseconds from script start. These measure generation readiness, not the first audible frame.
 - Parallelize: TTS for beat k runs while the DSL for beat k−1 is generated/compiled.
 

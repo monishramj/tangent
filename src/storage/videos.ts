@@ -54,35 +54,10 @@ export function fakeVideoStore(seed: VideoBundle[] = []): VideoStore & { bundles
 
 export const videoDuration = (b: VideoBundle) => b.scenes.reduce((n, s) => n + s.durationSec, 0);
 
-type SceneEvent = Extract<PipelineEvent, { type: "scene" }>;
+export type SceneEvent = Extract<PipelineEvent, { type: "scene" }>;
 
-/**
- * Tee a pipeline stream into the store: save after every scene (so a partial watch survives),
- * mark complete only if the stream ends cleanly with no scene errors. Save failures never break playback.
- */
-export function recordStream(stream: AsyncIterable<PipelineEvent>, meta: { id?: string; title: string; source: VideoBundle["source"]; detail?: DetailLevel }, store: VideoStore = tauriVideoStore, onError: (e: unknown) => void = () => {}): AsyncIterable<PipelineEvent> {
-  const bundle: VideoBundle = { id: meta.id ?? `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, title: meta.title, detail: meta.detail, createdAt: Date.now(), complete: false, source: meta.source, scenes: [] };
-  let chain: Promise<unknown> = Promise.resolve();
-  const persist = () => { const snap = structuredClone(bundle); chain = chain.then(() => store.save(snap)).catch(onError); return chain; };
-  return (async function* () {
-    let clean = true;
-    let finished = false;
-    try {
-      for await (const ev of stream) {
-        if (ev.type === "scene") {
-          const e: SceneEvent = ev;
-          bundle.scenes.push({ sceneId: e.sceneId, scene: e.scene, timeline: e.timeline, audioFile: e.wavPath, durationSec: e.timeline.totalSec, ...(e.film ? { film: e.film } : {}), ...(e.factCheck ? { factCheck: e.factCheck } : {}), ...(e.passages ? { passages: e.passages } : {}), ...(e.passageIds ? { passageIds: e.passageIds } : {}), ...(e.sourceIds?.length ? { sourceIds: e.sourceIds } : {}) });
-          void persist();
-        } else if (ev.type === "checkpoints") { bundle.checkpoints = ev.items; void persist(); }
-        else clean = false;
-        yield ev;
-      }
-      finished = true;
-    } finally {
-      if (finished && clean && bundle.scenes.length) { bundle.complete = true; void persist(); }
-    }
-  })();
-}
+export const storedScene = (e: SceneEvent): StoredScene => ({ sceneId: e.sceneId, scene: e.scene, timeline: e.timeline, audioFile: e.wavPath, durationSec: e.timeline.totalSec, ...(e.film ? { film: e.film } : {}), ...(e.factCheck ? { factCheck: e.factCheck } : {}), ...(e.passages ? { passages: e.passages } : {}), ...(e.passageIds ? { passageIds: e.passageIds } : {}), ...(e.sourceIds?.length ? { sourceIds: e.sourceIds } : {}) });
+export const sceneEvent = (s: StoredScene): SceneEvent => ({ type: "scene", sceneId: s.sceneId, scene: s.scene, timeline: s.timeline, wavPath: s.audioFile, generationMs: 0, ...(s.film ? { film: s.film } : {}), ...(s.factCheck ? { factCheck: s.factCheck } : {}), ...(s.passages ? { passages: s.passages } : {}), ...(s.passageIds ? { passageIds: s.passageIds } : {}), ...(s.sourceIds?.length ? { sourceIds: s.sourceIds } : {}) });
 
 /** Checkpoints count the scenes that were planned. Where one was never made, move them to the scenes that are here. */
 function checkpointsIn({ scenes, checkpoints }: VideoBundle) {
@@ -107,7 +82,7 @@ export async function* replayStream(b: VideoBundle, gifSearch?: GifSearch | null
         ]);
       } finally { clearTimeout(timer); }
     }
-    yield { type: "scene", sceneId: s.sceneId, scene, timeline: s.timeline, wavPath: s.audioFile, generationMs: 0, ...(s.film ? { film: s.film } : {}), ...(s.factCheck ? { factCheck: s.factCheck } : {}), ...(s.passages ? { passages: s.passages } : {}), ...(s.passageIds ? { passageIds: s.passageIds } : {}), ...(s.sourceIds?.length ? { sourceIds: s.sourceIds } : {}) };
+    yield { ...sceneEvent(s), scene };
   }
   const items = checkpointsIn(b);
   if (items?.length) yield { type: "checkpoints", items };

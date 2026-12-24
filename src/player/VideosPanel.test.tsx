@@ -22,18 +22,6 @@ it("marks the one playing, says what was watched, and opens another", async () =
   expect((await screen.findByRole("alert")).textContent).toContain("Couldn't open the saved video");
 });
 
-it("asks before leaving a video that is still being made", () => {
-  const onOpen = vi.fn().mockResolvedValue(undefined);
-  render(<VideosPanel course="Statistics" videos={videos} making onOpen={onOpen} />);
-  fireEvent.click(screen.getByRole("button", { name: /Video a/ }));
-  expect(onOpen).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Stay" }));
-  expect(screen.queryByRole("alertdialog")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /Video a/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Open it" }));
-  expect(onOpen).toHaveBeenCalledWith(videos[0]);
-});
-
 it("says where videos will show up when there are none", () => {
   render(<VideosPanel course="Statistics" videos={[]} onOpen={vi.fn()} />);
   expect(screen.getByText(/listed here/)).toBeTruthy();
