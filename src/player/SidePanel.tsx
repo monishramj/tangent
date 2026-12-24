@@ -100,7 +100,7 @@ export default function SidePanel(p: Props) {
       }} />
     <div role="dialog" aria-label="Side panel" className="flex size-full flex-col overflow-hidden border-l border-line bg-surface">
       <header className="flex items-center gap-4 border-b border-line py-3 pr-3 pl-4.5">
-        <div role="tablist" aria-label="Side panel" className="tl-tabs m-0 gap-4" onKeyDown={moveTab}>{tabs.map(([value, label]) =>
+        <div role="tablist" aria-label="Side panel" className="tl-tabs" onKeyDown={moveTab}>{tabs.map(([value, label]) =>
           <button key={value} type="button" role="tab" aria-selected={p.tab === value} tabIndex={p.tab === value ? 0 : -1} onClick={() => p.onTab(value)}>{label}</button>)}</div>
         <button type="button" aria-label="Close panel" onClick={p.onClose} className="ml-auto grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon={Cancel01Icon} size={18} /></button>
       </header>
