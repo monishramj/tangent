@@ -101,7 +101,8 @@ it("gives every spoken token a time, also those the aligner skipped", () => {
 describe("film script", () => {
   it("preserves the film duration while shortening the opening", () => {
     expect(rampSceneSeconds(195, "25,25,35,50", 65, 14)).toEqual([25, 25, 35, 50, 60]);
-    expect(rampSceneSeconds(65, "25,25,35,50", 65, 14)).toEqual([25, 25, 15]);
+    expect(rampSceneSeconds(65, "25,25,35,50", 65, 14)).toEqual([33, 32]); // too short for a 25 s opening
+    expect(rampSceneSeconds(130, "25,25,35,50", 65, 14)).toEqual([25, 25, 35, 45]);
     expect(rampSceneSeconds(65, "", 65, 14)).toEqual([]);
     expect(rampSceneSeconds(65, "25,-1", 65, 14)).toEqual([]);
     expect(rampSceneSeconds(195, "25,25,35,50", 65, 2)).toEqual([25, 170]);
@@ -153,6 +154,18 @@ describe("film finishing", () => {
       tools: { ...clean, frames }, provider: { complete }, source: timing.says[0], review: true, reviewBudgetMs: () => 0 })).sheet).toBe(sheet);
     expect(frames).not.toHaveBeenCalled();
     expect(complete).not.toHaveBeenCalled();
+  });
+
+  it("drops a small repair when the scene is needed, but waits for a broken one", async () => {
+    const run = async (note: string, budget: number) => {
+      const complete = vi.fn(async () => "");
+      await finishFilm({ cues: { sheet, prompt: "" }, art, timing, beats, tools: { ...clean, inspect: async () => [note] },
+        provider: { complete }, source: timing.says[0], review: false, reviewBudgetMs: () => budget, localEdits: true }).catch(() => {}); // a tiny sheet that stays broken is refused
+      return complete.mock.calls.length;
+    };
+    expect(await run("a overlaps b (1–2 s, 4 frames)", 0)).toBe(0);
+    expect(await run("a overlaps b (1–2 s, 4 frames)", 60_000)).toBe(1);
+    expect(await run("unknown target: 1 end put a c", 0)).toBe(1);
   });
 });
 
