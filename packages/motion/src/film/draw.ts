@@ -1,4 +1,5 @@
 import type { Pair } from "./art";
+import { edgeFade, FADE_STEPS } from "./audit";
 import {
   BACKGROUND as BG,
   CHALK_PAD as PAD,
@@ -575,22 +576,23 @@ export function createDraw(
     if (item.kind === "plot") {
       const primary = item.axes!,
         evaluate = functionAt(item, time);
+      const way = item.b < item.a ? -1 : 1; // a curve may be drawn leftwards
       let rightEdge = lerp(item.a, item.b, reveal);
       if (item.wth && by[item.wth]?.kind === "dot") {
         const e0 = item.events.find((end) => end.verb === "show");
-        let gradient = item.a;
+        let gradient = way * item.a;
         for (
           let halfLength = e0 ? e0.at : time;
           halfLength < time;
           halfLength += 0.1
         )
-          gradient = Math.max(gradient, dotValue(by[item.wth], halfLength));
-        rightEdge = Math.min(
-          item.b,
-          Math.max(gradient, dotValue(by[item.wth], time)),
+          gradient = Math.max(gradient, way * dotValue(by[item.wth], halfLength));
+        rightEdge = way * Math.min(
+          way * item.b,
+          Math.max(gradient, way * dotValue(by[item.wth], time)),
         );
       }
-      if (rightEdge <= item.a) return;
+      if (way * (rightEdge - item.a) <= 0) return;
       const points: Pair[] = [];
       for (let i = 0; i <= 110; i++) {
         const input = lerp(item.a, rightEdge, i / 110),
@@ -745,6 +747,7 @@ export function createDraw(
   ]);
   function drawItem(item: LiveItem, time: number, front = false) {
     const state = pose(item, time);
+    if (state.opacity > 0.001) state.opacity = cl(state.opacity) * edgeFade(item, state, nearby, time);
     if (state.opacity <= 0.001) return;
     variant =
       shimmer > 0
@@ -871,9 +874,11 @@ export function createDraw(
       );
     ctx.restore();
   }
+  let nearby: Camera[] = [];
   function draw(time: number) {
     const camera = camAt(time),
       scale = canvas.width / 1600;
+    nearby = FADE_STEPS.map((step) => camAt(time + step));
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.fillStyle = BG;

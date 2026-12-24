@@ -305,6 +305,37 @@ STEPS
     expect(film.cameraAt(6)).toEqual(camera);
   });
 
+  it("draws a curve whose range runs leftwards", async () => {
+    const draws = async (range: string) => {
+      const film = mount(`axes ax 800 760 900 650 -2 2 0 4\nplot arm ax "x^2" ${range}\nSTEPS\n1 Start show arm`);
+      await film.ready;
+      const context = document.createElement("canvas").getContext("2d")!;
+      vi.mocked(context.fill).mockClear();
+      film.draw(4);
+      return vi.mocked(context.fill).mock.calls.length;
+    };
+    expect(await draws("0 -2")).toBe(await draws("0 2"));
+    expect(await draws("0 -2")).toBeGreaterThan(0);
+  });
+
+  it("fades a label out before a moving camera cuts it in half", async () => {
+    const film = mount(
+      'axes ax 600 760 900 650 -2 2 0 4\nlabel name 400 180 48 "Curve"\nSTEPS\n1 Start cam 600 450 1\n1 Start show name\n1 finish cam 600 620 1.7', "", timing, undefined, false, 0);
+    await film.ready;
+    const drawn: { alpha: number; top: number }[] = [];
+    const context = document.createElement("canvas").getContext("2d")!;
+    texts.mockImplementation(() => {
+      const camera = film.cameraAt(now);
+      drawn.push({ alpha: context.globalAlpha, top: (156 - camera.y) * camera.z + 450 });
+    });
+    let now = 2;
+    for (; now < 6; now += 0.05) film.draw(now);
+    expect(drawn[0].alpha).toBe(1);
+    expect(drawn.some(({ alpha }) => alpha > 0 && alpha < 1)).toBe(true);
+    expect(drawn.every(({ alpha, top }) => alpha < 0.05 || top > -28)).toBe(true);
+    texts.mockReset();
+  });
+
   it("audits overlap, cut-off labels and small or wide equations", async () => {
     const film = mount(
       `
