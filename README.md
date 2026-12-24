@@ -6,7 +6,7 @@
 
 Turn a textbook section into a narrated, animated video. Pause it any time and ask a question.
 
-[![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue.svg)](LICENSE)
+[![License: PolyForm Shield](https://img.shields.io/badge/license-PolyForm%20Shield-blue.svg)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/monishramj/tangent?include_prereleases&label=release)](https://github.com/monishramj/tangent/releases)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 ![Status](https://img.shields.io/badge/status-beta-orange)
@@ -84,6 +84,6 @@ Built on [Docling](https://github.com/docling-project/docling), [Caramel-2](http
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE) © 2026 Monish Ramesh J
+[PolyForm Shield 1.0.0](LICENSE) © 2026 Monish Ramesh J
 
-You can read, use, change and share Tangent for any noncommercial purpose, including at school. You can't sell it or use it to make money. For a commercial license, open an issue. Parts made by others keep their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Versions published up to commit `5a73c00` were released under MIT.
+You can read, use, change and share Tangent for free, including at school and inside your company. You can't use it to offer a product that competes with Tangent, such as a renamed copy, whether paid or free. Parts made by others keep their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Versions published up to commit `5a73c00` were released under MIT.
