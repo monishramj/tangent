@@ -30,7 +30,7 @@ export default function Checks({ checkpoints, status, active, onOpen, isReady, o
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-end justify-between gap-3 px-4 pt-1 pb-3">
         <div>
-          <p className="text-xs font-semibold tracking-[0.16em] text-subtle uppercase">Score</p>
+          <p className="text-xs font-semibold text-subtle">Score</p>
           <p className="flex items-baseline gap-1 text-fg tabular-nums" aria-label={`${right} of ${checkpoints.length} right`}>
             <Counter value={right} fontSize={32} fontWeight={800} textColor="var(--fg)" intro={false} motionBlur={false} fade={0.2} />
             <span className="text-lg font-semibold text-subtle">/ {checkpoints.length}</span>
@@ -46,7 +46,7 @@ export default function Checks({ checkpoints, status, active, onOpen, isReady, o
       <div aria-label="Checks" role="navigation" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {[...groups.entries()].map(([scene, items]) => (
           <section key={scene} aria-label={`After scene ${scene + 1}`} className="border-t border-line pt-2 pb-1">
-            <h3 className="px-1 pb-1 text-xs font-semibold tracking-[0.12em] text-subtle uppercase">After scene {scene + 1}</h3>
+            <h3 className="px-1 pb-1 text-xs font-semibold text-subtle">After scene {scene + 1}</h3>
             <ol className="flex flex-col">
               {items.map(({ cp, n }) => {
                 const s = status[cp.id] ?? "upcoming", ok = isReady(cp);

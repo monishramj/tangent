@@ -1,7 +1,7 @@
 import { readWatchProgress, saveWatchProgress, WATCHED_FRACTION } from "../storage/watchProgress";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { ArrowLeft02Icon, BookOpen01Icon, BubbleChatIcon, CheckListIcon, ClosedCaptionIcon, FullScreenIcon, GoBackward10SecIcon, GoForward10SecIcon, PauseIcon, PlayIcon, TextAlignLeftIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { ArrowLeft02Icon, BookOpen01Icon, BubbleChatIcon, CheckListIcon, ClosedCaptionIcon, FullScreenIcon, GoBackward10SecIcon, GoForward10SecIcon, PauseIcon, PlayIcon, PlayListIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import useKeybinds from "@/hooks/useKeybinds";
 import { syncMenu } from "@/menu";
 import Menu from "@/components/ui/Menu";
@@ -47,7 +47,8 @@ import "./seek.css";
 type StreamedScene = Extract<PipelineEvent, { type: "scene" }>;
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-const iconBtn = "relative grid size-10 shrink-0 place-items-center rounded-full text-fg/80 transition-colors hover:bg-fg/15 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent aria-pressed:bg-fg/15 aria-pressed:text-fg aria-expanded:bg-fg/15";
+const textBtn = "round flex h-10 shrink-0 items-center gap-2 rounded-full px-3 text-sm font-semibold whitespace-nowrap text-fg transition-colors hover:bg-surface-2 aria-pressed:bg-surface-2";
+const iconBtn = "relative grid size-10 shrink-0 place-items-center rounded-full text-fg/80 transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent aria-pressed:text-fg aria-expanded:bg-surface-2";
 // Absolute filesystem paths (sidecar WAVs, saved bundles) go through the asset protocol; URLs pass through.
 const audioSrc = (p: string) => p.startsWith("/") && "__TAURI_INTERNALS__" in window ? convertFileSrc(p) : p;
 const CC_KEY = "tangent.cc";
@@ -80,9 +81,12 @@ export type PlayerProps = {
   textbook?: TextbookSource;
   /** More than one source: the textbook panel follows the beat's source. */
   followSources?: FollowSource[];
+  /** The course's videos, listed in the side panel. */
+  videos?: ReactNode;
+  initialTab?: Tab;
 };
 
-export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, onRetry, onBack, autoPlay = false, initialError, textbook, followSources, trackWatch = false }: PlayerProps) {
+export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, onRetry, onBack, autoPlay = false, initialError, textbook, followSources, trackWatch = false, videos, initialTab }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
@@ -93,7 +97,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [done, setDone] = useState(false);
   const generationPercent = useGenerationPercent(progress, done);
-  const [tab, setTab] = useState<Tab | null>(null);
+  const [tab, setTab] = useState<Tab | null>(initialTab ?? null);
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
   const [activeCp, setActiveCp] = useState<Checkpoint | null>(null);
   const [cpResults, setCpResults] = useState<Record<string, CheckpointResult>>({});
@@ -399,7 +403,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     const nearCps = checkpoints.filter(c => { const at = cpTime(c); return at !== undefined && Math.abs(at / barDuration * r.width - x) < 8; });
     const nearCp = nearCps[0];
     const near = threads.find(th => Math.abs(th.t / barDuration * r.width - x) < 8);
-    setHover({ x, t, label: nearCps.length > 1 ? `${nearCps.length} checkpoints` : nearCp ? `Checkpoint · ${nearCp.prompt}` : near ? near.title : "" });
+    setHover({ x, t, label: nearCps.length > 1 ? `${nearCps.length} checkpoints` : nearCp ? `Checkpoint: ${nearCp.prompt}` : near ? near.title : "" });
   };
   const openTab = (t: Tab) => {
     if (t === "ask" && tab !== "ask") {
@@ -480,7 +484,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     speedDown: () => { poke(); stepSpeed(-1); },
     speedUp: () => { poke(); stepSpeed(1); },
     ask: blocked ? undefined : () => openTab("ask"),
-    transcript: blocked ? undefined : () => openTab("transcript"),
+    transcript: !blocked && videos ? () => openTab("videos") : undefined,
     textbook: !blocked && textbook ? () => openTab("textbook") : undefined,
     checks: !blocked && checkpoints.length ? () => openTab("checks") : undefined,
     closePanel: e => {
@@ -548,33 +552,27 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
         className="chrome scrim-top pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start gap-1 px-2 pt-2 pb-8 sm:px-3">
         <button type="button" aria-label="Back" title="Back" onClick={back} className={`${iconBtn} pointer-events-auto`}><Icon icon={ArrowLeft02Icon} /></button>
         <div className="min-w-0 flex-1 pt-0.5 [text-shadow:0_1px_8px_rgba(0,0,0,.6)]">
-          <p className="truncate text-xs text-fg/60">{kicker}</p>
-          <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">{title}</h1>
+          <p className="truncate text-[13px] text-subtle">{kicker}</p>
+          <h1 className="round truncate text-lg leading-tight font-bold">{title}</h1>
         </div>
         <div className={`pointer-events-auto flex items-center gap-0.5`}>
-          {!tab && <>
-          {checkpoints.length > 0 && <button type="button" aria-label="Checks" aria-pressed={tab === "checks"} title={`Checks · ${answered} of ${checkpoints.length} answered`} onClick={() => openTab("checks")} className={iconBtn}>
-            <Icon icon={CheckListIcon} size={22} />
-            <span data-testid="checks-badge" className="absolute -top-0.5 -right-1 rounded-full bg-fg px-1.5 text-[10px] leading-4 font-bold text-bg tabular-nums">{answered}/{checkpoints.length}</span>
-          </button>}
-          {textbook && <button type="button" aria-label="Textbook" aria-pressed={tab === "textbook"} title="Textbook" onClick={() => openTab("textbook")} className={iconBtn}><Icon icon={BookOpen01Icon} size={22} /></button>}
-          <button type="button" aria-label="Transcript" aria-pressed={tab === "transcript"} title="Transcript" onClick={() => openTab("transcript")} className={iconBtn}><Icon icon={TextAlignLeftIcon} size={22} /></button>
-          <button type="button" aria-label="Ask" aria-pressed={tab === "ask"} title="Ask a question" onClick={() => openTab("ask")} className={iconBtn}><Icon icon={BubbleChatIcon} size={22} /></button>
-          </>}
-          <button type="button" aria-label="Toggle fullscreen" title="Fullscreen" onClick={fullscreen} className={iconBtn}><Icon icon={FullScreenIcon} size={22} /></button>
+          {checkpoints.length > 0 && <button type="button" aria-label={`Checks, ${answered} of ${checkpoints.length} answered`} aria-pressed={tab === "checks"} title="Checks" onClick={() => openTab("checks")} className={textBtn}>
+            <Icon icon={CheckListIcon} size={20} /><span>Checks <span data-testid="checks-badge" className="tabular-nums">{answered}/{checkpoints.length}</span></span></button>}
+          {textbook && <button type="button" aria-label="Textbook" aria-pressed={tab === "textbook"} title="Textbook" onClick={() => openTab("textbook")} className={textBtn}><Icon icon={BookOpen01Icon} size={20} /><span className="max-xl:hidden">Textbook</span></button>}
+          {videos && <button type="button" aria-label="Videos" aria-pressed={tab === "videos"} title="Videos in this course" onClick={() => openTab("videos")} className={textBtn}><Icon icon={PlayListIcon} size={20} /><span>Videos</span></button>}
         </div>
       </header>
 
       <div data-hidden={!chrome || undefined} {...chromeHover} className="chrome scrim-bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 px-2 pt-10 pb-1.5 sm:px-3">
         <div className="group pointer-events-auto relative" onPointerMove={hoverMove} onPointerLeave={() => setHover(null)}>
           {hover && <span role="tooltip" data-testid="scrub-preview" className="pointer-events-none absolute bottom-full left-0 z-10 mb-1 max-w-[20rem] truncate whitespace-nowrap rounded-md bg-black/80 px-2 py-1 text-xs text-fg"
-            style={{ transform: `translateX(${hover.x}px) translateX(-50%)` }}>{clock(hover.t)}{(hover.label || generationHint) && ` · ${hover.label || generationHint}`}</span>}
+            style={{ transform: `translateX(${hover.x}px) translateX(-50%)` }}>{clock(hover.t)}{(hover.label || generationHint) && `, ${hover.label || generationHint}`}</span>}
           <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-fg/25 transition-transform duration-150 ease-out group-hover:scale-y-150">
             {generating && <div aria-hidden data-testid="seek-generating" className="seek-generating absolute inset-y-0 right-0 overflow-hidden" style={{ width: `${(1 - playable) * 100}%` }} />}
             <div aria-hidden data-testid="seek-playable" className="absolute inset-y-0 left-0 bg-fg/30" style={{ width: `${playable * 100}%` }} />
-            <div className="relative h-full w-full origin-left bg-accent" style={{ transform: `scaleX(${p / 100})` }} />
+            <div className="relative h-full w-full origin-left bg-orange" style={{ transform: `scaleX(${p / 100})` }} />
           </div>
-          <span aria-hidden className="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent opacity-0 transition-opacity duration-150 group-hover:opacity-100" style={{ left: `${p}%` }} />
+          <span aria-hidden className="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-orange" style={{ left: `${p}%` }} />
           <input type="range" aria-label="Seek" aria-valuetext={`${clock(time)} of ${clock(duration)}`} min={0} max={duration || 0} step="any" value={time}
             // Drag = pause once, seek silently, play once on release. play/pause/seek per input event deadlocks WebKit's AVFoundation media stack.
             onPointerDown={() => { scrubResume.current = queue.playing; queue.pause(); }}
@@ -605,19 +603,20 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
           <button type="button" aria-label="Forward 10 seconds" title="Forward 10 seconds" disabled={!canPlay} onClick={() => seek(time + 10)} className={iconBtn}><Icon icon={GoForward10SecIcon} /></button>
           <span title={generationHint || undefined} className="ml-1 whitespace-nowrap">{clock(time)} <span className="text-fg/50">/ {clock(duration)}</span></span>
           <div className="ml-auto flex items-center gap-0.5">
+            <button type="button" aria-label="Ask a question" aria-pressed={tab === "ask"} title="Ask a question" onClick={() => openTab("ask")} className="round mr-2 flex h-10 items-center gap-2 rounded-full bg-fg px-4 text-sm font-semibold whitespace-nowrap text-bg transition-colors hover:bg-white"><Icon icon={BubbleChatIcon} size={18} />Ask a question</button>
             <Menu label="Playback speed" menuLabel="Speed" trigger={fmtSpeed(speed)} open={speedOpen} onOpenChange={setSpeedOpen} above triggerClassName={`${iconBtn} w-auto min-w-10 px-2 text-[13px] font-semibold`}>
               {SPEEDS.map(r => <button key={r} type="button" role="menuitemradio" tabIndex={-1} aria-checked={r === speed} onClick={() => changeSpeed(r)}>
                 {r === 1 ? "Normal" : fmtSpeed(r)}{r === speed && <Icon icon={Tick02Icon} size={16} />}</button>)}
             </Menu>
             <button type="button" aria-label="Captions" aria-pressed={cc} title="Captions" onClick={toggleCc} className={iconBtn}><Icon icon={ClosedCaptionIcon} /></button>
+            <button type="button" aria-label="Toggle fullscreen" title="Fullscreen" onClick={fullscreen} className={iconBtn}><Icon icon={FullScreenIcon} size={20} /></button>
           </div>
         </div>
       </div>
       </div>
 
-      {tab && <SidePanel tab={tab} onTab={setTab} onClose={() => setTab(null)} time={time} lines={lines} threads={threads} activeThread={activeThread}
+      {tab && <SidePanel tab={tab} onTab={setTab} onClose={() => setTab(null)} time={time} videos={videos} threads={threads} activeThread={activeThread}
         onSelectThread={setActiveThread} onSend={send} thinking={thinking} onSeek={seek} onResume={resume}
-        checksBadge={<span data-testid="checks-badge" className="absolute -top-0.5 -right-1 rounded-full bg-fg px-1.5 text-[10px] leading-4 font-bold text-bg tabular-nums">{answered}/{checkpoints.length}</span>}
         textbook={followSources?.length
           ? <SourceFollow sources={followSources} scenes={scenes} time={time} />
           : textbook ? ((isOfficeSource(textbook.pdfPath) || isPhotoSource(textbook.pdfPath))

@@ -28,7 +28,7 @@ export function useGenerationPercent(progress?: Progress, done = false): number 
 }
 
 export function stageLabel(progress?: Progress): string {
-  if (progress?.step === "formulas") return progress.formulas ? `Reading formulas · ${progress.formulas}` : "Reading formulas";
+  if (progress?.step === "formulas") return progress.formulas ? `Reading formulas, ${progress.formulas}` : "Reading formulas";
   if (progress?.step === "script") return "Writing script";
   if (progress?.step === "narration") {
     return progress.scenesTotal > 0
@@ -56,7 +56,7 @@ export default function Loading({ progress, percent, compact = false }: { progre
         <svg data-testid="player-ring" data-reduced={reduced ? "true" : "false"} className="player-ring" viewBox="0 0 32 32" aria-hidden="true">
           <path d={RING} />
         </svg>
-        <p className="text-sm text-fg/90 tabular-nums">{compact ? "Updating video" : "Generating video"}{percent !== undefined ? ` · ${percent}%` : ""}</p>
+        <p className="text-sm text-fg/90 tabular-nums">{compact ? "Updating video" : "Generating video"}{percent !== undefined ? `, ${percent}%` : ""}</p>
         {progress && <p className="text-xs text-fg/50 tabular-nums">{label}</p>}
       </div>
     </div>

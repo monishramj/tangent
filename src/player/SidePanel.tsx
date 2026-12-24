@@ -1,15 +1,12 @@
 import { TextArea } from '@/components/ui/TextField';
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft02Icon, ArrowUp02Icon, Cancel01Icon, BookOpen01Icon, BubbleChatIcon, CheckListIcon, TextAlignLeftIcon, PlayIcon, PlusSignIcon } from "@hugeicons/core-free-icons";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowLeft02Icon, ArrowUp02Icon, Cancel01Icon, PlayIcon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import Icon from "@/components/Icon";
-import PillTabs from "@/components/PillTabs";
-import GlassSurface from "@/components/GlassSurface";
 import ShinyText from "@/components/ShinyText";
 import type { Thread } from "@/storage/store";
-import type { Line } from "@/tutor/narration";
 import RichText from "./RichText";
 
-export type Tab = "ask" | "transcript" | "checks" | "textbook";
+export type Tab = "videos" | "ask" | "checks" | "textbook";
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const WIDTH_KEY = "tangent.panelWidth";
 const maxWidth = () => Math.max(320, Math.min(900, window.innerWidth * .7));
@@ -18,16 +15,17 @@ const chip = "inline-flex min-h-8 items-center rounded-full border border-line p
 
 type Props = {
   tab: Tab; onTab: (t: Tab) => void; onClose: () => void; time: number;
-  lines: Line[]; threads: Thread[]; activeThread: string | null; onSelectThread: (id: string | null) => void;
+  threads: Thread[]; activeThread: string | null; onSelectThread: (id: string | null) => void;
   onSend: (q: string, threadId: string | null) => void; thinking: boolean;
   onSeek: (t: number) => void; onResume: (t: number) => void;
   /** The Checks tab's content; the tab shows only when given. */
   checks?: ReactNode;
-  checksBadge?: ReactNode;
+  /** The course's videos; the tab shows only when given. */
+  videos?: ReactNode;
   textbook?: ReactNode;
 };
 
-// Docked beside the video (never over it). Tinted glass, chat-style threads pinned to video moments.
+// Docked beside the video (never over it): the course's videos, questions pinned to video moments, checks, the textbook.
 export default function SidePanel(p: Props) {
   const [width, setWidth] = useState(() => {
     try {
@@ -58,18 +56,24 @@ export default function SidePanel(p: Props) {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
-  const tabs: [Tab, string, typeof BubbleChatIcon][] = [
-    ...(p.checks ? [["checks", "Checks", CheckListIcon] as [Tab, string, typeof BubbleChatIcon]] : []),
-    ...(p.textbook ? [["textbook", "Textbook", BookOpen01Icon] as [Tab, string, typeof BubbleChatIcon]] : []),
-    ["transcript", "Transcript", TextAlignLeftIcon], ["ask", "Ask", BubbleChatIcon],
+  const tabs: [Tab, string][] = [
+    ...(p.videos ? [["videos", "Videos"] as [Tab, string]] : []), ["ask", "Ask"],
+    ...(p.checks ? [["checks", "Checks"] as [Tab, string]] : []), ...(p.textbook ? [["textbook", "Textbook"] as [Tab, string]] : []),
   ];
+  const moveTab = (e: KeyboardEvent<HTMLElement>) => {
+    const i = tabs.findIndex(t => t[0] === p.tab), n = tabs.length;
+    const next = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i + n - 1) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault(); e.stopPropagation();
+    p.onTab(tabs[next][0]);
+    (e.currentTarget.children[next] as HTMLElement).focus();
+  };
   return (
     // Always docked beside the video (its width grows open, so the video eases smaller instead of jumping).
-    // backgroundOpacity gives the frost a visible tint even with only black behind it.
-    <div ref={wrapper} className="panel-open relative flex shrink-0 justify-end overflow-clip py-3 pr-3" style={{ "--panel-width": `${width}px` } as CSSProperties}>
+    <div ref={wrapper} className="panel-open relative flex shrink-0 justify-end overflow-clip" style={{ "--panel-width": `${width}px` } as CSSProperties}>
     <div role="separator" aria-orientation="vertical" aria-label="Resize panel" tabIndex={0}
       aria-valuemin={320} aria-valuemax={maxWidth()} aria-valuenow={width}
-      className="absolute inset-y-3 left-0 z-10 w-2 touch-none cursor-col-resize rounded-full hover:bg-fg/15 focus-visible:bg-fg/15"
+      className="absolute inset-y-0 left-0 z-10 w-2 touch-none cursor-col-resize rounded-full hover:bg-fg/15 focus-visible:bg-fg/15"
       onPointerDown={e => {
         if (e.button !== 0) return;
         e.preventDefault();
@@ -94,20 +98,17 @@ export default function SidePanel(p: Props) {
           resize(width + (e.key === "ArrowLeft" ? 24 : -24));
         }
       }} />
-    <GlassSurface width="100%" height="100%" borderRadius={16} backgroundOpacity={0.18}>
-    <div role="dialog" aria-label="Side panel" className="flex size-full flex-col overflow-hidden rounded-2xl">
-      <header className="flex items-center gap-1 p-2">
-        <PillTabs value={p.tab} onValueChange={p.onTab} items={tabs.map(([value, label, icon]) => ({
-          value, label, content: <><Icon icon={icon} size={22} />{value === "checks" && p.checksBadge}</>,
-        }))} />
+    <div role="dialog" aria-label="Side panel" className="flex size-full flex-col overflow-hidden border-l border-line bg-surface">
+      <header className="flex items-center gap-4 border-b border-line py-3 pr-3 pl-4.5">
+        <div role="tablist" aria-label="Side panel" className="tl-tabs m-0 gap-4" onKeyDown={moveTab}>{tabs.map(([value, label]) =>
+          <button key={value} type="button" role="tab" aria-selected={p.tab === value} tabIndex={p.tab === value ? 0 : -1} onClick={() => p.onTab(value)}>{label}</button>)}</div>
         <button type="button" aria-label="Close panel" onClick={p.onClose} className="ml-auto grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon={Cancel01Icon} size={18} /></button>
       </header>
       {p.tab === "ask" && <Ask {...p} />}
-      {p.tab === "transcript" && <Transcript {...p} />}
+      {p.tab === "videos" && p.videos}
       {p.tab === "checks" && p.checks}
       {p.tab === "textbook" && p.textbook}
     </div>
-    </GlassSurface>
     </div>
   );
 }
@@ -120,7 +121,7 @@ function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, on
   const submit = () => { const q = draft.trim(); if (!q || thinking) return; setDraft(""); onSend(q, activeThread); };
   return (
     <>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4">
         {thread ? (
           <div className="flex flex-col gap-2 pb-3">
             <div className="flex items-center gap-1">
@@ -129,9 +130,9 @@ function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, on
             </div>
             {thread.messages.map((m, i) => (
               <div key={i} className={`fade-up flex flex-col gap-0.5 ${m.role === "user" ? "items-end" : "items-start"}`}>
-                <p className={`max-w-[92%] rounded-2xl px-3 py-1.5 text-[14px] leading-[1.5] ${m.role === "user" ? "whitespace-pre-line bg-fg text-bg" : "border border-line bg-fg/5 text-fg"}`}>
+                <p className={`max-w-[92%] rounded-2xl px-3 py-1.5 text-[14px] leading-[1.5] ${m.role === "user" ? "whitespace-pre-line bg-fg text-bg" : "bg-surface-2 text-fg"}`}>
                   {m.role === "tutor" ? <RichText text={m.text} /> : m.text}</p>
-                {m.role === "tutor" && i === thread.messages.length - 1 && <button type="button" onClick={() => onResume(thread.t)} className="flex h-7 items-center gap-1 rounded-full px-2 text-xs text-subtle transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon={PlayIcon} size={12} className="fill-current" />Resume</button>}
+                {m.role === "tutor" && i === thread.messages.length - 1 && <button type="button" onClick={() => onResume(thread.t)} className="flex h-7 items-center gap-1 rounded-full px-2 text-xs round mt-1 font-semibold text-fg transition-colors hover:bg-surface-2"><Icon icon={PlayIcon} size={12} className="fill-current" />Resume the video</button>}
               </div>
             ))}
             {thinking && <p role="status" aria-label="Thinking" className="text-sm"><ShinyText text="Thinking…" color="rgba(255,255,255,.5)" shineColor="#fff" /></p>}
@@ -140,9 +141,9 @@ function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, on
         ) : threads.length ? (
           <ul aria-label="Questions" className="flex flex-col gap-2 pb-3">
             {threads.map(t => <li key={t.id}>
-              <button type="button" onClick={() => onSelectThread(t.id)} className="flex w-full flex-col gap-0.5 rounded-xl border border-line px-3 py-2 text-left">
+              <button type="button" onClick={() => onSelectThread(t.id)} className="flex w-full flex-col gap-0.5 rounded-xl px-3 py-2 text-left hover:bg-surface-2">
                 <span className="line-clamp-2 text-fg">{t.title}</span>
-                <span className="text-xs text-subtle tabular-nums">{clock(t.t)} · {Math.ceil(t.messages.length / 2)} {t.messages.length > 2 ? "replies" : "reply"}</span>
+                <span className="text-xs text-subtle tabular-nums">At {clock(t.t)}, {Math.ceil(t.messages.length / 2)} {t.messages.length > 2 ? "replies" : "reply"}</span>
               </button>
             </li>)}
           </ul>
@@ -152,32 +153,10 @@ function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, on
         {thread && <button type="button" aria-label="New question" onClick={() => onSelectThread(null)} className="grid size-11 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon={PlusSignIcon} size={18} /></button>}
         <TextArea aria-label={thread ? "Reply in thread" : "Ask about this moment"} rows={1} value={draft} autoFocus
           onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
-          placeholder={thread ? "Follow up…" : "Why does the bigger child swap?"}
+          placeholder={thread ? "Ask a follow-up" : "Ask about this moment"}
           className="max-h-32 flex-1 rounded-2xl bg-bg/60 px-4" />
         <button type="submit" aria-label="Send" disabled={thinking || !draft.trim()} className="grid size-11 shrink-0 place-items-center rounded-full bg-fg text-bg transition-transform hover:scale-105 active:scale-95 disabled:opacity-40 disabled:hover:scale-100"><Icon icon={ArrowUp02Icon} size={20} /></button>
       </form>
     </>
-  );
-}
-
-function Transcript({ lines, threads, time, onSeek, onSelectThread, onTab }: Props) {
-  const nowIdx = lines.reduce((k, l, i) => l.t <= time + .01 ? i : k, -1);
-  const items = [...lines.map((l, i) => ({ t: l.t, line: l, i })), ...threads.map(th => ({ t: th.t + .001, thread: th }))].sort((a, b) => a.t - b.t);
-  const now = useRef<HTMLButtonElement>(null);
-  useEffect(() => { now.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [nowIdx]);
-  if (!lines.length) return <p className="p-6 text-center text-sm text-subtle">The transcript fills in as scenes arrive.</p>;
-  return (
-    <ol aria-label="Transcript" className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-      {items.map((x, k) => "line" in x && x.line ? (
-        <li key={k}><button ref={x.i === nowIdx ? now : undefined} type="button" aria-current={x.i === nowIdx} onClick={() => onSeek(x.line!.t)}
-          className={`flex min-h-10 w-full gap-3 rounded-xl border border-transparent px-3 py-2 text-left ${x.i === nowIdx ? "bg-fg/10 text-fg" : x.i < nowIdx ? "text-muted" : "text-subtle"}`}>
-          <span className="w-9 shrink-0 pt-0.5 text-xs tabular-nums">{clock(x.line.t)}</span><span>{x.line.say}</span>
-        </button></li>
-      ) : "thread" in x && x.thread ? (
-        <li key={k} className="py-1 pl-12"><button type="button" onClick={() => { onSelectThread(x.thread!.id); onTab("ask"); }} className="min-h-10 w-full rounded-2xl border border-line px-4 py-2 text-left text-sm">
-          <span className="text-xs text-subtle">You asked</span><span className="block text-fg">{x.thread.title}</span>
-        </button></li>
-      ) : null)}
-    </ol>
   );
 }
