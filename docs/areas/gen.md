@@ -75,6 +75,8 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-24 Quizzes are planned with the scene. The script step first settles the question a viewer can answer after the scene, writes the narration to it, then the questions; `checkSceneQuiz` keeps only those the final narration answers (after the fact check; no verdict means dropped). They arrive with their scene (`s1q1`), the set that ties scenes together comes at the end (`end1`). Scenes also get a short title.
+  Evidence: `film.test.ts` ("asks each scene's planned question"), `checkpoints.test.ts`. Not verified: a real model.
 - 2026-12-24 A stopped film can go on. `streamVideo` takes `resume` (the plan, scripts and drawings already paid for, finished scenes, checkpoints) and asks again only for what is missing; `onRun` and `onScene` hand each new piece to the caller as soon as it exists. A scene whose script fails keeps its number and becomes a skip card, so later scenes are never renumbered. A used-up limit, missing sign-in, full disk or dead narrator (`Blocked`) ends the stream with that reason, even inside steps whose failures are normally let pass. The narrator speaks one scene at a time, the earliest first.
   Evidence: `film.test.ts` ("goes on from what was saved", "keeps its number", "ends with the reason").
 - 2026-12-24: when the stickman covers an equation or label, `mascotAlternatives` tries him smaller, lower or further aside before any model repair.

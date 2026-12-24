@@ -23,6 +23,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Scrollbars hidden app-wide (`src/index.css`); scrolling still works.
 
 ## Log
+- 2026-12-24 Settings is a page of its own: no sidebar, and Back returns to where you were.
 - 2026-12-24: Home shows up to four recent courses (three in a narrow window) as folders under the resume card and above files still being read, ordered by last opened, watched or given a video (`recentCourses` in Home.tsx). Opening a course saves `openedAt`.
 - 2026-12-24 One owner for videos being made (`src/pipeline/jobs.ts`), with the rules above. Before, the player screen owned the making: leaving it threw away unfinished work, and a second video ran beside the first.
   The sidebar lists the video being made (Stop), waiting ones (Remove) and paused ones (Continue, Remove). A section being made says so on the trail and opens its video. Deleting a video also deletes its questions and answers.

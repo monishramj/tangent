@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from "react";
 import { MASCOT_ART, mountFilm, parseFilm, parseFilmArt, type VisibleFilmItem } from "@motion/film";
 import { filmLook } from "@/film/look";
+import type { FilmScene } from "@/film/types";
 import type { JsonStore } from "@/storage/store";
 import type { VideoBundle } from "@/storage/videos";
 import { devlog } from "@/devlog";
 
 // One picture per video, taken from the film itself: drawn once, stored next to the library, then only read.
-const W = 640, H = 360, FILM_W = 1600, FILM_H = 900;
+const W = 640, FILM_W = 1600, FILM_H = 900;
 const urls = new Map<string, string>();
 /** What each video's picture was last tried from, so a failed or finished one is not tried again. */
 const tried = new Map<string, string>();
@@ -37,8 +38,8 @@ export function cropTo(items: Pick<VisibleFilmItem, "box">[]): [x: number, y: nu
   return [place((left + right) / 2, w, FILM_W), place((top + bottom) / 2, h, FILM_H), w, h];
 }
 
-async function drawThumb(scene: NonNullable<ReturnType<typeof thumbScene>>) {
-  const film = scene.film!;
+/** A still of one film scene, at its fullest moment. */
+export async function filmPicture(film: FilmScene, durationSec: number, width = W) {
   const canvas = document.createElement("canvas");
   canvas.width = 1280; canvas.height = 720;
   const mounted = mountFilm(canvas, parseFilm(film.sheet), parseFilmArt(film.art + MASCOT_ART), film.timing, film.tex, filmLook());
@@ -46,20 +47,20 @@ async function drawThumb(scene: NonNullable<ReturnType<typeof thumbScene>>) {
     await mounted.ready;
     let at = 0, seen: VisibleFilmItem[] = [];
     for (const part of [.95, .8, .65, .5]) {
-      const items = mounted.visible(scene.durationSec * part);
-      if (items.length > seen.length) { at = scene.durationSec * part; seen = items; }
+      const items = mounted.visible(durationSec * part);
+      if (items.length > seen.length) { at = durationSec * part; seen = items; }
     }
     mounted.draw(at);
     const out = document.createElement("canvas");
-    out.width = W; out.height = H;
+    out.width = width; out.height = width * 9 / 16;
     const [x, y, w, h] = cropTo(seen), k = canvas.width / FILM_W;
-    out.getContext("2d")!.drawImage(canvas, x * k, y * k, w * k, h * k, 0, 0, W, H);
+    out.getContext("2d")!.drawImage(canvas, x * k, y * k, w * k, h * k, 0, 0, out.width, out.height);
     return out.toDataURL("image/jpeg", .86);
   } finally { mounted.destroy(); }
 }
 
 /** Fill in missing pictures one at a time, with a rest between drawings. Stops when `signal` aborts. */
-export async function prepareThumbs(videos: VideoBundle[], store: JsonStore, signal: AbortSignal, draw = drawThumb) {
+export async function prepareThumbs(videos: VideoBundle[], store: JsonStore, signal: AbortSignal, draw = (scene: NonNullable<ReturnType<typeof thumbScene>>) => filmPicture(scene.film!, scene.durationSec)) {
   for (const video of videos) {
     const scene = thumbScene(video);
     if (!scene) continue; // older videos keep the course drawing

@@ -274,19 +274,42 @@ describe("film pipeline", () => {
     const events = await collect(streamVideo({ ...base, provider: first, onRun: r => { run = structuredClone(r); } }));
     const [one] = events.flatMap(e => e.type === "scene" ? [e] : []);
     expect(run).toMatchObject({ plan: ["one", "two"], scripts: [{ art }, { art }] });
+    const end = { id: "end1", afterScene: 1, kind: "mcq" as const, prompt: "Why?", choices: ["a", "b"], answer: "a", explanation: "a", source: "generated" as const };
     const second = provider();
     ttsAlign.mockClear();
     const onScene = vi.fn(async (e: PipelineEvent) => e);
-    const resumed = await collect(streamVideo({ ...base, provider: second, onScene, resume: { run, finished: new Map([[0, one]]), checkpoints: [] } }));
-    expect(resumed.map(e => e.type === "scene" && e.sceneId)).toEqual(["scene-1", false, "scene-2"]);
+    const resumed = await collect(streamVideo({ ...base, provider: second, onScene, resume: { run, finished: new Map([[0, one]]), checkpoints: [end] } }));
+    expect(resumed.map(e => e.type === "scene" && e.sceneId)).toEqual(["scene-1", "scene-2", false]);
     expect(resumed[0]).toBe(one);
     expect(second.calls).toEqual(["motion"]);
     expect(ttsAlign).toHaveBeenCalledTimes(1);
     expect(onScene.mock.calls).toHaveLength(1); // the finished one is not saved again
     // Only the script that is missing is written.
     const third = provider();
-    await collect(streamVideo({ ...base, provider: third, resume: { run: { ...run!, scripts: [run!.scripts[0], null] }, finished: new Map([[0, one]]), checkpoints: [] } }));
+    await collect(streamVideo({ ...base, provider: third, resume: { run: { ...run!, scripts: [run!.scripts[0], null] }, finished: new Map([[0, one]]), checkpoints: [end] } }));
     expect(third.calls.filter(k => k === "script" || k === "art")).toEqual(["script", "art"]);
+  });
+
+  it("asks each scene's planned question with that scene, and not again when it goes on later", async () => {
+    const q = { prompt: "Why does the block stay still?", choices: ["Nothing pushes it", "It is heavy", "It is cold"], answer: "Nothing pushes it", explanation: "Nothing pushes the block." };
+    const p = provider(), judged: string[] = [];
+    const complete: LLMProvider["complete"] = async (prompt, options) => {
+      if (prompt.startsWith("Check the quiz of one scene")) { judged.push(prompt); return JSON.stringify([{ id: "s1q1", supported: true }, { id: "s2q1", supported: false }]); }
+      const answer = await p.complete(prompt, options);
+      return kind(prompt) === "script" ? JSON.stringify({ ...JSON.parse(answer), title: "A still block.", quiz: [q] }) : answer;
+    };
+    let run: FilmRun | undefined;
+    const base = { sectionMarkdown: "The block rests. The shelf moves.", ttsAlign, film: clean };
+    const events = await collect(streamVideo({ ...base, provider: { complete }, onRun: r => { run = structuredClone(r); } }));
+    const asked = events.flatMap(e => e.type === "checkpoints" ? [e.items.map(c => c.id)] : []);
+    expect(asked[asked.length - 1]).toEqual(["s1q1"]); // the second scene's was refused
+    expect(judged).toHaveLength(2);
+    const [one] = events.flatMap(e => e.type === "scene" ? [e] : []);
+    expect(one.film?.title).toBe("A still block");
+    const saved = events.flatMap(e => e.type === "checkpoints" ? e.items : []).slice(0, 1);
+    const again = await collect(streamVideo({ ...base, provider: { complete }, resume: { run, finished: new Map([[0, one]]), checkpoints: saved } }));
+    expect(judged).toHaveLength(3); // only the scene that was still missing
+    expect(again.flatMap(e => e.type === "checkpoints" ? [e.items.map(c => c.id)] : []).pop()).toEqual(["s1q1"]);
   });
 
   it("a scene whose script fails keeps its number, so the ones after it are not renumbered", async () => {

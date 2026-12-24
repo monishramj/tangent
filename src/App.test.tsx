@@ -67,7 +67,8 @@ it('routes the Home gear to Settings and its back button to Home', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
   expect(screen.queryByTestId('dropzone')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+  expect(screen.queryByRole('navigation', { name: 'Library' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(await screen.findByRole('heading', { name: 'Welcome to Tangent' })).toBeTruthy();
 });
 
@@ -123,7 +124,7 @@ it("loads cached source passages for the tutor when replaying saved passage ids"
   const video = { ...vid, scenes: vid.scenes.map(s => ({ ...s, passageIds: s.scene.beats.map(() => ["p2"]) })) };
   render(<App provider={{ complete }} store={store} videoStore={fakeVideoStore([video])} initial={{ s: "watch", video }} />);
   await screen.findByRole("slider");
-  fireEvent.click(screen.getByRole("button", { name: "Ask a question" }));
+  fireEvent.click(screen.getByRole("button", { name: "Chat" }));
   const box = screen.getByLabelText("Ask about this moment");
   fireEvent.change(box, { target: { value: "Why does a puddle disappear?" } });
   fireEvent.keyDown(box, { key: "Enter" });
@@ -159,16 +160,11 @@ it("saves player position, resumes it, and keeps watched status after replay", a
   expect(readWatchProgress(vid.id)?.watched).toBe(true);
 });
 
-it("lists the course's videos in the player; picking one swaps the video and keeps the list open", async () => {
-  const source = { ...sourceFor('/b.pdf'), folderId: 'f1' }, other: VideoBundle = { ...vid, id: 'v2', title: 'Heapify', createdAt: 6, source: { ...vid.source, sectionId: 's2' } };
+it("shows the course's name above the video's title", async () => {
+  const source = { ...sourceFor('/b.pdf'), folderId: 'f1' };
   const store = memoryJsonStore({ library: { folders: [{ id: 'f1', name: 'Algorithms', emoji: '', openedAt: 1 }], sources: [source] } });
-  render(<App provider={provider} store={store} videoStore={fakeVideoStore([other, vid])} />);
+  render(<App provider={provider} store={store} videoStore={fakeVideoStore([vid])} />);
   fireEvent.click(within(await screen.findByRole('list', { name: 'All videos' })).getByText('Heaps'));
-  fireEvent.click(await screen.findByRole('button', { name: 'Videos' }));
-  const list = () => within(screen.getByRole('list', { name: 'Videos in this course' }));
-  expect(screen.getByText('Algorithms, 2 videos')).toBeTruthy();
-  expect(list().getByRole('button', { current: true }).textContent).toContain('Heaps');
-  fireEvent.click(list().getByRole('button', { name: /Heapify/ }));
-  expect(await screen.findByRole('heading', { name: 'Heapify' })).toBeTruthy();
-  expect(list().getByRole('button', { current: true }).textContent).toContain('Heapify');
+  await screen.findByRole('slider');
+  expect(screen.getByRole('heading', { name: 'Heaps' }).parentElement!.textContent).toBe('AlgorithmsHeaps');
 });

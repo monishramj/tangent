@@ -205,10 +205,10 @@ pub fn build<R: Runtime>(
 
     let panels_menu = SubmenuBuilder::new(app, "Panels")
         .enabled(state.player)
-        .item(&key("ask", "Ask")?)
-        .item(&key("transcript", "Videos")?)
+        .item(&key("ask", "Chat")?)
+        .item(&key("transcript", "Sections")?)
         .item(&key("textbook", "Textbook")?)
-        .item(&key("checks", "Checks")?)
+        .item(&key("checks", "Quiz")?)
         .build()?;
     let view_menu = SubmenuBuilder::new(app, "View")
         .item(&key("captions", "Toggle Captions")?)

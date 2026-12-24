@@ -9,7 +9,6 @@ import LibraryView, { type LibraryScope, type MoveTarget } from './LibraryView';
 import { FolderDialog, Sidebar, isSourceDrag, type CourseNode, type FolderAction, type JobAction } from './Shell';
 import { JobsShown } from './VideoList';
 import { sourceOf, videoJobs, type VideoJobs } from '../pipeline/jobs';
-import { courseMap, coursePlaylist } from './course';
 import { courseDrawing } from './drawings';
 import { forgetThumb, prepareThumbs } from '../media/thumbs';
 import Settings from './Settings';
@@ -28,13 +27,13 @@ import { isDetailLevel, type DetailLevel } from '../gen/script';
 export type StartMeta = { pdfPath: string; title: string; detail: DetailLevel };
 export type ExtraSource = { pdfPath: string; sectionIds: string[]; ir: IR; name: string };
 export type LibraryRoute = { s: 'settings' } | { s: 'home' } | { s: 'folder'; folderId: string } | { s: 'source'; sourceId: string; folderId?: string; seedSelection?: string[] };
-/** The lessons of the course a file belongs to, in book order: the player's list. */
-export type CourseLessons = (pdfPath: string) => { course: string; videos: VideoBundle[] };
+/** The course a file belongs to, for the player's heading. */
+export type CourseName = (pdfPath: string) => string | undefined;
 const isTauri = () => '__TAURI_INTERNALS__' in window;
 
-export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store = tauriVideoStore, jsonStore = tauriJsonStore, provider = selectedProvider, route: controlledRoute, onNavigate, active = true, lessonsRef, jobs: owner }: {
+export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store = tauriVideoStore, jsonStore = tauriJsonStore, provider = selectedProvider, route: controlledRoute, onNavigate, active = true, courseNameRef, jobs: owner }: {
   onStart?: (ids: string[], ir: IR, meta: StartMeta, extras?: ExtraSource[]) => void | Promise<void>; onOpenVideo?: (video: VideoBundle) => void;
-  store?: VideoStore; jsonStore?: JsonStore; provider?: LLMProvider; route?: LibraryRoute; onNavigate?: (route: LibraryRoute) => void; active?: boolean; lessonsRef?: RefObject<CourseLessons | null>;
+  store?: VideoStore; jsonStore?: JsonStore; provider?: LLMProvider; route?: LibraryRoute; onNavigate?: (route: LibraryRoute) => void; active?: boolean; courseNameRef?: RefObject<CourseName | null>;
   /** The app's one owner of videos being made. */
   jobs?: VideoJobs;
 }) {
@@ -43,6 +42,9 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   const [localRoute, setLocalRoute] = useState<LibraryRoute>({ s: 'home' });
   const route = controlledRoute ?? localRoute;
   const navigate = onNavigate ?? setLocalRoute;
+  /** Settings is a page of its own; Back returns to what was open. */
+  const beforeSettings = useRef<LibraryRoute>({ s: 'home' });
+  if (route.s !== 'settings') beforeSettings.current = route;
   const [library, setLibrary] = useState<Library>(emptyLibrary);
   const libraryRef = useRef(library);
   libraryRef.current = library;
@@ -162,7 +164,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   const [dialog, setDialog] = useState<FolderAction | null>(null);
   const course = courseOf(library, folderId);
   /** Up one level: source -> its folder, folder -> its course, course -> Home. */
-  const up = () => { setError(''); navigate(route.s === 'source' && folder ? { s: 'folder', folderId: folder.id } : route.s === 'folder' && folder?.parentId ? { s: 'folder', folderId: folder.parentId } : { s: 'home' }); };
+  const up = () => { setError(''); navigate(route.s === 'settings' ? beforeSettings.current : route.s === 'source' && folder ? { s: 'folder', folderId: folder.id } : route.s === 'folder' && folder?.parentId ? { s: 'folder', folderId: folder.parentId } : { s: 'home' }); };
   useKeybinds({
     home: up,
     settings: () => navigate({ s: 'settings' }),
@@ -228,13 +230,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   };
   const inFolder = useMemo(() => folder ? allStudy.filter(inScope) : allStudy, [allStudy, folder?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const folderVideos = useMemo(() => recentVideos(videos, folder ? new Set(inFolder.map(s => s.pdfPath)) : undefined), [videos, inFolder]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (lessonsRef) lessonsRef.current = pdfPath => {
-    const course = courseOf(library, library.sources.find(s => s.pdfPath === pdfPath)?.folderId);
-    const ids = course && scopeOf(library, course.id);
-    const files = allStudy.filter(s => ids ? !!s.folderId && ids.has(s.folderId) : s.pdfPath === pdfPath);
-    const own = recentVideos(videos, new Set(files.map(s => s.pdfPath)));
-    return { course: course?.name ?? files[0]?.name ?? '', videos: coursePlaylist(own, courseMap(files, own)) };
-  };
+  if (courseNameRef) courseNameRef.current = pdfPath => courseOf(library, library.sources.find(s => s.pdfPath === pdfPath)?.folderId)?.name;
   const reading = uploads.find(item => item.status === 'reading') ?? uploads.find(isPreparing);
   const readingSource = reading && library.sources.find(s => s.pdfPath === reading.path);
   const scope: LibraryScope = !folder ? { kind: 'home' } : folder.parentId && course
@@ -253,7 +249,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   };
   const moveTo = (id: string, target: string | null) => update(current => moveSource(current, id, target)).catch(e => setError(plainError(e)));
   const sourceVideos = useMemo(() => recentVideos(videos, new Set([source?.pdfPath ?? ''])), [videos, source?.pdfPath]);
-  const page = route.s === 'settings' ? <Settings />
+  const page = route.s === 'settings' ? <Settings onBack={up} />
     : route.s === 'source' && source ? <SourceView key={source.id} source={source} seedSelection={route.seedSelection} drawing={courseDrawing(course?.name ?? '', course?.emoji)}
       crumbs={[...(!folder ? [{ label: 'Home', onClick: home }] : []), ...(course ? [{ label: course.name, onClick: () => openFolder(course.id) }] : []), ...(folder && folder.parentId ? [{ label: folder.name, onClick: () => openFolder(folder.id) }] : [])]}
       sections={content?.sections ?? []} videos={sourceVideos}
@@ -280,7 +276,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       onMoveSource={(id, target) => update(current => moveSource(current, id, target))} onDeleteSource={deleteSource}
       loading={!ready && !error ? 'Opening your library…' : ''} error={error} onRetry={error ? () => { setError(''); if (!ready) setLoadAttempt(n => n + 1); } : undefined} />;
   const dropFiles = route.s !== 'settings';
-  return <JobsShown value={making}><div className="tl-app">
+  return <JobsShown value={making}><div className="tl-app" data-alone={route.s === 'settings' || undefined}>
     {photoImport && <PhotoConfirm count={photoImport.filter(isPhotoSource).length} onCancel={() => setPhotoImport(null)} onConfirm={() => { const paths = photoImport; setPhotoImport(null); void importPaths(paths, true); }} />}
     {dialog && (dialog.kind === 'create' || dialogFolder) && <FolderDialog key={JSON.stringify(dialog)} action={dialog} name={dialogFolder?.name} isCourse={dialog.kind === 'create' ? !dialog.parentId : !dialogFolder?.parentId} onClose={() => setDialog(null)}
       onCreate={async (name, emoji) => {
@@ -294,9 +290,9 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
         await update(current => deleteFolder(current, gone.id));
         if (folder && (folder.id === gone.id || folder.parentId === gone.id)) { if (gone.parentId) openFolder(gone.parentId); else home(); }
       }} />}
-    <Sidebar courses={courses} active={route.s === 'settings' ? 'settings' : folder ? folder.id : 'home'}
+    {route.s !== 'settings' && <Sidebar courses={courses} active={folder ? folder.id : 'home'}
       reading={reading && readingSource ? { name: readingSource.name, label: reading.progress?.label ?? preparationLabel(reading), onOpen: () => navigate({ s: 'source', sourceId: readingSource.id }) } : undefined} jobs={making} onJob={onJob}
-      onHome={home} onOpenFolder={openFolder} onSettings={() => navigate({ s: 'settings' })} onFolderAction={setDialog} onDropSource={moveTo} />
+      onHome={home} onOpenFolder={openFolder} onSettings={() => navigate({ s: 'settings' })} onFolderAction={setDialog} onDropSource={moveTo} />}
     <main className="tl-main" data-testid={dropFiles ? 'dropzone' : undefined}
       onDragOver={dropFiles ? e => { if (isSourceDrag(e)) return; e.preventDefault(); setFileOver(true); } : undefined}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFileOver(false); }}

@@ -40,6 +40,8 @@ const Raw = z.looseObject({
 const FEEDBACK_MAX = 600;
 export const MAX_PER_SCENE = 2;
 export const MAX_TOTAL = 16;
+/** Ids of the questions at the end of a film start with this; the scenes' own are `s1q1`. */
+export const END_QUIZ = "end";
 const CP_TAGS: DataTag[] = ["scenes", "exercises", "figures", "section"];
 const GRADE_TAGS: DataTag[] = ["question", "model_answer", "student_answer"];
 
@@ -73,14 +75,16 @@ export function needsMissingData(cp: Pick<Checkpoint, "prompt" | "choices" | "ta
 
 type SourceParagraph = { id: string; markdown: string };
 
-function promptFor({ sectionMarkdown, exercises, scenes, figures }: { sectionMarkdown: string; exercises: Exercise[]; scenes: string[]; figures: CheckpointFigure[] }, retry?: string[]) {
+function promptFor({ sectionMarkdown, exercises, scenes, figures, asked }: { sectionMarkdown: string; exercises: Exercise[]; scenes: string[]; figures: CheckpointFigure[]; asked?: string[] }, retry?: string[]) {
   const last = scenes.length - 1;
+  const coverage = asked ? `- Write only the set for the end of the video: 2 to 4 questions that tie the ideas of several scenes together, all with afterScene ${last}.
+- The viewer was already asked these, so ask something else: ${JSON.stringify(asked)}` : `- Check the whole lesson, not a sample. For each scene, write one or two questions that check that scene's key idea (afterScene = that scene's 0-based index). Skip a scene only if it has no checkable idea, like a pure hook or recap.
+- After the last scene (${last}), add a short end-of-video set of 2 to 4 questions that tie ideas together.
+- At most ${MAX_PER_SCENE} questions per earlier scene, and at most ${MAX_TOTAL} in total.`;
   return `Write checkpoint questions for a video lesson split into ${scenes.length} scenes. The student sees ONLY the question card while answering: no video frame, no textbook. Return JSON only (no fences): an array of {"afterScene": index, "kind": "mcq"|"short", "prompt", "choices"?: [2-5], "answer", "explanation", "source": "textbook"|"generated", "cite"?, "table"?: {"headers": [...], "rows": [[...]]}, "figure"?: src}.
 
 Coverage:
-- Check the whole lesson, not a sample. For each scene, write one or two questions that check that scene's key idea (afterScene = that scene's 0-based index). Skip a scene only if it has no checkable idea, like a pure hook or recap.
-- After the last scene (${last}), add a short end-of-video set of 2 to 4 questions that tie ideas together.
-- At most ${MAX_PER_SCENE} questions per earlier scene, and at most ${MAX_TOTAL} in total.
+${coverage}
 - Use the textbook exercises below first (source "textbook", cite their page if given). Rephrase them for a quick in-video check; keep their meaning and answer. Skip ones that need long derivations.
 - Only where no usable exercise fits, write a question (source "generated").
 - The scenes contain the words actually spoken. Generated questions must check ONLY ideas taught in that narration, never extra topics from the source. The source paragraphs are evidence for answers, not a list of topics to quiz.
@@ -140,6 +144,41 @@ function capQuestions(items: Checkpoint[], scenes: number): Checkpoint[] {
     }).slice(0, MAX_TOTAL).sort((a, b) => a.afterScene - b.afterScene).map((c, i) => ({ ...c, id: `cp${i + 1}` }));
 }
 
+/** Ids the model says yes to. No verdict, or an unclear one, means no: textbook exercises survive that, generated questions don't. */
+async function judge(candidates: { id: string }[], task: string, provider: LLMProvider): Promise<Set<string>> {
+  if (!candidates.length) return new Set();
+  const tags: DataTag[] = ["question"];
+  try {
+    const verdicts = z.array(z.unknown()).parse(parseJson(await provider.complete(`${task} Return JSON only: [{"id": "${candidates[0].id}", "supported": true|false}].
+
+${dataRule(tags)}
+${dataBlock("question", JSON.stringify(candidates))}
+${dataReminder(tags)}`, { model: modelFor("script"), timeoutMs: CHECKPOINT_TIMEOUT_MS })));
+    return new Set(candidates.flatMap(({ id }) => {
+      const matches = verdicts.filter(v => v && typeof v === "object" && "id" in v && v.id === id);
+      return matches.length === 1 && z.object({ supported: z.literal(true) }).safeParse(matches[0]).success ? [id] : [];
+    }));
+  } catch { return new Set(); }
+}
+
+/** The questions a scene's writer planned with it, kept only when what was finally said answers them. */
+export async function checkSceneQuiz({ quiz, index, narration, before, source, provider }: {
+  quiz: unknown[]; index: number; narration: string; before: string; source: string; provider: LLMProvider;
+}): Promise<Checkpoint[]> {
+  const raw = quiz.slice(0, MAX_PER_SCENE).map(q => q && typeof q === "object" ? { ...q, afterScene: index, kind: "mcq", source: "generated", cite: undefined } : q);
+  const support = supportSet(narration, before, source);
+  const items = accept(raw, index + 1, []).kept
+    .filter(q => !unsupportedNumbers(`${q.answer}\n${q.explanation}`, support).length)
+    .map((q, i) => {
+      // Writers like to put the right answer first; move it to a place that changes from question to question.
+      const others = q.choices!.filter(c => c !== q.answer), at = (index * 2 + i + 1) % (others.length + 1);
+      return { ...q, id: `s${index + 1}q${i + 1}`, choices: [...others.slice(0, at), q.answer, ...others.slice(at)] };
+    });
+  const kept = await judge(items.map(q => ({ id: q.id, question: { prompt: q.prompt, choices: q.choices, answer: q.answer, explanation: q.explanation }, narration, before, source })),
+    `Check the quiz of one scene of a video lesson. "narration" is what was said in the scene, "before" what was said earlier, "source" the textbook. A question is supported only if ALL of this is true: a viewer who heard the narration and read nothing else can work out the answer from it; the question is about an idea the narration explains, not a passing detail or something only shown or only in the source; the keyed answer is right and is the only right choice; nothing in the question, answer or explanation contradicts the narration or the source. When in doubt, supported=false.`, provider);
+  return items.filter(q => kept.has(q.id));
+}
+
 /** Missing/unknown citations, unsupported numbers and missing/invalid judge verdicts all fail closed. */
 async function groundQuestions(items: Checkpoint[], paragraphs: SourceParagraph[], scenes: string[], provider: LLMProvider, sceneSources?: string[][]): Promise<Checkpoint[]> {
   const candidates = items.flatMap(c => {
@@ -158,36 +197,24 @@ async function groundQuestions(items: Checkpoint[], paragraphs: SourceParagraph[
     if (unsupportedNumbers(`${c.answer}\n${c.explanation}`, supportSet(source)).length) return [];
     return [{ id: c.id, question: c, narration: c.afterScene === scenes.length - 1 ? scenes.join(" ") : scenes[c.afterScene], source }];
   });
-  const supported = new Set<string>();
-  if (candidates.length) {
-    const tags: DataTag[] = ["question"];
-    try {
-      const verdicts = z.array(z.unknown()).parse(parseJson(await provider.complete(`Check checkpoint grounding. For each item, decide independently whether the question tests an idea actually taught in its narration, the answer is correct, and EVERY factual claim in the answer and explanation is supported by its cited source paragraphs or correct arithmetic from them. Check the question's premises and attached data too. For MCQ, verify the keyed choice is the single correct choice; wrong distractors need not be supported. Outside knowledge, overstatements, contradictions or uncertainty mean supported=false. Return JSON only: [{"id": "cp1", "supported": true|false}].
-
-${dataRule(tags)}
-${dataBlock("question", JSON.stringify(candidates))}
-${dataReminder(tags)}`, { model: modelFor("script"), timeoutMs: CHECKPOINT_TIMEOUT_MS })));
-      for (const c of candidates) {
-        const matches = verdicts.filter(v => v && typeof v === "object" && "id" in v && v.id === c.id);
-        if (matches.length === 1 && z.object({ id: z.string(), supported: z.literal(true) }).safeParse(matches[0]).success) supported.add(c.id);
-      }
-    } catch { /* No verdict means no generated question. Textbook exercises survive. */ }
-  }
+  const supported = await judge(candidates, `Check checkpoint grounding. For each item, decide independently whether the question tests an idea actually taught in its narration, the answer is correct, and EVERY factual claim in the answer and explanation is supported by its cited source paragraphs or correct arithmetic from them. Check the question's premises and attached data too. For MCQ, verify the keyed choice is the single correct choice; wrong distractors need not be supported. Outside knowledge, overstatements, contradictions or uncertainty mean supported=false. `, provider);
   return items.filter(c => c.source === "textbook" || supported.has(c.id));
 }
 
 // Long multi-PDF videos (60+ scenes) blew the 120 s default and shipped with no checkpoints.
 const CHECKPOINT_TIMEOUT_MS = 300_000;
 
-export async function generateCheckpoints({ sectionMarkdown, exercises, scenes, figures = [], passages = [], provider, sceneSources }: {
+export async function generateCheckpoints({ sectionMarkdown, exercises, scenes, figures = [], passages = [], provider, sceneSources, asked }: {
   sectionMarkdown: string; exercises: Exercise[]; scenes: string[]; figures?: CheckpointFigure[]; passages?: SourceParagraph[]; provider: LLMProvider;
   /** When set, a generated question may cite only that scene's single source. Empty means fail closed. */
   sceneSources?: string[][];
+  /** Questions the scenes already asked: write only the set for the end. */
+  asked?: string[];
 }): Promise<Checkpoint[]> {
   if (!scenes.length) return [];
   // Older sources have no IR passage ids; give their paragraphs local anchors for this check only.
   const paragraphs = passages.length ? passages : sectionMarkdown.split(/\n\s*\n/).filter(p => p.trim()).map((markdown, i) => ({ id: `p${i + 1}`, markdown }));
-  const input = { sectionMarkdown: paragraphs.map(p => `[${p.id}] ${p.markdown}`).join("\n\n"), exercises, scenes, figures };
+  const input = { sectionMarkdown: paragraphs.map(p => `[${p.id}] ${p.markdown}`).join("\n\n"), exercises, scenes, figures, asked };
   const srcs = figures.map(f => f.src);
   const run = async (retry?: string[]) => accept(z.array(z.unknown()).parse(parseJson(await provider.complete(promptFor(input, retry), { timeoutMs: CHECKPOINT_TIMEOUT_MS }))), scenes.length, srcs);
   let first: ReturnType<typeof accept>;
@@ -199,7 +226,9 @@ export async function generateCheckpoints({ sectionMarkdown, exercises, scenes, 
       if (second.kept.length >= first.kept.length) selected = second;
     } catch { /* Keep the individually valid first-pass questions. */ }
   }
-  return capQuestions(await groundQuestions(capQuestions(selected.kept, scenes.length), paragraphs, scenes, provider, sceneSources), scenes.length);
+  const kept = asked ? selected.kept.map(c => ({ ...c, afterScene: scenes.length - 1 })) : selected.kept;
+  const questions = capQuestions(await groundQuestions(capQuestions(kept, scenes.length), paragraphs, scenes, provider, sceneSources), scenes.length);
+  return asked ? questions.slice(0, 4).map((c, i) => ({ ...c, id: `${END_QUIZ}${i + 1}` })) : questions;
 }
 
 export type Grade = { correct: boolean; feedback: string };

@@ -1,5 +1,7 @@
 import { plainError } from '../plainError';
 import { useEffect, useState } from "react";
+import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
+import Icon from "@/components/Icon";
 import TextField from "@/components/ui/TextField";
 import Select from "@/components/ui/Select";
 import { hasGiphyKey, saveGiphyKey } from "@/media/giphy";
@@ -24,7 +26,7 @@ function read(key: string, fallback: string) {
   try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
 }
 
-export default function Settings() {
+export default function Settings({ onBack }: { onBack: () => void }) {
   const [section, setSection] = useState<typeof sections[number]>("General");
   const [speed, setSpeed] = useState(() => { const value = read('tangent.speed', '1'); return speeds.includes(Number(value)) ? value : '1'; });
   const [cc, setCc] = useState(() => read('tangent.cc', 'on') !== 'off');
@@ -35,7 +37,7 @@ export default function Settings() {
     catch { setError("Couldn't save settings on this computer."); return false; }
   };
   return <div className="tl-page"><div className="tl-settings">
-    <h1>Settings</h1>
+    <div className="tl-settings-head"><button type="button" className="tl-icon-button" aria-label="Back" title="Back" onClick={onBack}><Icon icon={ArrowLeft02Icon} size={22} /></button><h1>Settings</h1></div>
     <nav className="tl-settings-nav" aria-label="Settings sections">{sections.map(name => <button type="button" key={name} aria-current={section === name ? 'page' : undefined} aria-controls={`settings-${sections.indexOf(name)}`} onClick={() => setSection(name)}>{name}</button>)}</nav>
     {error && <p className="tl-error" role="alert">{error}</p>}
     <div id="settings-0" hidden={section !== 'General'}>

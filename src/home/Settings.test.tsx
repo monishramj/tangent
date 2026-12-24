@@ -19,13 +19,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); delete (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__; });
 function openInstalled() {
   Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
-  render(<Settings />);
+  render(<Settings onBack={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'Updates & About' }));
   return screen.getByRole('region', { name: 'Updates & About' });
 }
 
 it('explains browser availability without calling native APIs', () => {
-  render(<Settings />);
+  render(<Settings onBack={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'Updates & About' }));
   expect(screen.getByText('Updates are available in the installed app')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull();
@@ -94,7 +94,7 @@ it('reports version lookup failures while retaining the update check', async () 
 
 it('shows the Claude checks on Setup and keeps Continue off until they pass', async () => {
   vi.mocked(invoke).mockResolvedValue({ installed: 'missing', version: null, signedIn: 'skipped' });
-  render(<Settings />);
+  render(<Settings onBack={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'Setup' }));
   expect(await screen.findByRole('heading', { name: 'Before you start' })).toBeTruthy();
   expect(screen.getByText("Claude Code isn't installed.")).toBeTruthy();
@@ -104,7 +104,7 @@ it('shows the Claude checks on Setup and keeps Continue off until they pass', as
 });
 
 it('navigates sections without losing playback changes and mounts the shortcuts section', () => {
-  render(<Settings />);
+  render(<Settings onBack={() => {}} />);
   const nav = screen.getByRole('navigation', { name: 'Settings sections' });
   expect(within(nav).getByRole('button', { name: 'General' }).getAttribute('aria-current')).toBe('page');
   fireEvent.click(within(nav).getByRole('button', { name: 'Playback' }));
@@ -127,7 +127,7 @@ it('shows installed providers and uses the saved choice for Setup', async () => 
   vi.mocked(invoke).mockResolvedValue({
     installed: 'ok', version: '0.167.2', signedIn: 'ok', installations: ['codex', 'agy'],
   });
-  render(<Settings />);
+  render(<Settings onBack={() => {}} />);
   expect(await screen.findByRole('option', { name: 'Claude Code, not installed' })).toBeTruthy();
   expect(screen.getByRole('option', { name: 'Codex, installed' })).toBeTruthy();
   expect((screen.getByRole('option', { name: 'Antigravity, installed, experimental' }) as HTMLOptionElement).disabled).toBe(false);
@@ -139,7 +139,7 @@ it('shows installed providers and uses the saved choice for Setup', async () => 
 });
 
 it('remembers whole-video and per-step models for each provider', () => {
-  render(<Settings />);
+  render(<Settings onBack={() => {}} />);
   const provider = screen.getByLabelText('AI provider');
   const model = screen.getByLabelText<HTMLSelectElement>('Model');
   const summary = screen.getByText('Advanced');

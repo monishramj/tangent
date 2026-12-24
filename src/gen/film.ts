@@ -22,7 +22,8 @@ export type Drawing = { id: string; what: string; parts: string[]; layout?: Draw
 /** `pauses` quotes the words of the line a short pause follows; missing in older films. */
 export type FilmBeatPlan = { treatment: string; breath: number; duringBreath: string; mood?: Mood; pauses?: string[] };
 export type FilmBeat = Beat & { film: FilmBeatPlan };
-export type FilmScript = { beats: FilmBeat[]; drawings: Drawing[]; plan: string[] };
+/** `quiz` is as the writer gave it; `checkSceneQuiz` keeps what the final narration answers. */
+export type FilmScript = { title: string; beats: FilmBeat[]; drawings: Drawing[]; quiz: unknown[]; plan: string[] };
 
 const system = promptKnob("system", "System prompt (every film step)", "You are an award-winning animation director. Output only what is asked.");
 const GROUP = "Generation";
@@ -107,6 +108,8 @@ const DrawingLayoutAnswer = z.object({
 }).refine(({ width, height, spots }) => Object.values(spots).every(([x, y]) => x <= width && y <= height));
 const ScriptAnswer = z.object({
   plan: z.array(z.string()).optional(),
+  title: z.string().catch(""),
+  quiz: z.array(z.unknown()).catch([]),
   drawings: z.array(z.object({ id: z.string(), what: z.string(), parts: z.array(z.string()).catch([]), layout: DrawingLayoutAnswer.optional().catch(undefined) })).catch([]),
   beats: z.array(ScriptBeat).min(1).max(14),
 });
@@ -134,6 +137,13 @@ Narration.
 - No announcing ("here's the key", "the takeaway"), no rhetorical fragments, no puns.
 - Every fact, number, name and definition comes from the source, with its meaning unchanged. Comparisons must be plainly comparisons. If the source gives no number, use none.
 - When "see" puts a number, count or equation on screen, write its exact value from the source there (the drawing shows as many parts as the source says). The animator sees only what you write.`);
+const quizRules = promptKnob("quiz", "Quiz of a scene", `Quiz. The viewer is asked about each scene right after it, so the quiz is planned first and the narration is written to it.
+- Before you write, settle "goal": the one question a viewer can answer after this scene and could not before. The narration must then really teach the answer, in plain words, with the reason why.
+- After the beats, write "quiz" from the narration as you wrote it: one question on that goal, a second only if the scene explains a second separate idea, [] if it explains nothing yet.
+- Someone who listened and read nothing else can work out the answer. Never ask about something only shown, only in the source, still to come, or a passing detail of an example.
+- Ask for understanding (why, what happens if, which one), not for a word or number to be repeated. Short, everyday words, the same names for things as in the narration.
+- The question stands alone on a card: no "the scene", "the video", "the example", "this data", "shown", "above". Put whatever it needs into the question.
+- 3 or 4 choices of about the same length; each wrong one is a mistake a listener could really make. "answer" is copied exactly from "choices". "explanation" is one sentence in the narration's own words.`);
 const sceneLength = promptKnob("sceneLength", "Scene length", "One scene is 60-75 seconds including silences: 115-140 spoken words in 7-9 beats.");
 
 type Source = { id: string; markdown: string };
@@ -150,7 +160,7 @@ function scriptPrompt(o: { source: string; scenes: number; tagged: boolean; seve
   const job = !part
     ? scenes === 1
       ? `Make ONE scene that covers the source. ${scene} Open on something surprising that is true in the source. No greeting, no "imagine", no definition. Set "plan" to one line that says what the scene covers.`
-      : `The whole film has about ${scenes} scenes.${budget} First split the source into that many scenes, one main idea each, in an order where each one needs only what came before; "plan" is one line per scene (at most 20 words) saying what it covers. Then write scene 1 only. ${scene} Open on something surprising that is true in the source. No greeting, no "imagine", no definition. Do not wrap up; the film goes on.`
+      : `The whole film has about ${scenes} scenes.${budget} First split the source into that many scenes, one main idea each, in an order where each one needs only what came before; "plan" is one line per scene (at most 25 words) saying what it covers and what the viewer can answer after it. Then write scene 1 only. ${scene} Open on something surprising that is true in the source. No greeting, no "imagine", no definition. Do not wrap up; the film goes on.`
     : `The film is being made scene by scene. Write scene ${part.index + 1} of ${part.plan.length} only, the one the plan describes in that place. ${scene} Continue straight from the narration so far, in the same voice: no new opening, nothing already said or defined again.${part.index === part.plan.length - 1 ? " This is the last scene: let its final beat return to the picture the film opened with, now understood." : " Do not wrap up; the film goes on."}`;
   const contract = parallelArt()
     ? ',"layout":{"width":900,"height":350,"spots":{"dock":[450,300]}}' : "";
@@ -158,13 +168,15 @@ function scriptPrompt(o: { source: string; scenes: number; tagged: boolean; seve
   const tags = part ? ["source", "previous_answer"] as const : ["source"] as const;
   return `${look()}
 
+${quizRules()}
+
 Your job. ${job}${layoutRules}
 
 ${dataRule([...tags])}
 ${dataBlock("source", o.source)}
 ${part ? `Plan and narration so far:\n${dataBlock("previous_answer", JSON.stringify({ plan: part.plan, said: part.previous.map(b => b.say).join(" ") }))}\n` : ""}${dataReminder([...tags])}
 ${o.tagged ? `Each source block starts with its id like ${o.several ? "[src/p3]" : "[p3]"}; ids go only in passages.\n` : ""}Return JSON only:
-{${part ? "" : '"plan":["scene 1 covers..."],'}"drawings":[{"id":"one lowercase word","what":"what it looks like in one sentence, told apart by which shape","parts":["part names that move or light up"]${contract}}],"beats":[${fields}]}`;
+{${part ? "" : '"plan":["scene 1 covers..."],'}"title":"2-5 words that name the idea of this scene, like a chapter title","goal":"the question it answers","drawings":[{"id":"one lowercase word","what":"what it looks like in one sentence, told apart by which shape","parts":["part names that move or light up"]${contract}}],"beats":[${fields}],"quiz":[{"prompt":"the question","choices":["..."],"answer":"the right choice","explanation":"why"}]}`;
 }
 
 /** The outermost JSON object of an answer, tolerating fences and chatter. */
@@ -215,7 +227,7 @@ export async function generateFilmScript(o: {
   }
   const plan = part?.plan ?? (answer.plan?.length ? answer.plan.slice(0, maxScenes()).map(line => line.slice(0, 240)) : [""]);
   const drawings = answer.drawings.map(d => ({ ...d, id: d.id.toLowerCase().replace(/[^a-z]/g, "") })).filter(d => d.id && !/tangenter|mascot|bars|curve|graph|chart|tick/.test(d.id)).slice(0, 10);
-  return { beats, drawings, plan };
+  return { title: cleanSay(answer.title).replace(/\.$/, "").slice(0, 60), beats, drawings, quiz: answer.quiz, plan };
 }
 
 // ---- Drawings -----------------------------------------------------------------------------------
