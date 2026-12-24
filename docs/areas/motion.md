@@ -77,6 +77,10 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 
 ## Log
 
+- 2026-12-23 Reviewed the film port in Orca's browser: `light` wrote `p` where the renderer reads `progress`, so the accent never showed. Fixed, with a test.
+  120 frames across the three fixture films now match the prototype with zero differing pixels; problems and audits are the same.
+  Not verified: playback in WKWebView (needs the player wiring).
+
 - 2026-12-23 Ported the chalk film engine to TypeScript with audio-time seeking, three baked chalk variants and camera hold for text.
   Model-written SVG is rebuilt from an allowlist. Equations use lazy MathJax glyph preparation with per-equation errors.
   Evidence includes all three fixtures, 22 film tests, a clean TypeScript check and 1,316 passing full-suite tests.

@@ -405,9 +405,11 @@ export function createPose(
           };
         }
         if (event.verb === "light" || event.verb === "dim")
-          (state.lighting ??= Object.create(null))[event.part || "*"] = {
+          (state.lighting ??= Object.create(null) as NonNullable<
+            ItemPose["lighting"]
+          >)[event.part || "*"] = {
             on: event.verb === "light",
-            p: E.io(progressAfter(0.3)),
+            progress: E.io(progressAfter(0.3)),
             was: !!state.lighting?.[event.part || "*"]?.on,
           };
         if (event.verb === "mood") {

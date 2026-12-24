@@ -249,6 +249,26 @@ STEPS
     expect(film.pose("tile", 1.25)?.x).toBe(400);
   });
 
+  it("lights and dims an actor", async () => {
+    const film = mount(`
+label tile 400 450 60 "tile"
+STEPS
+1 Start show tile
+1 after light tile
+1 finish dim tile
+`);
+    await film.ready;
+    expect(film.pose("tile", 2)?.lighting?.["*"]).toMatchObject({
+      on: true,
+      progress: 1,
+    });
+    expect(film.pose("tile", 5)?.lighting?.["*"]).toMatchObject({
+      on: false,
+      progress: 1,
+      was: true,
+    });
+  });
+
   it("holds an equation that reaches 10% beyond the frame", async () => {
     const film = mount(
       'math eq 1710 450 100 "x"\nSTEPS\n1 Start cam 800 450 1\n1 Start show eq',
