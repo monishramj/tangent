@@ -1,18 +1,20 @@
+import { dotAt, screenX, screenY } from "./math";
+import { clamp } from "./geometry";
 import type { Camera, ItemPose, LiveItem } from "./state";
 
-type Bounds = [left: number, top: number, right: number, bottom: number];
+export type Bounds = [left: number, top: number, right: number, bottom: number];
 type PoseAt = (item: LiveItem, time: number) => ItemPose;
 const textKinds = new Set(["label", "num", "math"]);
 const auditedKinds = new Set(["label", "num", "math", "piece", "bar"]);
 
-function activeEquation(item: LiveItem, time: number): LiveItem {
+export function activeMorph(item: LiveItem, time: number): LiveItem {
   return (
     item.events.filter((event) => event.morph && event.at <= time).pop()
       ?.morph ?? item
   );
 }
 
-function boundsAt(
+export function boundsAt(
   item: LiveItem,
   pose: ItemPose,
   camera: Camera,
@@ -26,19 +28,39 @@ function boundsAt(
     height = item.size;
     y += height / 2;
   } else if (item.kind === "math") {
-    const equation = activeEquation(item, time);
+    const equation = activeMorph(item, time);
     width = equation.w;
     height = equation.h;
     x = equation.x;
     y = equation.y + height / 2;
   }
-  const screenX = (value: number) => (value - camera.x) * camera.z + 800;
-  const screenY = (value: number) => (value - camera.y) * camera.z + 450;
+  const axes = item.axes ?? item.plot?.axes ?? item.firstDot?.plot?.axes;
+  if (item.kind === "dot") {
+    ({ x, y } = dotAt(item, time));
+    width = 44 * pose.scaleX;
+    height = 44 * pose.scaleY;
+    y += height / 2;
+  } else if (item.kind === "mark" && axes) {
+    x = screenX(axes, item.v);
+    y = screenY(axes, clamp(0, axes.y0, axes.y1)) + 60;
+    width = Math.max(22, item.text.length * 22);
+    height = 72;
+  } else if (axes || item.kind === "axes") {
+    ({ x, y, w: width, h: height } = axes ?? item);
+  } else if (item.kind === "line") {
+    const raster = item.raster;
+    x = raster.x + raster.w / 2;
+    y = raster.y + raster.h;
+    width = raster.w;
+    height = raster.h;
+  }
+  const projectX = (value: number) => (value - camera.x) * camera.z + 800;
+  const projectY = (value: number) => (value - camera.y) * camera.z + 450;
   return [
-    screenX(x - width / 2),
-    screenY(y - height),
-    screenX(x + width / 2),
-    screenY(y),
+    projectX(x - width / 2),
+    projectY(y - height),
+    projectX(x + width / 2),
+    projectY(y),
   ];
 }
 
@@ -137,7 +159,7 @@ export function auditFilm(
       const margin = isText ? 24 : -12;
       if (
         item.kind === "math" &&
-        activeEquation(item, time).size * camera.z < 62
+        activeMorph(item, time).size * camera.z < 62
       )
         hit(`${item.id} equation too small to read, use size 90-120`);
       if (

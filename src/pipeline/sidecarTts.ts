@@ -5,6 +5,7 @@ import { z } from "zod";
 /** Silence the sidecar puts after every beat but the last (s). Scene-to-scene pauses come from SceneQueue.gapSec. */
 export const BEAT_GAP_SEC = 0.45;
 
+const gap = z.number().min(0).max(5);
 const span = z.object({ start: z.number().nonnegative(), end: z.number().nonnegative() });
 const alignment = z.object({
   wav_path: z.string().min(1),
@@ -14,21 +15,23 @@ const alignment = z.object({
 });
 
 /**
- * One WAV per scene: each segment (spoken beat) is synthesized separately and joined with `gapSec` of silence.
+ * One WAV per scene: each segment (spoken beat) is synthesized separately and joined with `gapSec` of silence. A list specifies a pause after every beat, including the last.
  * Returns word times and each segment's {start, end} on the WAV's clock.
  * Temp WAVs are played through the scoped Tauri asset protocol (SceneQueue converts the path).
  */
-export async function sidecarTts(segments: string[], options?: { signal?: AbortSignal; sceneId: string; gapSec?: number }) {
+export async function sidecarTts(segments: string[], options?: { signal?: AbortSignal; sceneId: string; gapSec?: number | number[] }) {
   const checkAbort = () => {
     if (options?.signal?.aborted) throw new DOMException("TTS aborted", "AbortError");
   };
   checkAbort();
   if (!segments.length || segments.some(s => !s.trim())) throw new Error("TTS segments must not be empty");
+  const gapSec = options?.gapSec === undefined ? BEAT_GAP_SEC : options.gapSec;
+  const gaps = z.union([gap, z.array(gap).length(segments.length)]).parse(gapSec);
   const outPath = await join(await tempDir(), `tangent-${crypto.randomUUID()}.wav`);
   checkAbort();
   const response = await traced<unknown>("sidecar_call", "tts_align", {
     method: "tts_align",
-    params: { segments, out_path: outPath, voice: "alba", gap_sec: options?.gapSec ?? BEAT_GAP_SEC },
+    params: { segments, out_path: outPath, voice: "alba", gap_sec: gaps },
     timeoutMs: 300_000,
   }, options?.signal);
   checkAbort();

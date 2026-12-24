@@ -10,8 +10,12 @@ import { scene, timeline } from "@motion/stage/demo";
 import { narrationLines } from "@/tutor/narration";
 import { DEFAULT_GAP_SEC } from "@motion/player/queue";
 import { captionCues } from "./Captions";
+import { mountFilm } from "@motion/film";
 
 const stage = vi.fn();
+vi.mock("@motion/film", () => ({
+  MASCOT_ART: "", parseFilm: vi.fn(), parseFilmArt: vi.fn(), mountFilm: vi.fn(),
+}));
 const snap = vi.hoisted(() => ({ image: "FRAMEPNG" as string | null }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async (command: string) => command === "pdf_page" ? { path: "/page.png", width: 600, height: 800 } : null), convertFileSrc: (p: string) => p }));
 vi.mock("@/Stage", () => ({ default: (props: { snapshotRef?: { current: unknown } }) => {
@@ -776,4 +780,55 @@ it("keeps the generating remainder static and dim under reduced motion", async (
   from { transform: translateX(-24px); }
   to { transform: translateX(0); }
 }`);
+});
+
+it("preloads the next film, holds the old canvas through a cut, and sends the new frame to the tutor", async () => {
+  const width = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 800 } as DOMRect);
+  const ctx = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as never);
+  const image = vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,FILMFRAME");
+  const engines: { resolve: () => void; draw: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> }[] = [];
+  vi.mocked(mountFilm).mockImplementation(() => {
+    let resolve!: () => void;
+    const ready = new Promise<void>(r => { resolve = r; });
+    const engine = { resolve, draw: vi.fn(), destroy: vi.fn() };
+    engines.push(engine);
+    return { ...engine, ready, problems: [], audit: () => [], pose: () => undefined,
+      cameraAt: () => ({ x: 800, y: 450, z: 1 }),
+      visible: () => [{ id: "dot", type: "dot", state: "lit", box: [500, 300, 540, 340] }],
+    };
+  });
+  const sceneWithFilm = (id: string) => {
+    const ev = sceneEvent(id);
+    return { ...ev, scene: { ...ev.scene, objects: [] }, film: { sheet: id, art: "", timing: { says: [], segs: [], t: [] }, tex: {} } };
+  };
+  try {
+    const s = setup();
+    await settle();
+    await s.push(sceneWithFilm("first"));
+    await act(async () => engines[0].resolve());
+    const outgoing = s.view.container.querySelector("canvas");
+    expect(outgoing).toBeTruthy();
+    await s.push(sceneWithFilm("second"));
+    await s.push(sceneEvent("legacy"));
+    expect(engines).toHaveLength(2);
+    expect(s.view.container.querySelector('[aria-hidden="true"][aria-label="Video stage"]')).toBeTruthy();
+    const next = timeline.totalSec + DEFAULT_GAP_SEC;
+    seekTo(next + 0.5);
+    expect(outgoing?.isConnected).toBe(true);
+    expect(outgoing?.parentElement?.style.visibility).toBe("");
+    expect(engines[0].draw.mock.calls).toEqual([[0]]);
+    await act(async () => engines[1].resolve());
+    expect(outgoing?.isConnected).toBe(false);
+    expect(engines[0].destroy).toHaveBeenCalledOnce();
+    expect(engines[1].draw).toHaveBeenLastCalledWith(expect.closeTo(0.5, 1));
+    expect(stage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    await ask("What is that?");
+    expect(s.complete.mock.calls[0][0]).toContain("dot (dot): lit");
+    expect(s.complete.mock.calls[0][1]).toEqual({ images: ["FILMFRAME"] });
+    seekTo(2 * next + 0.5);
+    expect(stage).toHaveBeenLastCalledWith(expect.objectContaining({ previous: undefined }));
+  } finally {
+    width.mockRestore(); ctx.mockRestore(); image.mockRestore(); vi.mocked(mountFilm).mockReset();
+  }
 });

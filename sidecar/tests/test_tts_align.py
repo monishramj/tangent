@@ -166,3 +166,25 @@ def test_real_tts_align(tmp_path):
                       "rtf_compute_over_audio": elapsed / result["sec"],
                       "realtime_speed": result["sec"] / elapsed,
                       "words": words, "monotonic": True, "positive_durations": True}))
+
+
+def test_list_gaps_are_in_the_wav_but_outside_speech_spans(models, tmp_path):
+    path = tmp_path / "pauses.wav"
+    result = handle({"id": 1, "method": "tts_align", "params": {
+        "segments": ["One.", "Two.", "Three."], "out_path": str(path),
+        "gap_sec": [0.5, 0, 3],
+    }})["result"]
+    assert result["sec"] == 6.5
+    assert result["segments"] == [
+        {"start": 0, "end": 1}, {"start": 1.5, "end": 2.5}, {"start": 2.5, "end": 3.5},
+    ]
+    assert [word["start"] for word in result["words"]] == [0.02, 1.52, 2.52]
+    with wave.open(str(path)) as wav:
+        assert wav.getnframes() == 156000
+        wav.setpos(84000)
+        assert wav.readframes(72000) == bytes(72000 * wav.getsampwidth())
+
+
+@pytest.mark.parametrize("gap", [[], [0, 0], [True], [-1], [6], ["0.5"], [float("nan")], [float("inf")]])
+def test_invalid_gap_lists_are_rejected_before_loading_models(monkeypatch, gap):
+    test_invalid_params_do_not_load_models(monkeypatch, {"text": "Hello", "out_path": "x.wav", "gap_sec": gap})

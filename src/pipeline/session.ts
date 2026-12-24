@@ -2,11 +2,14 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { selectedProvider } from "../llm/registry";
 import { sidecarTts } from "./sidecarTts";
 import { streamVideo } from "./streamVideo";
+import { filmTools } from "../film/inspect";
 
 type StreamOptions = Parameters<typeof streamVideo>[0];
 
 /** Start one IR section; consume with for-await and observe status() on the same stream. */
-export function startSession({ irSection, provider = selectedProvider, ttsAlign = sidecarTts, signal, onStatus, onProgress, gifSearch, detail, sources }: {
+export function startSession({ irSection, provider = selectedProvider, ttsAlign = sidecarTts, signal, onStatus, onProgress, gifSearch, detail, sources, film = filmTools }: {
+  /** null = the older templated scenes. */
+  film?: StreamOptions["film"] | null;
   irSection: { markdown: string; figures?: { id: string; caption: string; image_path: string }[]; exercises?: StreamOptions["exercises"]; passages?: StreamOptions["passages"] };
   sources?: StreamOptions["sources"];
   onProgress?: StreamOptions["onProgress"];
@@ -19,5 +22,5 @@ export function startSession({ irSection, provider = selectedProvider, ttsAlign 
 }) {
   if (!irSection.markdown.trim()) throw new Error("Section markdown must not be empty");
   const figures = (irSection.figures ?? []).map(f => ({ id: f.id, caption: f.caption, src: convertFileSrc(f.image_path) }));
-  return streamVideo({ sectionMarkdown: irSection.markdown, figures, exercises: irSection.exercises, passages: irSection.passages, sources, provider, ttsAlign, signal, onStatus, onProgress, gifSearch, detail, factCheck: true });
+  return streamVideo({ sectionMarkdown: irSection.markdown, figures, exercises: irSection.exercises, passages: irSection.passages, sources, provider, ttsAlign, signal, onStatus, onProgress, gifSearch, detail, factCheck: true, film: film ?? undefined });
 }

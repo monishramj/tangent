@@ -2,6 +2,9 @@ import { factCheckBeats } from "../gen/factCheck";
 import { generateScript, type ScriptResult, type Beat, type DetailLevel } from "../gen/script";
 import { generateGroupScene, recentFor } from "../gen/scene";
 import { chunkBeats, type Figure, type ScenePlan } from "../gen/plan";
+import { breathOf, filmTiming, finishFilm, generateCueSheet, generateFilmArt, generateFilmScript, type Drawing, type FilmScript } from "../gen/film";
+import type { FilmTools } from "../film/inspect";
+import type { FilmScene } from "../film/types";
 import { generateCheckpoints, type Checkpoint, type Exercise } from "../gen/checkpoints";
 import { resolveGifs, type GifSearch } from "../media/giphy";
 import { splitBeatAudio, type Segment } from "./splitAudio";
@@ -16,7 +19,7 @@ import { FRACTION_ANCHOR, type Scene } from "@motion/dsl/schema";
 import { devlog } from "../devlog";
 
 export type PipelineEvent =
-  | { type: "scene"; sceneId: string; scene: Scene; timeline: Timeline; wavPath: string; generationMs: number; factCheck?: "checked" | "unchecked"; passages?: BeatBoxes; passageIds?: string[][]; sourceIds?: string[] }
+  | { type: "scene"; sceneId: string; scene: Scene; timeline: Timeline; film?: FilmScene; wavPath: string; generationMs: number; factCheck?: "checked" | "unchecked"; passages?: BeatBoxes; passageIds?: string[][]; sourceIds?: string[] }
   /** scope "scene": this scene failed its retry too, so the player shows a skip card in its place. "script": part 2 of the script failed (nothing to skip over). */
   | { type: "error"; sceneId: string; error: Error; scope?: "scene" | "script" }
   | { type: "checkpoints"; items: Checkpoint[] };
@@ -35,7 +38,7 @@ type Options = {
    * Synthesize one scene WAV from its spoken beats (one segment each, separated by a short silence)
    * and return word times plus each segment's {start, end}, all on that WAV's clock.
    */
-  ttsAlign: (segments: string[], options?: { signal?: AbortSignal; sceneId: string }) => Promise<{
+  ttsAlign: (segments: string[], options?: { signal?: AbortSignal; sceneId: string; gapSec?: number[] }) => Promise<{
     wavPath: string; sec: number; words: Word[]; segments: Segment[];
   }>;
   concurrency?: number;
@@ -55,10 +58,41 @@ type Options = {
   clock?: { now(): number };
   /** Fact-check each scene against its source. Production sessions enable this; direct callers opt in. */
   factCheck?: boolean;
+  /** Make chalk film scenes, checked with these tools. Absent = the older templated scenes. */
+  film?: FilmTools;
 };
+type Group = { beats: Beat[]; plan: ScenePlan; drawings?: Drawing[] };
+type Audio = Awaited<ReturnType<Options["ttsAlign"]>>;
+
+/** Remember a job while it runs or once it worked; forget it when it fails, so a retry redoes only what broke. */
+function keep<T>(make: () => Promise<T>): () => Promise<T> {
+  let job: Promise<T> | undefined;
+  return () => {
+    job ??= make().catch(error => { job = undefined; throw error; });
+    void job.catch(() => {});
+    return job;
+  };
+}
+
+/** Throws unless the audio, its word times and its segments are usable for these beats. */
+function checkAudio(audio: Audio, spoken: string[]) {
+  if (!audio.wavPath?.trim() || !Number.isFinite(audio.sec) || audio.sec <= 0 || !audio.words.length) throw new Error("Invalid alignment audio");
+  let end = 0;
+  for (const word of audio.words) {
+    if (!word.word.trim() || !Number.isFinite(word.start) || !Number.isFinite(word.end)
+      || word.start < end || word.end < word.start || word.end > audio.sec) throw new Error("Invalid alignment word timestamps");
+    end = word.end;
+  }
+  if (audio.segments?.length !== spoken.length) throw new Error("Invalid alignment segments");
+  end = 0;
+  for (const seg of audio.segments) {
+    if (!Number.isFinite(seg.start) || !Number.isFinite(seg.end) || seg.start < end || seg.end < seg.start || seg.end > audio.sec + 1e-6) throw new Error("Invalid alignment segments");
+    end = seg.end;
+  }
+}
 type Status = "idle" | "buffering" | "ready" | "done" | "aborted";
 
-export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency = 3, lookahead = 3, figures = [], passages = [], sources, exercises = [], detail = "standard", gifSearch = null, onProgress, signal, onStatus, clock = { now: () => Date.now() }, factCheck = false }: Options) {
+export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency = 3, lookahead = 3, figures = [], passages = [], sources, exercises = [], detail = "standard", gifSearch = null, onProgress, signal, onStatus, clock = { now: () => Date.now() }, factCheck = false, film }: Options) {
   if (!Number.isInteger(concurrency) || concurrency < 1) throw new Error("concurrency must be a positive integer");
   const controller = new AbortController();
   let state: Status = "idle";
@@ -88,10 +122,11 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
   let cursor = 0;
   let issued = 0;
   let active = 0;
-  let groups: { beats: Beat[]; plan: ScenePlan }[] = [];
+  let groups: Group[] = [];
+  let planned = 0; // film scenes the plan promises, before their scripts exist
   let failedScenes = 0;
   let ready_ = 0, says: string[] = [];
-  const progress = (step: Progress["step"], scene: number) => onProgress?.({ step, scene, scenesReady: ready_, scenesTotal: groups.length, beats: says });
+  const progress = (step: Progress["step"], scene: number) => onProgress?.({ step, scene, scenesReady: ready_, scenesTotal: Math.max(groups.length, planned), beats: says });
 
   const FACT_WAIT_MS = 20_000;
   async function checkScene(beats: Beat[], index: number) {
@@ -111,7 +146,66 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
     }
   }
 
-  async function build({ beats: initial, plan }: { beats: Beat[]; plan: ScenePlan }, index: number): Promise<PipelineEvent> {
+  /** Where a scene's beats come from: page boxes, passage ids and sources, aligned with its beats. */
+  const origins = (beats: Beat[]) => {
+    const sourceIds = sceneSourceIds(beats, (sources ?? []).map(s => s.id));
+    return { ...(passages.length ? { passages: beats.map(b => boxesFor(b.passages ?? [], passages)), passageIds: beats.map(b => b.passages ?? []) } : {}),
+      ...(sourceIds ? { sourceIds } : {}) };
+  };
+
+  async function buildFilm(tools: FilmTools, group: Group, index: number): Promise<PipelineEvent> {
+    const sceneId = `scene-${index + 1}`, start = clock.now();
+    // Drawings depend only on the storyboard, so they run beside the fact check and the voice.
+    const art = keep(() => generateFilmArt({ drawings: group.drawings ?? [], beats: group.beats, provider: complete }));
+    void art();
+    progress("narration", index);
+    onStatus?.("generating narration");
+    let error = new Error("Scene generation failed");
+    try {
+      const verdict = factCheck ? await checkScene(group.beats, index) : undefined;
+      checkAbort();
+      if (verdict?.log.length) devlog(`fact-check scene ${index + 1}: ${verdict.log.join("; ")}`);
+      const beats = verdict?.beats ?? group.beats;
+      const spoken = beats.map(beat => mathToSpeech(beat.say));
+      const voice = keep(async () => {
+        const audio = await Promise.race([ttsAlign(spoken, { sceneId, signal: controller.signal, gapSec: beats.map(breathOf) }), aborted]);
+        checkAudio(audio, spoken);
+        return audio;
+      });
+      let cues = keep(async () => generateCueSheet({ art: await art(), beats, spoken, provider: complete }));
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const [audio, sheet, drawn] = await Promise.all([voice().then(a => { progress("animation", index); onStatus?.("building scenes"); return a; }), cues(), art()]);
+          checkAbort();
+          const clips = splitBeatAudio(spoken, audio);
+          const timing = filmTiming(spoken, clips, audio.segments);
+          // Scene 1 plays as soon as its geometry is clean; later scenes have the time for a look at real frames.
+          const finished = await finishFilm({ cues: sheet, art: drawn, beats, timing, tools, provider: complete, review: index > 0 });
+          checkAbort();
+          const scene: Scene = { scene: sceneId, objects: [], beats: spoken.map(say => ({ say, actions: [] })) };
+          group.beats = beats;
+          ready_++; progress("ready", index);
+          if (index === 0) devlog(`generation: first-scene-ready +${clock.now() - started}ms`);
+          return { type: "scene", sceneId, scene, timeline: compileOps(scene, clips, 0), film: finished, wavPath: audio.wavPath, generationMs: clock.now() - start,
+            ...(factCheck ? { factCheck: verdict?.checked ? "checked" as const : "unchecked" as const } : {}), ...origins(beats) };
+        } catch (cause) {
+          checkAbort();
+          error = cause instanceof Error ? cause : new Error(String(cause));
+          if (/^Cue sheet/.test(error.message)) cues = keep(async () => generateCueSheet({ art: await art(), beats, spoken, provider: complete }));
+        }
+      }
+    } catch (cause) {
+      checkAbort();
+      error = cause instanceof Error ? cause : new Error(String(cause));
+    }
+    failedScenes++;
+    devlog(`generation: ${sceneId} skipped after retry (${failedScenes} this session): ${error.message}`);
+    return { type: "error", sceneId, error, scope: "scene" };
+  }
+
+  async function build(group: Group, index: number): Promise<PipelineEvent> {
+    if (film) return buildFilm(film, group, index);
+    const { beats: initial, plan } = group;
     let beats = initial;
     // Bound the whole check (including repairs), rather than adding a fresh wait after TTS.
     let verdict = factCheck ? checkScene(beats, index) : undefined;
@@ -150,22 +244,7 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
           audio = await Promise.race([ttsAlign(spoken, { sceneId, signal: controller.signal }), aborted]);
         }
         checkAbort();
-        if (!audio.wavPath?.trim() || !Number.isFinite(audio.sec) || audio.sec <= 0 || !audio.words.length)
-          { audio = undefined; throw new Error("Invalid alignment audio"); }
-        let end = 0;
-        for (const word of audio.words) {
-          if (!word.word.trim() || !Number.isFinite(word.start) || !Number.isFinite(word.end)
-            || word.start < end || word.end < word.start || word.end > audio.sec)
-            { audio = undefined; throw new Error("Invalid alignment word timestamps"); }
-          end = word.end;
-        }
-        if (audio.segments?.length !== spoken.length) { audio = undefined; throw new Error("Invalid alignment segments"); }
-        end = 0;
-        for (const seg of audio.segments) {
-          if (!Number.isFinite(seg.start) || !Number.isFinite(seg.end) || seg.start < end || seg.end < seg.start || seg.end > audio.sec + 1e-6)
-            { audio = undefined; throw new Error("Invalid alignment segments"); }
-          end = seg.end;
-        }
+        try { checkAudio(audio, spoken); } catch (e) { audio = undefined; throw e; }
         const clips = splitBeatAudio(spoken, audio);
         onStatus?.("building scenes");
         progress("animation", index);
@@ -200,12 +279,9 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
         groups[index].beats = beats;
         ready_++; progress("ready", index);
         if (index === 0) devlog(`generation: first-scene-ready +${clock.now() - started}ms`);
-        const sourceIds = sceneSourceIds(beats, (sources ?? []).map(s => s.id));
+        // Origins are aligned with scene.beats (like `spoken`); absent when the IR has no passages.
         return { type: "scene", sceneId, scene, timeline, wavPath: audio.wavPath, generationMs: clock.now() - start,
-          ...(checkStatus ? { factCheck: checkStatus } : {}),
-          // Aligned with scene.beats (like `spoken`); absent when the IR has no passages.
-          ...(passages.length ? { passages: beats.map(b => boxesFor(b.passages ?? [], passages)), passageIds: beats.map(b => b.passages ?? []) } : {}),
-          ...(sourceIds ? { sourceIds } : {}) };
+          ...(checkStatus ? { factCheck: checkStatus } : {}), ...origins(beats) };
       } catch (cause) {
         checkAbort();
         error = cause instanceof Error ? cause : new Error(String(cause));
@@ -242,31 +318,54 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
         if (!script.beats || script.violations.length) throw new Error("Invalid script: " + script.violations.slice(0, 5).map(v => `beat ${v.beat} ${v.rule}: ${v.message}`).join(" | "));
         return script.beats;
       };
-      const opening = await generateScript({ sectionMarkdown, provider: complete, detail, passages, sources, part: "opening" });
-      const beats = valid(opening);
-      devlog(`generation: script-part-1-ready +${clock.now() - started}ms`);
+      const shared = { sectionMarkdown, provider: complete, detail, passages, sources };
+      const filmGroup = (script: FilmScript): Group => ({ beats: script.beats, drawings: script.drawings,
+        plan: { start: says.length, count: script.beats.length, concept: script.beats[0].visualIntent, visualPlan: script.beats.map(b => b.visualIntent).join(" Then: ") } });
+      const twice = async <T,>(make: () => Promise<T>): Promise<T> => {
+        try { return await make(); } catch { checkAbort(); return make(); }
+      };
+      // The film's plan (one line per scene) or, for templated scenes, the outline of what part 2 must cover.
+      let filmPlan: string[] = [], outline = "";
+      if (film) {
+        const opening = await generateFilmScript(shared);
+        filmPlan = opening.plan;
+        planned = filmPlan.length;
+        groups = [filmGroup(opening)];
+      } else {
+        const opening = await generateScript({ ...shared, part: "opening" });
+        const beats = valid(opening);
+        outline = opening.outline!;
+        groups = chunkBeats(beats).map(plan => ({ plan, beats: beats.slice(plan.start, plan.start + plan.count) }));
+      }
+      const beats = groups.flatMap(g => g.beats);
       says = beats.map(b => b.say);
-      groups = chunkBeats(beats).map(plan => ({ plan, beats: beats.slice(plan.start, plan.start + plan.count) }));
+      devlog(`generation: script-part-1-ready +${clock.now() - started}ms`);
       fill();
       let scriptDone = false;
       let continuationError: PipelineEvent | undefined;
+      let grew = () => {}; // wakes the consumer when another scene's script arrives
       // Part 2 overlaps scene 1, including TTS; it can never reject an already playing scene.
       const continuation = (async () => {
         devlog(`generation: script-part-2-start +${clock.now() - started}ms`);
-        let script: ScriptResult | undefined;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            script = await generateScript({ sectionMarkdown, provider: complete, detail, passages, sources, part: { previous: beats, outline: opening.outline! } });
-            break;
-          } catch (error) {
-            checkAbort();
-            if (attempt === 1) throw error;
+        if (film) {
+          // One scene's script at a time, each continuing the last. A scene whose script fails twice is left out.
+          let failure: unknown;
+          for (let i = 1; i < filmPlan.length; i++) {
+            try {
+              const next = filmGroup(await twice(() => generateFilmScript({ ...shared, part: { index: i, plan: filmPlan, previous: groups.flatMap(g => g.beats) } })));
+              groups.push(next);
+              says = [...says, ...next.beats.map(b => b.say)];
+              fill();
+              grew();
+            } catch (error) { checkAbort(); planned--; failure = error; }
           }
+          if (failure) throw failure;
+        } else {
+          const rest = valid(await twice(() => generateScript({ ...shared, part: { previous: beats, outline } })));
+          const offset = beats.length;
+          says = [...says, ...rest.map(b => b.say)];
+          groups.push(...chunkBeats(rest).map(plan => ({ plan: { ...plan, start: plan.start + offset }, beats: rest.slice(plan.start, plan.start + plan.count) })));
         }
-        const rest = valid(script!);
-        const offset = beats.length;
-        says = [...says, ...rest.map(b => b.say)];
-        groups.push(...chunkBeats(rest).map(plan => ({ plan: { ...plan, start: plan.start + offset }, beats: rest.slice(plan.start, plan.start + plan.count) })));
         devlog(`generation: script-part-2-ready +${clock.now() - started}ms`);
         fill();
       })().catch(cause => {
@@ -290,9 +389,9 @@ export function streamVideo({ sectionMarkdown, provider, ttsAlign, concurrency =
         .then(items => { checkpoints = items; }, () => { checkpoints = []; });
       while (cursor < groups.length || !scriptDone) {
         if (cursor === groups.length) {
-          await Promise.race([continuation, aborted]);
+          await Promise.race([continuation, new Promise<void>(resolve => { grew = resolve; }), aborted]);
           checkAbort();
-          if (cursor === groups.length) break;
+          if (cursor === groups.length) continue;
         }
         const event = await Promise.race([jobs.get(cursor)!, aborted]);
         checkAbort();

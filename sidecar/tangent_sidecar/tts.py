@@ -47,14 +47,17 @@ def alignable(text):
 
 
 def layout_segments(lengths, gap_samples):
-    """Sample spans for segments laid end to end with `gap_samples` of silence between them
-    (none after the last). Returns ([(start, end), ...], total_samples)."""
+    """Return speech spans and total samples, including any trailing silence.
+
+    A scalar adds silence only between segments. A list adds silence after each segment.
+    """
+    gaps = gap_samples
+    if not isinstance(gaps, list):
+        gaps = [gaps] * (len(lengths) - 1) + [0] if lengths else []
     spans, at = [], 0
-    for i, n in enumerate(lengths):
-        if i:
-            at += gap_samples
+    for n, gap in zip(lengths, gaps, strict=True):
         spans.append((at, at + n))
-        at += n
+        at += n + gap
     return spans, at
 
 
@@ -90,9 +93,12 @@ def _params(params):
     if not isinstance(voice, str) or not voice.strip():
         raise ValueError("voice must be a non-empty string")
     gap = params.get("gap_sec", DEFAULT_GAP_SEC)
-    if isinstance(gap, bool) or not isinstance(gap, (int, float)) or not 0 <= gap <= MAX_GAP_SEC:
-        raise ValueError(f"gap_sec must be a number between 0 and {MAX_GAP_SEC}")
-    return segments, voice, float(gap)
+    gaps = gap if isinstance(gap, list) else [gap]
+    if isinstance(gap, list) and len(gap) != len(segments):
+        raise ValueError("gap_sec must have one entry per segment")
+    if any(isinstance(g, bool) or not isinstance(g, (int, float)) or not 0 <= g <= MAX_GAP_SEC for g in gaps):
+        raise ValueError(f"gap_sec values must be numbers between 0 and {MAX_GAP_SEC}")
+    return segments, voice, gap
 
 
 def tts_align(params):
@@ -124,7 +130,9 @@ def tts_align(params):
                                 for (w, _), sp in zip(keep, spans, strict=True)])
             clips.append(audio.astype(np.float32))
 
-        layout, total = layout_segments([len(c) for c in clips], round(gap_sec * SAMPLE_RATE))
+        gap_samples = ([round(gap * SAMPLE_RATE) for gap in gap_sec]
+                       if isinstance(gap_sec, list) else round(gap_sec * SAMPLE_RATE))
+        layout, total = layout_segments([len(c) for c in clips], gap_samples)
         out = np.zeros(total, dtype=np.float32)
         for clip, (start, end) in zip(clips, layout):
             out[start:end] = clip

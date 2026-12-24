@@ -193,3 +193,17 @@ it("persists and replays fact-check status, leaving legacy scenes unmarked", asy
   for await (const e of replayStream(bundle)) if (e.type === "scene") out.push(e.factCheck);
   expect(out).toEqual(["unchecked", "checked", undefined]);
 });
+
+it("round-trips film data alongside legacy scenes", async () => {
+  const store = fakeVideoStore();
+  const first = ev(1);
+  if (first.type !== "scene") throw new Error("expected a scene");
+  const film = { sheet: 'label greeting 800 450 60 "Hello"', art: "", timing: { says: ["Hello"], t: [[0]], segs: [[0, 2] as [number, number]] }, tex: {} };
+  await drain(recordStream(of([{ ...first, film }, ev(2)]), { id: "film", title: "Film", source }, store));
+  const saved = await store.load("film");
+  expect(saved.scenes[0].film).toEqual(film);
+  expect(saved.scenes[1]).not.toHaveProperty("film");
+  const replayed = replayStream(saved);
+  expect((await replayed.next()).value).toMatchObject({ type: "scene", film, wavPath: "/data/videos/film/scene-1.wav" });
+  expect((await replayed.next()).value).not.toHaveProperty("film");
+});

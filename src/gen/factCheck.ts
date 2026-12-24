@@ -55,7 +55,7 @@ export async function factCheckBeats({ beats, sources, provider }: { beats: Beat
     const prev = JSON.stringify(out.map(({ say, visualIntent, passages }) => ({ say, visualIntent, ...(passages ? { passages } : {}) })));
     const fixed = parseRepair(await provider.complete(`These narration beats were judged unsupported by their source paragraphs. Rewrite ONLY beats ${bad.join(", ")} so every fact, number and claim comes from the source, keeping their meaning and place. If the source does not support the idea, say a plainly true one-sentence version of what it does say. Speech rules hold: short sentences, no parentheticals. Return JSON only: an object keyed by beat index, like {"${bad[0]}": {"say": "...", "visualIntent": "..."}}.\n${dataRule(["source", "previous_answer"])}\n${dataBlock("source", sourceText(sources))}\n${dataBlock("previous_answer", prev)}\n${dataReminder(["source", "previous_answer"])}`, SCRIPT_OPTS), out, bad);
     if (fixed && fixed.length === out.length) {
-      const repaired = bad.map(i => ({ ...fixed[i], ...(out[i].passages ? { passages: out[i].passages } : {}) }));
+      const repaired = bad.map(i => ({ ...out[i], ...fixed[i], ...(out[i].passages ? { passages: out[i].passages } : {}) }));
       // The repair must pass the same deterministic gates and the fact-check again, else the beat is cut.
       const again = await checkBeats(repaired, sources, provider);
       const all = sources.map(s => s.markdown).join("\n");

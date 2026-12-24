@@ -1,4 +1,5 @@
 # Tangent history
+- 2026-12-23 New videos are chalk films: script, drawings, voice and animation are generated scene by scene and play in the app's own film stage.
 - 2026-12-23 Settings lets you pick any model per provider for the whole video, or per step under Advanced.
 - 2026-12-23 Chalk film port reviewed: the orange accent never lit (wrong field name), fixed; 120 frames of three films now match the prototype.
 - 2026-12-23 Motion polish: layouts settle from measured bounds, repeated templates merged, guarded compose (opt-in).

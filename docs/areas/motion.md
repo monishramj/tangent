@@ -77,6 +77,8 @@ Area note. Read with `CLAUDE.md`. Newest Log entries first, ≤ 6 lines each.
 
 ## Log
 
+- 2026-12-23 Film engine: `visible(time)` lists on-screen pieces with their boxes, `MASCOT_ART` is exported (append it last so generated art cannot replace it), `measureOnly` checks a film without rasterising.
+
 - 2026-12-23 Reviewed the film port in Orca's browser: `light` wrote `p` where the renderer reads `progress`, so the accent never showed. Fixed, with a test.
   120 frames across the three fixture films now match the prototype with zero differing pixels; problems and audits are the same.
   Not verified: playback in WKWebView (needs the player wiring).
