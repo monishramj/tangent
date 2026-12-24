@@ -51,3 +51,10 @@ it("holds the last line briefly, then clears; empty before the first cue", () =>
   rerender(<Captions cues={[{ start: 1, end: 2, text: "Later." }]} time={0.5} />);
   expect(screen.getByRole("region", { name: "Captions" }).textContent).toBe("");
 });
+
+it("sits low while the bottom bar is hidden, so it stays off the drawing, and rises above the bar", () => {
+  const { rerender } = render(<Captions cues={cues} time={1} raised={false} />);
+  expect(screen.getByRole("region", { name: "Captions" }).className).not.toContain("-translate-y");
+  rerender(<Captions cues={cues} time={1} raised />);
+  expect(screen.getByRole("region", { name: "Captions" }).className).toContain("-translate-y");
+});
