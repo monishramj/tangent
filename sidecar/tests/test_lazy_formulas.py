@@ -57,6 +57,8 @@ def test_pdf_maths_letters_match_latex():
         (r"\sigma=6.4", "𝜎=64", "fallback"),
         (r"H_0: \mu \ge 63", "𝐻0 : 𝜇 ≤ 63", "fallback"),
         ("x = 2", "x ≠ 2", "fallback"),
+        (r"n = 67.77 \Rightarrow n^* = 68", "𝑛 = 67.77 ⇒ 𝑛 ∗ = 68", "verified"),
+        (r"\sigma = 8.5^\circ C", "𝜎 = 8.5°𝐶", "verified"),
     ]:
         assert check_formula(decoded, orig)[1] == expected, (decoded, orig)
 

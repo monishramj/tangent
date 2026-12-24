@@ -24,7 +24,7 @@ Every source goes through an adapter into one normalized IR; everything downstre
 
 ## Formula fidelity
 
-Formulas are read from the page pictures by the chosen AI (`src/gen/formulas.ts`, the visual-check model, four pages at once, at most 24 pages) when a video is made, and saved in the cached IR. The local formula model is gone (2026-12-24): on a real STAT 350 section it took 81 s, 4.7 GB and 350% CPU for 42 formulas, and 37 were then thrown away because the check compared the PDF's 𝐻 with LaTeX's H.
+Formulas are read from the page pictures by the chosen AI (`src/gen/formulas.ts`, the visual-check model, eight pages at once, at most 24 pages) when a video is made, and saved in the cached IR. The local formula model is gone (2026-12-24): on a real STAT 350 section it took 81 s, 4.7 GB and 350% CPU for 42 formulas, and 37 were then thrown away because the check compared the PDF's 𝐻 with LaTeX's H.
 
 `enrich_formulas` checks signed numeric multisets (repairing spaces inside digits/decimals), source symbols, named subscripts, superscripts/accents and malformed LaTeX before splicing. `formula_fidelity[id]` records `fidelity: "verified" | "fallback" | "unverified"` and reasons; `formula_disagreements` accumulates rejected/missing decodes across enrichment calls, with one stderr diagnostic per disagreement. Pending `formulas` still contains only work awaiting decoding.
 Usable PDF text replaces rejected decodes as source text, without pretending it is valid LaTeX. Unusable originals become a number-free unverified placeholder in section markdown, passages and exercises, so narration input and numeric support never include that expression's values. This does not invalidate an independent verified occurrence of the same value elsewhere.
