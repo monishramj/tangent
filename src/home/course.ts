@@ -50,3 +50,19 @@ export function resumeLesson(videos: VideoBundle[]) {
   });
   return resume >= 0 ? resume : next;
 }
+
+export const searchQuery = (text: string) => text.trim().toLowerCase();
+export const matchesSearch = (query: string, ...texts: (string | undefined)[]) =>
+  texts.some(text => text?.toLowerCase().includes(query));
+
+/** Search data is already scoped to the course, including its nested folders. */
+export function searchCourse(sources: StudySource[], videos: VideoBundle[], text: string) {
+  const query = searchQuery(text);
+  return {
+    sources: sources.filter(s => matchesSearch(query, s.name)),
+    sections: sources.flatMap(source => (source.sections ?? [])
+      .filter(section => matchesSearch(query, section.title))
+      .map(section => ({ section, source }))),
+    videos: videos.filter(v => matchesSearch(query, v.title, v.source.sectionTitle)),
+  };
+}

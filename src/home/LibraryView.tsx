@@ -9,7 +9,7 @@ import { narrationLines, nowSayingAt } from '@/tutor/narration';
 import { isOfficeSource } from '../storage/library';
 import type { VideoBundle } from '../storage/videos';
 import { readWatchProgress, type WatchProgress } from '../storage/watchProgress';
-import { courseMap, coursePlaylist, resumeLesson, type CourseGroup, type StudySource } from './course';
+import { courseMap, coursePlaylist, resumeLesson, matchesSearch, searchQuery, type CourseGroup, type StudySource } from './course';
 import { CourseDrawing, courseDrawing } from './drawings';
 import VideoList, { durationLabel, minutesLeft, VideoThumb, type Appearances } from './VideoList';
 import { readCoursePage } from './coursePage';
@@ -179,7 +179,7 @@ function HomePage({ studySources = [], sources, videos, appearances, pendingSour
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
-  const query = search.trim().toLowerCase();
+  const query = searchQuery(search);
   const courseOf = (path: string) => appearances?.get(path)?.course;
   // Read on every render: coming back from the player must not show the old position.
   const resume = videos.flatMap(video => { const p = readWatchProgress(video.id); return p?.position && !p.watched ? [{ video, progress: p }] : []; }).sort((a, b) => b.progress.updatedAt - a.progress.updatedAt)[0];
@@ -191,9 +191,9 @@ function HomePage({ studySources = [], sources, videos, appearances, pendingSour
       <button className="tl-primary" onClick={onAddFiles}><Icon icon={Add01Icon} size={17} />Choose files</button></section>
     <ol className="tl-steps"><li><h3>Tangent reads it</h3><p>A long book takes a few minutes. You’ll see its chapters when it’s done.</p></li><li><h3>You tick sections</h3><p>Pick one, or a few that belong together.</p></li><li><h3>It draws the video</h3><p>You can start watching while the rest is being drawn.</p></li></ol></>;
   const shown = videos.filter(v => (filter === 'all' || (filter === 'watched') === !!readWatchProgress(v.id)?.watched)
-    && (!query || [v.title, courseOf(v.source.pdfPath)?.name].some(text => text?.toLowerCase().includes(query))));
+    && (!query || matchesSearch(query, v.title, courseOf(v.source.pdfPath)?.name)));
   const made = query ? courseMap(studySources, videos) : [];
-  const unmade = made.flatMap((g: CourseGroup) => g.rows.flatMap(({ section, video }) => !video && section.title.toLowerCase().includes(query) ? [{ source: g.source, section }] : [])).slice(0, 30);
+  const unmade = made.flatMap((g: CourseGroup) => g.rows.flatMap(({ section, video }) => !video && matchesSearch(query, section.title) ? [{ source: g.source, section }] : [])).slice(0, 30);
   const loose = sources.filter(s => !pendingSources.some(p => p.id === s.id));
   return <>
     {resume && !query ? <><PageHead title="Pick up where you left off">{add}</PageHead>{alert}<ResumeCard {...resume} course={courseOf(resume.video.source.pdfPath)} actions={actions} /></>

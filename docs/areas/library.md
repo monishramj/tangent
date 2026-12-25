@@ -23,6 +23,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Scrollbars hidden app-wide (`src/index.css`); scrolling still works.
 
 ## Log
+- 2026-12-24 Course search matches source names, section titles and saved video titles. The pure search function accepts the course’s already-scoped sources and videos.
 - 2026-12-24 The stickman uses the films' drawing (`Stickman` in `drawings.tsx`): his face is the loading sign in the sidebar, he sits on the card you are at and stands on an unmade stop. Canvas, 12-24 pictures a second, none while scrolled away or with reduced motion.
 - 2026-12-24 Right-click and "…" menus are drawn on the page itself (`createPortal` in `ContextMenu.tsx`), so later stops on the trail no longer cover them. Delete items are red (`danger`).
 - 2026-12-24 The course page works for slides and notes, not only textbooks. `sidecar/tangent_sidecar/outline.py` turns any reading into topics: slides of one topic are one section under the deck's parts; repeated labels ("Animation captions:") and lines printed on every page go; folded ids stay in `merged`, so older videos keep their place. Saved outlines are upgraded once (`outline_version` 2).
