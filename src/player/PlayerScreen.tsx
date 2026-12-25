@@ -47,6 +47,8 @@ import EndScreen from "./EndScreen";
 import Confetti from "./Confetti";
 import PlayerSettings, { SPEEDS } from "./PlayerSettings";
 import { WindowButtons } from "@/components/TitleBar";
+import { CourseDrawing, courseDrawing } from "@/home/drawings";
+import { colorStyle } from "@/storage/courseColors";
 import SkipCard, { isSkip, skipScene } from "./skipCard";
 import "./seek.css";
 
@@ -69,7 +71,7 @@ const THUMB_W = 480;
 export type PlayerProps = {
   stream: AsyncIterable<PipelineEvent>;
   title: string;
-  kicker?: string;
+  course?: { name: string; emoji?: string; color?: string };
   videoId?: string; // threads + checkpoint results persist under this id
   passages?: Passage[];
   section?: string; // source markdown for the tutor
@@ -90,7 +92,7 @@ export type PlayerProps = {
   followSources?: FollowSource[];
 };
 
-export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, startAt: openAt, getEndNavigation }: PlayerProps) {
+export default function PlayerScreen({ stream, title, course, videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, startAt: openAt, getEndNavigation }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const drawnFilms = useRef(new Set<string>()); // films with a picture to show; narration waits for its own
@@ -604,9 +606,9 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
 
       <header data-hidden={!chrome || undefined} data-tauri-drag-region data-panel={!!tab || undefined} className="chrome pl-top">
         <div {...chromeHover} data-tauri-drag-region className="pl-pill pl-pill-close">
-          <button type="button" aria-label="Back" title={`Back to ${kicker}`} onClick={back} className={iconBtn}><Icon icon="close" /></button>
+          <button type="button" aria-label="Back" title={course ? `Back to ${course.name}` : "Back"} onClick={back} className={iconBtn}><Icon icon="close" /></button>
         </div>
-        <div {...chromeHover} data-tauri-drag-region className="pl-pill pl-pill-title" title={title}><h1 className="round truncate">{title}</h1></div>
+        <div {...chromeHover} data-tauri-drag-region className="pl-pill pl-pill-title" style={colorStyle(course?.color)} title={title}>{course && <CourseDrawing drawing={courseDrawing(course.name, course.emoji)} size={18} stroke={3} />}<h1 className="round truncate">{title}</h1></div>
         <div {...chromeHover} className="pl-pill">
           {tools.map(([id, label, title, icon]) => <button key={id} type="button" aria-label={label} aria-pressed={tab === id} title={title} onClick={() => openTab(id)} className={iconBtn}><Icon icon={icon} size={21} /></button>)}
         </div>

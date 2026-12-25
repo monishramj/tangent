@@ -34,7 +34,7 @@ export type ExtraSource = { pdfPath: string; sectionIds: string[]; ir: IR; name:
 export type LibraryRoute = { s: 'settings' } | { s: 'home' } | { s: 'folder'; folderId: string } | { s: 'source'; sourceId: string; folderId?: string; seedSelection?: string[] };
 /** The course a file belongs to, for the player's heading. */
 export type CourseEndNavigation = (videoId: string, source: VideoBundle["source"]) => EndNavigation;
-export type CourseName = (pdfPath: string) => string | undefined;
+export type CourseName = (pdfPath: string) => { name: string; emoji?: string; color?: string } | undefined;
 const isTauri = () => '__TAURI_INTERNALS__' in window;
 
 export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store = tauriVideoStore, jsonStore = tauriJsonStore, provider = selectedProvider, route: controlledRoute, onNavigate, active = true, courseNameRef, courseEndRef, pdfRelinkRef, jobs: owner }: {
@@ -248,7 +248,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   };
   const inFolder = useMemo(() => folder ? allStudy.filter(inScope) : allStudy, [allStudy, folder?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const folderVideos = useMemo(() => recentVideos(videos, folder ? new Set(inFolder.map(s => s.pdfPath)) : undefined), [videos, inFolder]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (courseNameRef) courseNameRef.current = pdfPath => courseOf(library, library.sources.find(s => s.pdfPath === pdfPath)?.folderId)?.name;
+  if (courseNameRef) courseNameRef.current = pdfPath => courseOf(library, library.sources.find(s => s.pdfPath === pdfPath)?.folderId);
   if (courseEndRef) courseEndRef.current = (videoId, source) => {
     const owner = courseOf(library, library.sources.find(s => s.pdfPath === source.pdfPath)?.folderId);
     if (!owner) return { backToCourse: home };

@@ -36,7 +36,7 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
     Promise.resolve({ kind: 'error', reason: 'The library is still opening.' });
   const courseEnd = useRef<CourseEndNavigation>(null);
   const endNavigation: CourseEndNavigation = (id, source) => courseEnd.current?.(id, source) ?? {};
-  const kicker = (pdfPath: string) => courseName.current?.(pdfPath) || "Tangent";
+  const course: CourseName = pdfPath => courseName.current?.(pdfPath);
   // Videos are made by the app: no screen owns them, and closing one stops nothing.
   const [jobs] = useState(() => videoJobs({ store, videoStore, provider }));
   useEffect(() => { void jobs.load().catch(e => devlog(`jobs: not loaded: ${String(e)}`)); }, [jobs]);
@@ -72,8 +72,8 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
         if (jobs.snapshot().find(j => j.id === id)?.state === "making") setScreen(current => 'back' in current ? current : { s: "making", id, back: libraryRoute });
       }} /></div>
     {screen.s === 'watch' && <Player key={screen.video.id} id={screen.video.id} title={screen.video.title} source={screen.video.source} video={screen.video} startAt={screen.at}
-      kicker={kicker(screen.video.source.pdfPath)} provider={provider} store={store} videoStore={videoStore} endNavigation={endNavigation} onBack={() => setScreen(libraryRoute)} />}
-    {screen.s === 'making' && <Making key={screen.id} jobs={jobs} id={screen.id} kicker={kicker} provider={provider} store={store} videoStore={videoStore} endNavigation={endNavigation}
+      course={course(screen.video.source.pdfPath)} provider={provider} store={store} videoStore={videoStore} endNavigation={endNavigation} onBack={() => setScreen(libraryRoute)} />}
+    {screen.s === 'making' && <Making key={screen.id} jobs={jobs} id={screen.id} course={course} provider={provider} store={store} videoStore={videoStore} endNavigation={endNavigation}
       onBack={() => setScreen(libraryRoute)} onStartedAgain={id => setScreen({ ...screen, id })} />}
     <DevPanel />
   </PdfRelinkContext.Provider>;
@@ -82,7 +82,7 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
 type Shared = { provider?: LLMProvider; store: JsonStore; videoStore: VideoStore; endNavigation: CourseEndNavigation; onBack: () => void };
 
 /** A video that is being made, waits or is paused, shown as far as it is. Leaving it changes nothing. */
-function Making({ jobs, id, kicker, onStartedAgain, ...shared }: Shared & { jobs: VideoJobs; id: string; kicker: (pdfPath: string) => string; onStartedAgain: (id: string) => void }) {
+function Making({ jobs, id, course, onStartedAgain, ...shared }: Shared & { jobs: VideoJobs; id: string; course: CourseName; onStartedAgain: (id: string) => void }) {
   const all = useSyncExternalStore(jobs.subscribe, jobs.snapshot);
   const now = all.find(j => j.id === id), stream = jobs.stream(id);
   // Once it is done it leaves the list; what is on screen plays on.
@@ -97,12 +97,12 @@ function Making({ jobs, id, kicker, onStartedAgain, ...shared }: Shared & { jobs
     ? { label: "Start again", run: () => { void jobs.startAgain(id).then(next => { if (next) onStartedAgain(next); }, e => devlog(`start again failed: ${String(e)}`)); } }
     : { label: "Continue", run: () => jobs.resume(id) } }
     : now?.state === "waiting" ? { text: first ? `Waiting. “${first.title}” is being made first.` : "Waiting." } : undefined;
-  return <Player {...shared} id={id} title={job.title} kicker={kicker(job.parts[0].pdfPath)} source={source} stream={last.current.stream} progress={job.progress} hold={hold} />;
+  return <Player {...shared} id={id} title={job.title} course={course(job.parts[0].pdfPath)} source={source} stream={last.current.stream} progress={job.progress} hold={hold} />;
 }
 
 /** The player, with the text and pages its video was made from. */
-function Player({ id, title, kicker, source: from, video, startAt, stream: live, progress, hold, provider, store, videoStore, onBack, endNavigation }: Shared & {
-  id: string; title: string; kicker: string; source: VideoBundle["source"]; progress?: Progress; hold?: PlayerProps["hold"];
+function Player({ id, title, course, source: from, video, startAt, stream: live, progress, hold, provider, store, videoStore, onBack, endNavigation }: Shared & {
+  id: string; title: string; course: PlayerProps["course"]; source: VideoBundle["source"]; progress?: Progress; hold?: PlayerProps["hold"];
   /** Saved, or its events while it is being made. */
   video?: VideoBundle; startAt?: number; stream?: AsyncIterable<PipelineEvent>;
 }) {
@@ -151,6 +151,6 @@ function Player({ id, title, kicker, source: from, video, startAt, stream: live,
     }).catch(() => {});
     return () => { live = false; };
   }, [from, title, store, readingFormulas]);
-  return <PlayerScreen key={playing} stream={stream} title={title} kicker={kicker} progress={progress} hold={hold}
+  return <PlayerScreen key={playing} stream={stream} title={title} course={course} progress={progress} hold={hold}
     textbook={{ pdfPath: from.pdfPath, pages }} followSources={followSources} videoId={id} section={source.markdown} passages={source.passages} provider={provider} store={store} videoStore={videoStore} autoPlay trackWatch startAt={startAt} onBack={onBack} getEndNavigation={() => endNavigation(id, from)} />;
 }

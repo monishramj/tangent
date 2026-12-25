@@ -164,11 +164,13 @@ it("saves player position, resumes it, and keeps watched status after replay", a
 
 it("names the video and its course at the top of the player", async () => {
   const source = { ...sourceFor('/b.pdf'), folderId: 'f1' };
-  const store = memoryJsonStore({ library: { folders: [{ id: 'f1', name: 'Algorithms', emoji: '', openedAt: 1 }], sources: [source] } });
+  const store = memoryJsonStore({ library: { folders: [{ id: 'f1', name: 'Algorithms', emoji: '', color: 'gold', openedAt: 1 }], sources: [source] } });
   render(<App provider={provider} store={store} videoStore={fakeVideoStore([vid])} />);
   fireEvent.click(within(await screen.findByRole('list', { name: 'All videos' })).getByText('Heaps'));
   await screen.findByRole('slider');
-  screen.getByRole('heading', { name: 'Heaps' });
+  const top = screen.getByRole('heading', { name: 'Heaps' }).parentElement!;
+  expect(top.querySelector('.tl-drawing')).toBeTruthy();
+  expect(top.style.getPropertyValue('--c')).toBe('#e6be62');
   expect(screen.getByRole('button', { name: 'Back' }).title).toBe('Back to Algorithms');
 });
 
