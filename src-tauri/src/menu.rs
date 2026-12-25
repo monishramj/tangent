@@ -253,6 +253,9 @@ pub fn build<R: Runtime>(
 pub fn sync<R: Runtime>(app: &AppHandle<R>, bindings: &HashMap<String, String>, state: &MenuState) -> tauri::Result<()> {
     let menu = build(app, bindings, state)?;
     app.set_menu(menu)?;
+    // Setting a menu brings its bar back on Windows and Linux, where the page reaches the window's top edge.
+    #[cfg(not(target_os = "macos"))]
+    for window in tauri::Manager::webview_windows(app).values() { window.hide_menu()?; }
     Ok(())
 }
 

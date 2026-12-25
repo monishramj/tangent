@@ -17,6 +17,8 @@ type Options<T> = Pick<ConstructorParameters<typeof Player>[0], "raf" | "caf"> &
   createAudio?: (wavPath: string) => AudioClock;
   onChange?: () => void;
   onError?: (error: unknown) => void;
+  /** False while a scene's picture is still being drawn: its narration waits for it. Call `refresh` when that changes. */
+  ready?: (scene: T) => boolean;
   /** Silent hold on a scene's last frame before the next scene starts (s). Default DEFAULT_GAP_SEC. */
   gapSec?: number;
   /** Wall clock in ms for the gap only (no audio plays then). Default performance.now. */
@@ -193,12 +195,13 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
     }
     const inGap = this.gapAt !== null;
     // A finished gap with nothing after it is starvation; an unfinished gap is just the pause.
-    this.waiting = this.wanted && (!entry || (inGap ? this.gapElapsed() >= this.gap : atEnd(entry) || entry.audio.readyState < 3));
+    this.waiting = this.wanted && (!entry || (inGap ? this.gapElapsed() >= this.gap : atEnd(entry) || entry.audio.readyState < 3 || this.options.ready?.(entry.scene) === false));
     if (this.wanted && !this.waiting && !inGap) entry!.player.play();
     this.options.onChange?.();
   }
 
   play() { this.wanted = true; this.sync(); }
+  refresh() { if (this.waiting) this.sync(); }
   pause() {
     this.wanted = false;
     this.waiting = false;
