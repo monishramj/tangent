@@ -36,7 +36,7 @@ const sceneEvent = (id = "s1"): Extract<PipelineEvent, { type: "scene" }> => ({ 
 const mcq: Checkpoint = { id: "cp1", afterScene: 0, kind: "mcq", prompt: "Which child swaps?", choices: ["The bigger", "The smaller"], answer: "The bigger", explanation: "Bigger keeps the heap valid.", source: "generated" };
 
 /** A stream the test drives by hand. */
-function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJsonStore>; passages?: PlayerProps["passages"]; textbook?: PlayerProps["textbook"]; progress?: Progress } = {}) {
+function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJsonStore>; passages?: PlayerProps["passages"]; textbook?: PlayerProps["textbook"]; progress?: Progress; renderEnded?: PlayerProps["renderEnded"]; getEndNavigation?: PlayerProps["getEndNavigation"] } = {}) {
   const audios: FakeAudio[] = [];
   vi.stubGlobal("Audio", class extends EventTarget {
     currentTime = 0; readyState = 4; preload = "";
@@ -57,7 +57,7 @@ function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJ
   const store = opts.store ?? memoryJsonStore();
   const complete = vi.fn().mockResolvedValue(JSON.stringify({ answer: "Because the bigger child keeps the heap valid.", annotations: [] }));
   const provider = opts.provider ?? { complete };
-  const props = { stream, passages: opts.passages, textbook: opts.textbook, progress: opts.progress, title: "Heapify", videoId: "vid1", store, provider, onBack: vi.fn() };
+  const props = { stream, passages: opts.passages, textbook: opts.textbook, progress: opts.progress, renderEnded: opts.renderEnded, getEndNavigation: opts.getEndNavigation, title: "Heapify", videoId: "vid1", store, provider, onBack: vi.fn() };
   const view = render(<PlayerScreen {...props} />);
   return { ...props, complete, audios, push, end, view };
 }
@@ -833,4 +833,42 @@ it("uses the saved caption size in the reserved player layout", async () => {
   expect(band.style.getPropertyValue("--caption-size")).toBe("20px");
   expect(frame.style.width).toBe(before);
   expect(band.style.getPropertyValue("--caption-band")).toContain("20px");
+});
+
+
+it("exposes ended playback only after true audio completion, stream completion and the final checkpoint", async () => {
+  const renderEnded = vi.fn<NonNullable<PlayerProps["renderEnded"]>>();
+  const next = { kind: "section" as const, title: "Next section", open: vi.fn() };
+  const backToCourse = vi.fn();
+  const s = setup({ renderEnded, getEndNavigation: () => ({ next, backToCourse }) });
+  await settle();
+  await startWithScene(s);
+  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  const finishAudio = () => act(async () => { s.audios[0].currentTime = timeline.totalSec; s.audios[0].dispatchEvent(new Event("ended")); });
+  await finishAudio();
+  expect(renderEnded).not.toHaveBeenCalled();
+  await s.push({ type: "checkpoints", items: [mcq] });
+  await s.end();
+  expect(renderEnded).not.toHaveBeenCalled();
+  const checkpoint = within(await screen.findByRole("region", { name: "Checkpoint" }));
+  fireEvent.click(checkpoint.getByRole("button", { name: /skip/i }));
+  const end = renderEnded.mock.lastCall![0];
+  expect(end).toMatchObject({ kind: "ended", next, backToCourse, quiz: { right: 0, answered: 0, total: 1 }, scenes: [{ index: 0, time: 0 }] });
+  act(() => end.quiz!.take());
+  expect(screen.getByRole("dialog", { name: "Quiz" })).toBeTruthy();
+  renderEnded.mockClear();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Quiz" })).getByRole("button", { name: /close/i }));
+  expect(renderEnded).toHaveBeenCalled();
+  renderEnded.mockClear();
+  act(() => end.replay());
+  expect(s.audios[0].currentTime).toBe(0);
+  expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+  expect(renderEnded).not.toHaveBeenCalled();
+  await finishAudio();
+  expect(renderEnded).toHaveBeenCalled();
+  renderEnded.mockClear();
+  fireEvent.change(screen.getByLabelText("Seek"), { target: { value: 1 } });
+  expect(renderEnded).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Seek"), { target: { value: timeline.totalSec } });
+  expect(renderEnded).not.toHaveBeenCalled();
 });

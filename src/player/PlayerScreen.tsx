@@ -39,7 +39,8 @@ import type { TextbookSource } from "@/follow/types";
 import { isOfficeSource } from "@/storage/library";
 import { captionSize, useStepPreference } from "@/displayPreferences";
 import Captions, { captionCues, captionLayout } from "./Captions";
-import Sections from "./Sections";
+import Sections, { sceneTitle } from "./Sections";
+import type { EndedPlayback, EndNavigation } from "./endedPlayback";
 import Checks, { type CheckStatus } from "./Checks";
 import CheckpointCard, { results, type CheckpointResult } from "./CheckpointCard";
 import Quiz from "./Quiz";
@@ -79,12 +80,14 @@ export type PlayerProps = {
   onBack?: () => void;
   autoPlay?: boolean;
   trackWatch?: boolean;
+  getEndNavigation?: () => EndNavigation;
+  renderEnded?: (state: EndedPlayback) => React.ReactNode;
   textbook?: TextbookSource;
   /** More than one source: the textbook panel follows the beat's source. */
   followSources?: FollowSource[];
 };
 
-export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false }: PlayerProps) {
+export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, getEndNavigation, renderEnded }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
@@ -93,6 +96,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reachedEnd, setReachedEnd] = useState(false);
   const [done, setDone] = useState(false);
   const generationPercent = useGenerationPercent(progress, done);
   const [tab, setTab] = useState<Tab | null>(null);
@@ -187,7 +191,8 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
         filmDrawRef.current?.(localTime.current);
       }
       recordPosition.current();
-      setTime(p => Math.abs(p - queue.time) < 0.1 ? p : queue.time);
+      setTime(p => !queue.ended && Math.abs(p - queue.time) < 0.1 ? p : queue.time);
+      setReachedEnd(queue.ended);
       setDuration(queue.duration);
       setPlaying(queue.playing);
       setBuffering(queue.buffering);
@@ -282,10 +287,13 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
 
   useEffect(() => { queue.setRate(speed); }, [queue, speed]);
 
-  // End of the whole video: the last checkpoints.
+  // A checkpoint can arrive after the final sound while the stream is still open.
+  const finalScene = scenes.length - 1;
+  const pendingFinalCheck = checkpoints.some(cp =>
+    cp.afterScene === finalScene && !cpResults[cp.id] && !shownCps.current.has(cp.id));
   useEffect(() => {
-    if (done && !playing && !buffering && duration > 0 && time >= duration - 0.15) showCheckpointAfter(queue.sceneBeats.length - 1);
-  }, [done, playing, buffering, time, duration, showCheckpointAfter, queue]);
+    if (reachedEnd && pendingFinalCheck && !activeCp && !quiz) showCheckpointAfter(finalScene);
+  }, [reachedEnd, pendingFinalCheck, activeCp, quiz, finalScene, showCheckpointAfter]);
 
   useEffect(() => {
     if (!videoId) return;
@@ -474,6 +482,16 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const chrome = !playing || !idle || overChrome || speedOpen || !!activeCp || buffering || !canPlay;
   const chromeHover = { onPointerEnter: () => setOverChrome(true), onPointerLeave: () => setOverChrome(false) };
 
+  const ended: EndedPlayback | undefined = reachedEnd && done && !pendingFinalCheck && !activeCp && !quiz && !hold && !error ? {
+    kind: "ended",
+    ...getEndNavigation?.(),
+    replay: play,
+    scenes: scenes.flatMap((s, i) => isSkip(s) ? [] : [{
+      index: i, title: sceneTitle(s), time: offsets[i] ?? 0, thumbnail: thumbs[i], rewatch: () => jumpToScene(i),
+    }]),
+    ...(checkpoints.length ? { quiz: { right: checkpoints.filter(cp => status[cp.id] === "right").length, answered, total: checkpoints.length, take: openQuiz } } : {}),
+  } : undefined;
+  const endView = ended && renderEnded?.(ended);
   const blocked = !!activeCp || !!quiz;
   useKeybinds({
     playPause: blocked ? undefined : () => { poke(); toggle(); },
@@ -548,7 +566,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
               <div><p role="alert" className="text-muted">{error}</p>
                 {current && <button type="button" onClick={() => { setError(null); play(); }} className="mt-3 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">Resume</button>}</div>
             </div>}
-            {canPlay && !playing && !buffering && !activeCp && <div className="absolute top-1/2 left-1/2 z-[5] -translate-x-1/2 -translate-y-1/2">
+            {canPlay && !playing && !buffering && !activeCp && !endView && <div className="absolute top-1/2 left-1/2 z-[5] -translate-x-1/2 -translate-y-1/2">
               <button type="button" aria-label="Play video" onClick={e => { e.stopPropagation(); play(); }}
                 className="play-glass grid size-[72px] place-items-center rounded-full text-fg">
                 <Icon icon={PlayIcon} size={30} className="translate-x-0.5 fill-current" /></button>
@@ -556,6 +574,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
             {activeCp && <CheckpointCard key={activeCp.id} checkpoint={activeCp} index={cpIndex} total={checkpoints.length} provider={provider} thumb={thumbs[activeCp.afterScene]}
               onResult={r => saveResult(activeCp.id, r)} onContinue={continueCp}
               onAskAbout={q => { setActiveCp(null); autoScene.current = null; setTab("ask"); setActiveThread(null); void send(q, null); }} />}
+            {endView}
           </div>
 
         </div>

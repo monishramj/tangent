@@ -9,6 +9,8 @@ import LibraryView, { type LibraryScope, type MoveTarget } from './LibraryView';
 import { FolderDialog, Sidebar, isSourceDrag, type CourseNode, type FolderAction, type JobAction } from './Shell';
 import { JobsShown } from './VideoList';
 import { sourceOf, videoJobs, type VideoJobs } from '../pipeline/jobs';
+import type { EndNavigation } from '@/player/endedPlayback';
+import { courseMap, nextCourseItem } from './course';
 import { PdfRelinkContext, pdfRelinkActions, type FindPdf } from './pdfRecovery';
 import { courseActions, hiddenSourcePaths, pinnedFirst } from './courseControls';
 import { courseDrawing } from './drawings';
@@ -30,12 +32,13 @@ export type StartMeta = { pdfPath: string; title: string; detail: DetailLevel };
 export type ExtraSource = { pdfPath: string; sectionIds: string[]; ir: IR; name: string };
 export type LibraryRoute = { s: 'settings' } | { s: 'home' } | { s: 'folder'; folderId: string } | { s: 'source'; sourceId: string; folderId?: string; seedSelection?: string[] };
 /** The course a file belongs to, for the player's heading. */
+export type CourseEndNavigation = (videoId: string, source: VideoBundle["source"]) => EndNavigation;
 export type CourseName = (pdfPath: string) => string | undefined;
 const isTauri = () => '__TAURI_INTERNALS__' in window;
 
-export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store = tauriVideoStore, jsonStore = tauriJsonStore, provider = selectedProvider, route: controlledRoute, onNavigate, active = true, courseNameRef, pdfRelinkRef, jobs: owner }: {
+export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store = tauriVideoStore, jsonStore = tauriJsonStore, provider = selectedProvider, route: controlledRoute, onNavigate, active = true, courseNameRef, courseEndRef, pdfRelinkRef, jobs: owner }: {
   onStart?: (ids: string[], ir: IR, meta: StartMeta, extras?: ExtraSource[]) => void | Promise<void>; onOpenVideo?: (video: VideoBundle) => void;
-  store?: VideoStore; jsonStore?: JsonStore; provider?: LLMProvider; route?: LibraryRoute; onNavigate?: (route: LibraryRoute) => void; active?: boolean; courseNameRef?: RefObject<CourseName | null>; pdfRelinkRef?: RefObject<FindPdf | null>;
+  store?: VideoStore; jsonStore?: JsonStore; provider?: LLMProvider; route?: LibraryRoute; onNavigate?: (route: LibraryRoute) => void; active?: boolean; courseNameRef?: RefObject<CourseName | null>; courseEndRef?: RefObject<CourseEndNavigation | null>; pdfRelinkRef?: RefObject<FindPdf | null>;
   /** The app's one owner of videos being made. */
   jobs?: VideoJobs;
 }) {
@@ -241,6 +244,20 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   const inFolder = useMemo(() => folder ? allStudy.filter(inScope) : allStudy, [allStudy, folder?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const folderVideos = useMemo(() => recentVideos(videos, folder ? new Set(inFolder.map(s => s.pdfPath)) : undefined), [videos, inFolder]); // eslint-disable-line react-hooks/exhaustive-deps
   if (courseNameRef) courseNameRef.current = pdfPath => courseOf(library, library.sources.find(s => s.pdfPath === pdfPath)?.folderId)?.name;
+  if (courseEndRef) courseEndRef.current = (videoId, source) => {
+    const owner = courseOf(library, library.sources.find(s => s.pdfPath === source.pdfPath)?.folderId);
+    if (!owner) return { backToCourse: home };
+    const folders = scopeOf(library, owner.id);
+    const sources = allStudy.filter(s => s.folderId && folders.has(s.folderId));
+    const courseVideos = recentVideos(videos, new Set(sources.map(s => s.pdfPath)));
+    const target = nextCourseItem({ id: videoId, source }, courseMap(sources, courseVideos), courseVideos);
+    return {
+      backToCourse: () => openFolder(owner.id),
+      next: target && { kind: target.kind, title: target.title, open: () => target.kind === 'video'
+        ? openVideo(target.video)
+        : navigate({ s: 'source', sourceId: target.source.id, seedSelection: [target.section.id] }) },
+    };
+  };
   const reading = uploads.find(item => item.status === 'reading') ?? uploads.find(isPreparing);
   const readingSource = reading && library.sources.find(s => s.pdfPath === reading.path);
   const scope: LibraryScope = !folder ? { kind: 'home' } : folder.parentId && course

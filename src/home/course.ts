@@ -66,3 +66,21 @@ export function searchCourse(sources: StudySource[], videos: VideoBundle[], text
     videos: videos.filter(v => matchesSearch(query, v.title, v.source.sectionTitle)),
   };
 }
+
+/** Find the next lesson target after the last section covered by the current video. */
+export function nextCourseItem(current: Pick<VideoBundle, 'id' | 'source'>, groups: CourseGroup[], videos: VideoBundle[]) {
+  const parts = [current.source, ...(current.source.also ?? [])];
+  const rows = groups.flatMap(g => g.rows.map(row => ({ ...row, source: g.source })));
+  const indices = rows.flatMap(({ source, section }, i) => parts.some(p => p.pdfPath === source.pdfPath &&
+    p.sectionId.split('+').some(id => section.id === id || section.merged?.includes(id))) ? [i] : []);
+  const last = indices[indices.length - 1];
+  if (last !== undefined) {
+    const row = rows.slice(last + 1).find(r => r.video?.id !== current.id);
+    if (row) return row.video ? { kind: 'video' as const, video: row.video, title: row.video.title }
+      : { kind: 'section' as const, source: row.source, section: row.section, title: row.section.title };
+  }
+  const ordered = coursePlaylist(videos, groups);
+  const at = ordered.findIndex(v => v.id === current.id);
+  const next = at >= 0 ? ordered[at + 1] : undefined;
+  return next && { kind: 'video' as const, video: next, title: next.title };
+}
