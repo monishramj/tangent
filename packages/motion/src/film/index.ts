@@ -24,6 +24,7 @@ import type {
 } from "./state";
 import { prepareFilmTex, type FilmEquation, type FilmTex } from "./tex";
 
+export { ACCENT } from "./bake";
 export { default as MASCOT_ART } from "./mascot.svg.txt?raw";
 export { parseFilm, type Film, type FilmItem, type FilmStep } from "./parse";
 export { parseFilmArt, type FilmArt } from "./art";

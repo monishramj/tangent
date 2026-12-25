@@ -3,8 +3,11 @@ import type { ArtNode, Raster } from "./state";
 
 export const CHALK_VARIANTS = 3;
 export const CHALK_PAD = 16;
-export const ACCENT = "#FF7A3D";
-export const BACKGROUND = "#0F1011";
+export const ACCENT = "#BC4749";
+export const BACKGROUND = "#000000";
+/** Scripts and art are written in plain white, greys and near-black. On screen those are cream chalk on black. */
+const CHALK: Record<string, string> = { F5F5F4: "#FEFAE0", C9C9C7: "#CFCCAF", "8B8983": "#8D9469", "8A8A88": "#8D9469", "6F6F6D": "#6C7350", "4A4A4D": "#424B2C", "2A2A2C": "#242E16", "0C0C0D": "#000000", "0F1011": "#000000" };
+export const painted = (text: string) => text.replace(/#([\da-f]{6})\b/gi, (hex, code: string) => CHALK[code.toUpperCase()] ?? hex);
 
 /** `strength` 1 = the drawings; lower = calmer edges and less grain (letters). */
 function chalkFilter(
@@ -58,7 +61,7 @@ export function createBaker(
   accent = ACCENT,
 ) {
   // The shaded side of a lit thing: the accent, a fifth darker.
-  const shade = accent === ACCENT ? "#C9501D" : "#" + [1, 3, 5].map((i) => Math.round(parseInt(accent.slice(i, i + 2), 16) * 0.78).toString(16).padStart(2, "0")).join("");
+  const shade = "#" + [1, 3, 5].map((i) => Math.round(parseInt(accent.slice(i, i + 2), 16) * 0.78).toString(16).padStart(2, "0")).join("");
   const measuringSvg = document.createElementNS(SVG_NS, "svg");
   measuringSvg.setAttribute(
     "style",
@@ -202,13 +205,13 @@ export function createBaker(
         };
         const body = sources
           .map(({ html, ink }) => {
-            if (ink) return `<g transform="scale(${scale})">${html}</g>`;
+            if (ink) return `<g transform="scale(${scale})">${painted(html)}</g>`;
             const paint = highlight
               ? html
                   .replace(/#F5F5F4|#8B8983/gi, accent)
                   .replace(/#C9C9C7/gi, shade)
               : html;
-            return `<g filter="url(#c)"><g transform="scale(${scale})">${paint}</g></g>`;
+            return `<g filter="url(#c)"><g transform="scale(${scale})">${painted(paint)}</g></g>`;
           })
           .join("");
         image.src =

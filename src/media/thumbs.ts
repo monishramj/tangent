@@ -64,7 +64,7 @@ export async function prepareThumbs(videos: VideoBundle[], store: JsonStore, sig
   for (const video of videos) {
     const scene = thumbScene(video);
     if (!scene) continue; // older videos keep the course drawing
-    const of = `${scene.sceneId}:${scene.film!.sheet.length}:${scene.film!.art.length}`;
+    const of = `olive:${scene.sceneId}:${scene.film!.sheet.length}:${scene.film!.art.length}`;
     if (tried.get(video.id) === of) continue;
     const saved = await store.read<Stored>(thumbKey(video.id)).catch(() => null);
     if (signal.aborted) return;

@@ -72,7 +72,7 @@ export default function SidePanel(p: Props) {
   };
   return (
     // Always docked beside the video (its width grows open, so the video eases smaller instead of jumping).
-    <div ref={wrapper} className="panel-open relative flex shrink-0 justify-end overflow-clip" style={{ "--panel-width": `${width}px` } as CSSProperties}>
+    <div ref={wrapper} className="panel-open relative flex shrink-0 overflow-clip" style={{ "--panel-width": `${width}px` } as CSSProperties}>
     <div role="separator" aria-orientation="vertical" aria-label="Resize panel" tabIndex={0}
       aria-valuemin={minWidth()} aria-valuemax={maxWidth()} aria-valuenow={width}
       className="absolute inset-y-0 left-0 z-10 w-2 touch-none cursor-col-resize rounded-full hover:bg-fg/15 focus-visible:bg-fg/15"
@@ -137,7 +137,7 @@ function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, on
                 {m.role === "tutor" && i === thread.messages.length - 1 && <button type="button" onClick={() => onResume(thread.t)} className="flex h-7 items-center gap-1 rounded-full px-2 text-xs round mt-1 font-semibold text-fg transition-colors hover:bg-surface-2"><Icon icon={PlayIcon} size={12} className="fill-current" />Resume the video</button>}
               </div>
             ))}
-            {thinking && <p role="status" aria-label="Thinking" className="text-sm"><ShinyText text="Thinking…" color="rgba(255,255,255,.5)" shineColor="#fff" /></p>}
+            {thinking && <p role="status" aria-label="Thinking" className="text-sm"><ShinyText text="Thinking…" color="#b4b890" shineColor="#fefae0" /></p>}
             <div ref={end} />
           </div>
         ) : threads.length ? (

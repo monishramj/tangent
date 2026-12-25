@@ -59,7 +59,7 @@ const makeVideo = (id: string, title: string, bookName: keyof typeof names, sect
   return { id, title, createdAt: Date.now() - age * 3.6e6, complete: true, source: { pdfPath: path(bookName), sectionId, sectionTitle: title }, scenes: [stored(films[film], shown), { ...stored(films[film], total - shown), sceneId: 'rest', film: undefined }] };
 };
 const videos = [
-  makeVideo('d1', 'Defining the derivative', 'calculus', 'c3s1', 'deriv', 34, 8, .62, 1), makeVideo('d2', 'The derivative as a function', 'calculus', 'c3s2', 'deriv', 57, 6.8, 0, 2), makeVideo('d3', 'Derivatives as rates of change', 'calculus', 'c3s4', 'deriv', 20, 5.9, 0, 3),
+  makeVideo('d1', 'Defining the derivative', 'calculus', 'c3s1', 'deriv', 34, 8, .62, 1), makeVideo('d2', 'The derivative as a function', 'calculus', 'c3s2', 'deriv', 57, 6.8, 0, 2), makeVideo('d3', 'Derivatives as rates of change', 'calculus', 'c3s4+c3s5+c3s6', 'deriv', 20, 5.9, 0, 3),
   makeVideo('d4', 'A preview of calculus', 'calculus', 'c2s1', 'deriv', 15, 6.2, 'watched', 20), makeVideo('d5', 'The limit of a function', 'calculus', 'c2s2', 'deriv', 26, 7.7, 'watched', 19), makeVideo('d6', 'The limit laws', 'calculus', 'c2s3', 'deriv', 45, 5.5, 'watched', 18),
   makeVideo('m1', 'What a cache holds', 'caches', 'c1s1', 'cache', 4, 5.3, 'watched', 12), makeVideo('m2', 'Direct-mapped caches', 'caches', 'c1s2', 'cache', 20, 6.5, 'watched', 11), makeVideo('m3', 'When two blocks collide', 'caches', 'c1s3', 'cache', 12.5, 4.7, .35, 10), makeVideo('m4', 'Fully associative caches', 'caches', 'c1s4', 'cache', 32, 5, 0, 9),
   makeVideo('b1', 'How vaccines work', 'biology', 'c12s2', 'vax', 17.7, 7.4, .8, 5), makeVideo('b2', 'Antibodies', 'biology', 'c12s3', 'vax', 44, 6.1, 0, 6), makeVideo('b3', 'Immune memory', 'biology', 'c12s5', 'vax', 56, 6.9, 0, 7),
@@ -71,7 +71,7 @@ const ask = (i: number, prompt: string, choices: string[] | undefined, answer: s
 const tour = { ...makeVideo('tour', 'Slopes in five parts', 'calculus', 'c3s4', 'deriv', 34, 1), scenes: ['A ball rolls down a hill', 'Average speed', 'Closer and closer', 'The slope at one point', 'Why it matters'].map((title, i) => ({ ...stored({ ...films.deriv, title }, 12), sceneId: `scene-${i + 1}` })),
   checkpoints: [ask(0, 'What does the steepness of the curve tell you?', ['How fast the ball moves', 'How heavy the ball is', 'How long the hill is'], 'How fast the ball moves'), ask(2, 'In your own words, why do we move the two points closer together?', undefined, 'So the average becomes the slope at one point.'),
     ask(3, 'Which of these is the slope at a point?', ['The limit of the average slopes as the gap shrinks to zero', 'The average of every slope on the curve, from the first point to the last', 'The height of the curve at that point', 'The length of the curve between the two points'], 'The limit of the average slopes as the gap shrinks to zero')] };
-videos.push(tour as VideoBundle);
+if (at === 'ending') videos.push(tour as VideoBundle);
 
 const none = at === 'empty';
 const flat = (items: SectionIR[]): SectionIR[] => items.flatMap(s => [s, ...flat(s.children)]);

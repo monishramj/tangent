@@ -343,7 +343,7 @@ export function drawLoading(t: number): Shape[] {
   return drawHead(face, rings).map(s => ({ ...s, points: place(s.points.map(([x, y]) => [x * (1 + land), 50 + (y - 50) * (1 - land)]), 0, 0, Math.sin(k * Math.PI) * 3) }));
 }
 
-const TONES: Record<Tone, string> = { white: "#F5F5F4", grey: "#C9C9C7", ink: "#0C0C0D", gap: "#0F1011" };
+const TONES: Record<Tone, string> = { white: "#FEFAE0", grey: "#CFCCAF", ink: "#000000", gap: "#000000" };
 export function paintShapes(ctx: CanvasRenderingContext2D, shapes: Shape[], gap = TONES.gap): void {
   for (const s of shapes) {
     ctx.fillStyle = s.tone === "gap" ? gap : TONES[s.tone];
