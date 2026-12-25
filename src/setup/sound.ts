@@ -34,7 +34,8 @@ const load = (voice: Reader, line: Line) => {
   if (!url) loaded.set(file, url = fetch(file).then(r => r.blob()).then(b => URL.createObjectURL(b)));
   return url;
 };
-export const preload = () => { for (const voice of Object.keys(lines) as Reader[]) for (const line of Object.keys(lines.caramel) as Line[]) void load(voice, line).catch(() => {}); };
+/** The voice that talks through the setup. Others load when they are picked. */
+export const preload = (voice: Reader) => { for (const line of Object.keys(lines.caramel) as Line[]) void load(voice, line).catch(() => {}); };
 export const mute = (on: boolean) => { muted = on; if (audio) audio.muted = on; };
 export const time = () => now ? now.from + (performance.now() - now.since) / 1000 : 0;
 export function onSound(watcher: (at: number, loud: number, line?: Line, voice?: Reader) => void) {

@@ -1,7 +1,7 @@
 // Dev check: the real app on made-up books and videos, without Tauri, models or network.
 // ?route=home|empty|course|long|new|folder|source|settings|setup|watch|ending
 // &reading keeps an import pending. &loading holds the route's main wait; values pages, document,
-// cover, source, sections, chat and tutor isolate those waits for inspection. &tour=new|list|player shows the tour. &os=mac|win|linux sets window buttons.
+// cover, source, sections, chat and tutor isolate those waits for inspection. &tour=new|list|player shows the tour. &many adds made-up voices. &os=mac|win|linux sets window buttons.
 import { createRoot } from 'react-dom/client';
 import App from '../App';
 import PlayerScreen from '../player/PlayerScreen';
@@ -23,10 +23,12 @@ import derivSheet from '../../packages/motion/src/film/fixtures/deriv-motion.txt
 import derivArt from '../../packages/motion/src/film/fixtures/deriv-art.txt?raw';
 import derivTiming from '../../packages/motion/src/film/fixtures/deriv-timing.json';
 import derivTex from '../../packages/motion/src/film/fixtures/deriv-tex.json';
+import { addManyVoices, extra } from './manyVoices';
 import '../index.css';
 
 const query = new URLSearchParams(location.search), os = query.get('os');
 if (os) Object.defineProperty(navigator, 'platform', { value: { mac: 'MacIntel', win: 'Win32', linux: 'Linux x86_64' }[os] });
+if (query.has('many')) addManyVoices();
 const at = query.get('route') ?? 'home', reading = query.has('reading');
 const loading = query.get('loading');
 const wait = <T,>() => new Promise<T>(() => {});
@@ -130,7 +132,8 @@ Object.assign(window, { __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener()
     if (command === 'sidecar_call' && args.method === 'ingest_pdf') return new Promise(() => {});
     if (command === 'launch_checks') return { installed: 'ok', version: '2.1.0', signedIn: 'signed_out', installations: ['claude'] };
     if (command === 'sidecar_call' && args.method === 'voice_status') return { using: 'caramel', best: 'caramel', old: 225.4e6, voices: [
-      { name: 'caramel', speaker: 'woman', fits: true, ready: true, size: 3.65e9, disk: 3.65e9 }, { name: 'neutts', speaker: 'caramel', fits: true, ready: query.has('both'), size: 79.5e6, disk: query.has('both') ? 96e6 : 0 }] };
+      { name: 'caramel', speaker: 'woman', fits: true, ready: true, size: 3.65e9, disk: 3.65e9 }, { name: 'neutts', speaker: 'caramel', fits: true, ready: query.has('both'), size: 79.5e6, disk: query.has('both') ? 96e6 : 0 },
+      ...(query.has('many') ? extra.map((v, i) => ({ name: v.name, speaker: v.speakers[0].toLowerCase(), fits: v.fits, ready: i % 3 === 0, size: v.size, disk: i % 3 ? 0 : v.size })) : [])] };
     if (command === 'sidecar_call' && args.method === 'voice_download') return new Promise(() => {});
     if (command === 'sidecar_call') throw new Error('Not available on this page');
     return command.startsWith('plugin:event') ? 1 : null;

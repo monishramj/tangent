@@ -1,10 +1,13 @@
-/** Every voice there is, with its own settings. Setup and Settings list what stands here; `SPEAKERS` in
- *  sidecar/tangent_sidecar/voices.py mirrors the names. The first speaker is the one used unless picked. */
-export const VOICES = {
-  caramel: { title: 'Caramel', about: 'Sounds the most like a person', speakers: { woman: 'Woman', man: 'Man' } },
-  neutts: { title: 'NeuTTS Mini', about: 'Small and quick on any computer', speakers: { caramel: 'Like Caramel', amelia: 'Amelia', oscar: 'Oscar' } },
-} as const satisfies Record<string, { title: string; about: string; speakers: Record<string, string> }>;
-export type VoiceName = keyof typeof VOICES;
+type Voice = { title: string; about: string; /** The first is used unless picked. */ speakers: Record<string, string>;
+  /** What a computer must have for it. */ needs?: string; /** Said under Speaker once another than the first is picked. */ othersNote?: string };
+/** Every voice there is, with its own settings. Setup and Settings list whatever stands here, however long it gets.
+ *  `SPEAKERS` in sidecar/tangent_sidecar/voices.py mirrors the names. */
+const all = {
+  caramel: { title: 'Caramel', about: 'Sounds the most like a person', speakers: { woman: 'Woman', man: 'Man' }, needs: 'a Mac with Apple Silicon and 12 GB of memory' },
+  neutts: { title: 'NeuTTS Mini', about: 'Small and quick on any computer', speakers: { caramel: 'Like Caramel', amelia: 'Amelia', oscar: 'Oscar' }, othersNote: 'Keeps one tone. Only the first one changes mood with the story.' },
+} satisfies Record<string, Voice>;
+export type VoiceName = keyof typeof all;
+export const VOICES: Record<VoiceName, Voice> = all;
 export const voiceNames = Object.keys(VOICES) as VoiceName[];
 
 export const speakersOf = (voice: VoiceName): [id: string, label: string][] => Object.entries(VOICES[voice].speakers);
