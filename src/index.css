@@ -136,7 +136,13 @@ body {
 .player-ring[data-reduced="true"] path { animation: none; opacity: .75; stroke-dashoffset: 0; }
 
 /* Player chrome over the video: fades with opacity only (no layout shift, no canvas resize). */
-.chrome { transition: opacity 260ms ease-out, visibility 0s; }
+.chrome { transition: opacity 260ms ease-out, visibility 0s; animation: fade-in 180ms 300ms ease-out backwards; }
+/* A video opens like lights going down: the page to black, then the picture, its buttons last (.chrome). Leaving is the same way back. */
+::view-transition { background: #000; pointer-events: none; }
+::view-transition-old(root) { animation: lights 150ms ease-in reverse both; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: lights 190ms 130ms ease-out both; mix-blend-mode: normal; }
+@keyframes lights { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 /* Hidden for real once faded, so the frosted pills cost nothing while a video just plays. */
 .chrome[data-hidden] { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 260ms ease-out, visibility 0s 260ms; }
 .chrome[data-hidden] * { pointer-events: none; }
@@ -248,7 +254,6 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
 /* Movement: short, small, and only when something opens or a page changes. */
 @keyframes rise { from { opacity:0;transform:translateY(5px) scale(.97); } } @keyframes dock-in { from { opacity:0;transform:translateY(22px); } }
 @keyframes page-in { from { opacity:0;transform:translateX(18px); } } @keyframes page-back { from { opacity:0;transform:translateX(-18px); } }
-.page-in { animation:page-in .24s var(--ease); }
 .ui-menu-content { animation:rise .16s var(--ease); } @keyframes sheet-in { from { opacity:0;transform:translateY(10px) scale(.97); } 30% { opacity:1; } } dialog[open] { animation:sheet-in .24s var(--ease); } dialog[open]::backdrop { animation:fade-in .16s ease-out; }
 @layer base { button { transition:background-color .12s,color .12s,border-color .12s,scale .16s var(--ease); } }
 button:active:not(:disabled,.tl-cover,.tl-file-open,[role=menuitem],[role=menuitemradio],.ui-size *) { scale:.97; }

@@ -6,6 +6,8 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
 ### Added
 - Search inside a course, and one sheet to change its name and drawing, pin it or hide it.
 - A screen for when a video ends: every part at a glance, what to watch next, and a little confetti (can be turned off in Settings).
@@ -25,6 +27,7 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - All icons are drawn in chalk.
 - A course's drawing and colour are picked from one panel, next to its name.
 - Smoother opening of sheets, the quiz and the side panel.
+- Opening a video is like lights going down: the page fades to black, then the picture comes up and the buttons last. Leaving goes the same way back.
 - The player's side panel is darker, and the icons that open it become its top row instead of showing twice.
 - The video's name in the player leads to its course.
 - Circles around numbers are drawn in chalk too.
@@ -36,6 +39,7 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - The empty Home has a new chalk drawing and a chalk outline, and rounded boxes fit the buttons inside them.
 
 ### Fixed
+- At any speed but Normal, a video stopped for a moment at the start of each part.
 - The subtitle size menu closed as soon as it was pressed.
 - The voice waits until the video's picture is ready. On slow computers it used to talk over a black screen for the first seconds.
 - The first picture of a video appears sooner on slow computers.

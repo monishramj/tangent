@@ -3,7 +3,7 @@
  * Why: one <audio> per scene made WebKit re-activate its audio session on every play/pause/seek, and that sync IPC to the
  * GPU process deadlocked the whole webview (frozen window, no right-click). One context that keeps running = one activation.
  */
-import { stretch } from "./stretch";
+import { advance, stretching } from "./stretch";
 
 type Ctx = Pick<AudioContext, "currentTime" | "state" | "destination" | "createBufferSource" | "createBuffer" | "resume" | "decodeAudioData">;
 let shared: AudioContext | null = null;
@@ -32,6 +32,9 @@ export function retireAudio(value = true) { retired = value; }
 /** How long play() waits for a suspended context to run before calling it blocked (WebKit leaves resume() pending). */
 export const RESUME_TIMEOUT_MS = 1500;
 
+/** Preparing the copy for another speed ahead of time: this long at once, then a pause, so a playing video never misses a frame. */
+const SLICE_MS = 5, REST_MS = 20;
+
 export class BufferClock extends EventTarget {
   preload = "auto";
   readyState = 0;
@@ -41,6 +44,7 @@ export class BufferClock extends EventTarget {
   preservesPitch = true; // always: rates ≠ 1 play a WSOLA-stretched copy at 1×, so the voice keeps its pitch
   private rate = 1;
   private stretched = new Map<number, AudioBuffer>();
+  private job: { rate: number; run: Generator<void, AudioBuffer> } | null = null;
   private startedAt = 0; // ctx time when the current source started
   private pos = 0; // buffer position at startedAt (or while stopped)
 
@@ -54,10 +58,10 @@ export class BufferClock extends EventTarget {
   near(on: boolean) {
     if (on && !this.buffer && !this.loading) {
       this.loading = true;
-      (typeof this.load === "function" ? this.load() : this.load).then(b => { this.loading = false; this.buffer = b; this.readyState = 4; this.dispatchEvent(new Event("canplay")); },
+      (typeof this.load === "function" ? this.load() : this.load).then(b => { this.loading = false; this.buffer = b; this.readyState = 4; this.dispatchEvent(new Event("canplay")); this.prepare(); },
         e => { this.loading = false; this.error = e instanceof Error ? e : new Error(String(e)); this.dispatchEvent(new Event("error")); });
     } else if (!on && this.buffer && !this.src && typeof this.load === "function") {
-      this.buffer = null; this.readyState = 0; this.stretched.clear();
+      this.buffer = null; this.readyState = 0; this.stretched.clear(); this.job = null;
     }
   }
 
@@ -91,13 +95,13 @@ export class BufferClock extends EventTarget {
     const playing = !!this.src;
     this.pause();
     this.rate = r;
-    if (playing) this.start();
+    if (playing) this.start(); else this.prepare();
   }
   pause() { if (this.src) { this.pos = this.currentTime; this.stop(); } }
 
   private start() {
     const s = this.ctx.createBufferSource();
-    s.buffer = this.forRate();
+    s.buffer = this.forRate()!;
     s.connect(this.ctx.destination);
     s.onended = () => {
       if (this.src !== s) return;
@@ -108,18 +112,26 @@ export class BufferClock extends EventTarget {
     s.start(0, this.pos / this.rate);
     this.src = s;
   }
-  /** The buffer to play at 1× for the current rate; stretched lazily (only when a source starts) and cached per rate. */
-  private forRate(): AudioBuffer {
-    const b = this.buffer!;
-    if (this.rate === 1) return b;
-    let out = this.stretched.get(this.rate);
-    if (!out) {
-      const len = Math.ceil(b.length / this.rate);
-      out = this.ctx.createBuffer(b.numberOfChannels, len, b.sampleRate);
-      for (let c = 0; c < b.numberOfChannels; c++) out.copyToChannel(stretch(b.getChannelData(c), this.rate, b.sampleRate), c);
-      this.stretched.set(this.rate, out);
-    }
+  /** The buffer to play at 1× for the current rate, cached per rate. Whatever `prepare` has not done yet is done here. */
+  private forRate(ms = Infinity): AudioBuffer | undefined {
+    const rate = this.rate;
+    if (rate === 1) return this.buffer!;
+    if (this.stretched.has(rate)) return this.stretched.get(rate);
+    if (this.job?.rate !== rate) this.job = { rate, run: this.copyAt(this.buffer!, rate) };
+    const out = advance(this.job.run, ms);
+    if (out) { this.stretched.set(rate, out); this.job = null; }
     return out;
+  }
+  private *copyAt(b: AudioBuffer, rate: number) {
+    const out = this.ctx.createBuffer(b.numberOfChannels, Math.ceil(b.length / rate), b.sampleRate);
+    for (let c = 0; c < b.numberOfChannels; c++) out.copyToChannel(yield* stretching(b.getChannelData(c), rate, b.sampleRate), c);
+    return out;
+  }
+  private preparing = false;
+  private prepare() {
+    if (this.preparing || !this.buffer || this.forRate(0)) return;
+    this.preparing = true;
+    setTimeout(() => { this.preparing = false; if (this.buffer && !this.forRate(SLICE_MS)) this.prepare(); }, REST_MS);
   }
   private stop() {
     const s = this.src;
