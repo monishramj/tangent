@@ -872,3 +872,19 @@ it("exposes ended playback only after true audio completion, stream completion a
   fireEvent.change(screen.getByLabelText("Seek"), { target: { value: timeline.totalSec } });
   expect(renderEnded).not.toHaveBeenCalled();
 });
+
+it("uses a focusable native button for the picture's play and pause action", async () => {
+  const s = setup();
+  await startWithScene(s);
+  const video = within(screen.getByTestId("video"));
+  const play = video.getByRole("button", { name: "Play video" });
+  expect(play.tagName).toBe("BUTTON");
+  play.focus();
+  expect(document.activeElement).toBe(play);
+  fireEvent.click(play);
+  expect(s.audios[0].play).toHaveBeenCalled();
+  const pause = video.getByRole("button", { name: "Pause video" });
+  expect(pause).toBe(play);
+  fireEvent.click(pause);
+  expect(video.getByRole("button", { name: "Play video" })).toBe(play);
+});

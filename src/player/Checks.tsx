@@ -54,7 +54,7 @@ export default function Checks({ checkpoints, status, active, onOpen, isReady, o
                   <li key={cp.id}>
                     <button type="button" disabled={!ok} aria-current={active === cp.id || undefined} onClick={() => onOpen(cp)}
                       aria-label={`Checkpoint ${n}: ${cp.prompt} (${s})`}
-                      className={`flex min-h-11 w-full items-start gap-3 rounded-xl px-2 py-2 text-left text-sm transition-colors disabled:cursor-default disabled:opacity-40 ${
+                      className={`flex min-h-11 w-full items-start gap-3 rounded-xl px-2 py-2 text-left text-sm transition-colors disabled:opacity-40 ${
                         active === cp.id ? "bg-fg/10 text-fg" : "text-muted enabled:hover:bg-fg/[0.06] enabled:hover:text-fg"}`}>
                       <StatusMark s={s} n={n} />
                       <span className="min-w-0 flex-1"><span className="line-clamp-2">{cp.prompt}</span>
