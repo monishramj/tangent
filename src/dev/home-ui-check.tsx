@@ -1,7 +1,11 @@
 // Dev check: the real app on made-up books and videos, without Tauri, models or network.
-// ?route=home|empty|course|long|new|folder|source|settings|setup|watch|ending, &reading for a file being read, &os=mac|win|linux for the window buttons.
+// ?route=home|empty|course|long|new|folder|source|settings|setup|watch|ending
+// &reading keeps an import pending. &loading holds the route's main wait; values pages, document,
+// cover, source, sections, chat and tutor isolate those waits for inspection. &os=mac|win|linux sets window buttons.
 import { createRoot } from 'react-dom/client';
 import App from '../App';
+import PlayerScreen from '../player/PlayerScreen';
+import type { PipelineEvent } from '../pipeline/streamVideo';
 import { markChecksPassed } from '../firstLaunch/checks';
 import type { FilmScene } from '../film/types';
 import type { LibraryRoute } from '../home/Home';
@@ -24,6 +28,8 @@ import '../index.css';
 const query = new URLSearchParams(location.search), os = query.get('os');
 if (os) Object.defineProperty(navigator, 'platform', { value: { mac: 'MacIntel', win: 'Win32', linux: 'Linux x86_64' }[os] });
 const at = query.get('route') ?? 'home', reading = query.has('reading');
+const loading = query.get('loading');
+const wait = <T,>() => new Promise<T>(() => {});
 const films = {
   cache: { sheet: cacheSheet, art: cacheArt, timing: cacheTiming, tex: {} }, vax: { sheet: vaxSheet, art: vaxArt, timing: vaxTiming, tex: {} },
   deriv: { sheet: derivSheet, art: derivArt, timing: derivTiming, tex: derivTex },
@@ -79,16 +85,29 @@ wide.scenes = [{ ...head, passageIds: [['p3-4']] }, ...[['p3-5', 95], ['p3-6', 1
 
 const none = at === 'empty';
 const flat = (items: SectionIR[]): SectionIR[] => items.flatMap(s => [s, ...flat(s.children)]);
-const store = memoryJsonStore(none ? {} : {
+const memory = memoryJsonStore(none ? {} : {
   library: { folders: [
     { id: 'calc', name: 'Calculus I', emoji: '', openedAt: 1 }, { id: 'calc-hw', name: 'Homework', emoji: '', openedAt: 1, parentId: 'calc' }, { id: 'arch', name: 'Computer Architecture', emoji: '', openedAt: 1, pinned: true },
     { id: 'bio', name: 'Immunology', emoji: '', openedAt: 1, pinned: true }, { id: 'lin', name: 'Linear Algebra', emoji: '', openedAt: 1 }, { id: 'old', name: 'Chemistry 101', emoji: 'flask', openedAt: 0, hidden: true },
-  ], sources },
+  ], sources: sources.map(source => source.pdfPath !== path('calculus') ? source : {
+    ...source, pageCount: loading === 'document' ? undefined : source.pageCount,
+    thumbnailUrl: loading === 'cover' ? '/__loading-preview.png' : source.thumbnailUrl,
+  }) },
   ...Object.fromEntries(Object.entries(books).flatMap(([k, ir]) => {
     const id = sourceFor(path(k as keyof typeof names)).id, sections = flat(ir!.sections);
     return [[`ir-${id}`, ir], [`titles-${id}`, { signature: JSON.stringify(sections.map(s => [s.id, s.title])), titles: sections.map(s => s.title) }]];
   })),
 });
+
+const store = { ...memory, read<T>(key: string): Promise<T | null> {
+  const outline = `ir-${sourceFor(path('calculus')).id}`;
+  if ((loading === '' && at === 'home' && key === 'library') ||
+      (loading === '' && ['course', 'source'].includes(at) && key === outline) ||
+      (loading === 'source' && key === outline) ||
+      (loading === 'chat' && key.startsWith('threads-')) ||
+      (loading === 'thumbs' && key.startsWith('thumb-'))) return wait();
+  return memory.read<T>(key);
+} };
 
 // Native calls the library makes on its own. Reading a new file never ends, like a long book.
 const silence = () => {
@@ -99,9 +118,14 @@ const silence = () => {
   return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
 };
 const wav = silence();
+if (at === 'watch' && (loading === '' || loading === 'seek')) {
+  const browserFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => input === '/pending.wav' ? wait() : browserFetch(input, init);
+}
 Object.assign(window, { __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} }, __TAURI_INTERNALS__: {
-  metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } }, transformCallback: () => 1, unregisterCallback() {}, convertFileSrc: () => wav,
-  invoke: async (command: string, args: { method?: string; params?: { ir: IR } }) => {
+  metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } }, transformCallback: () => 1, unregisterCallback() {}, convertFileSrc: (file: string) => file === '/pending.wav' ? file : wav,
+  invoke: async (command: string, args: { method?: string; params?: { ir: IR } } = {}) => {
+    if (loading !== null && (command === 'pdf_page' || args.method === 'pdf_info' || command === 'llm_complete')) return wait();
     if (command === 'sidecar_call' && args.method === 'list_sections') return flat(args.params!.ir.sections).map(({ id, title, level, anchors }) => ({ id, title, level, anchors }));
     if (command === 'sidecar_call' && args.method === 'ingest_pdf') return new Promise(() => {});
     if (command === 'launch_checks') return { installed: 'ok', version: '2.1.0', signedIn: 'signed_out', installations: ['claude'] };
@@ -112,6 +136,14 @@ Object.assign(window, { __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener()
 if (at === 'setup') localStorage.removeItem('tangent.checksPassed'); else markChecksPassed();
 const source = (k: keyof typeof names) => sourceFor(path(k)).id;
 const routes: Record<string, LibraryRoute> = { course: { s: 'folder', folderId: 'calc' }, short: { s: 'folder', folderId: 'arch' }, long: { s: 'folder', folderId: 'bio' }, new: { s: 'folder', folderId: 'lin' }, folder: { s: 'folder', folderId: 'calc-hw' }, source: { s: 'source', sourceId: source('calculus') }, settings: { s: 'settings' } };
-createRoot(document.getElementById('root')!).render(<App store={store} videoStore={fakeVideoStore(none ? [] : videos)} provider={{ complete: async () => '{}' }}
-  initial={at === 'ending' ? { s: 'watch', video: tour as VideoBundle, back: { s: 'folder', folderId: 'calc' } } : routes[at === 'watch' ? 'course' : at] ?? { s: 'home' }} />);
-if (at === 'watch') setTimeout(() => document.querySelector<HTMLElement>('[title="The derivative as a function"]')?.click(), 1500);
+const opening = loading !== null && at === 'watch';
+const fixtureVideo = {
+  ...tour, scenes: tour.scenes.map((scene, i) => (loading === '' && i === 0 || loading === 'seek' && i === 2)
+    ? { ...scene, audioFile: '/pending.wav' } : scene),
+} as VideoBundle;
+const pendingStream: AsyncIterable<PipelineEvent> = { [Symbol.asyncIterator]: () => ({ next: wait }) };
+createRoot(document.getElementById('root')!).render(at === 'watch' && loading === 'sections'
+  ? <PlayerScreen title="Slopes in five parts" stream={pendingStream} store={store} onBack={() => {}} />
+  : <App store={store} videoStore={fakeVideoStore(none ? [] : videos)} provider={{ complete: async () => loading === 'tutor' ? wait() : '{}' }}
+  initial={at === 'ending' || opening ? { s: 'watch', video: opening ? fixtureVideo : tour as VideoBundle, at: loading && loading !== 'seek' ? 6 : undefined, back: { s: 'folder', folderId: 'calc' } } : routes[at === 'watch' ? 'course' : at] ?? { s: 'home' }} />);
+if (at === 'watch' && !opening) setTimeout(() => document.querySelector<HTMLElement>('[title="The derivative as a function"]')?.click(), 1500);

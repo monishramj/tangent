@@ -3,7 +3,8 @@ import { isPhotoSource } from "../gen/transcribe";
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '@/components/Icon';
 import { colorStyle } from '../storage/courseColors';
-import ShinyText from '@/components/ShinyText';
+import ChalkPlaceholder from "@/components/ChalkPlaceholder";
+import LoadingCircle from "@/components/LoadingCircle";
 import { arrowFocus, useContextMenu, type MenuItem } from '@/components/ui/ContextMenu';
 import { narrationLines, nowSayingAt } from '@/tutor/narration';
 import { isOfficeSource } from '../storage/library';
@@ -13,7 +14,7 @@ import { courseMap, coursePlaylist, resumeLesson, matchesSearch, searchQuery, ty
 import { CourseDrawing, courseDrawing } from './drawings';
 import VideoList, { durationLabel, minutesLeft, VideoThumb, type Appearances } from './VideoList';
 import { readCoursePage } from './coursePage';
-import { preparationLabel, type IngestItem } from './ingestQueue';
+import { isPreparing, preparationLabel, type IngestItem } from './ingestQueue';
 import useKeybinds from '@/hooks/useKeybinds';
 import CourseSearch from './CourseSearch';
 import { courseMenu, PageHead, SOURCE_DRAG, useSourceDrop, type FolderAction } from './Shell';
@@ -39,7 +40,7 @@ export type LibraryViewProps = {
   appearances?: Appearances;
   /** Everything here with its sections once read: the course's files, or the whole library on Home (for search). */
   studySources?: StudySource[];
-  pendingSources?: SourceSummary[];
+  pendingSources?: SourceSummary[]; sectionsLoading?: boolean;
   /** Files directly here: outside any course on Home, outside folders in a course. */
   sources: SourceSummary[]; videos: VideoBundle[];
   videoCounts?: Map<string, number>; moveTargets?: MoveTarget[];
@@ -60,7 +61,17 @@ export type LibraryViewProps = {
 };
 
 export const kindLabel = (s: SourceSummary) => /\.pptx$/i.test(s.pdfPath) ? 'Slides' : isOfficeSource(s.pdfPath) ? 'Document' : isPhotoSource(s.pdfPath) ? 'Photo' : `PDF${s.pageCount ? `, ${s.pageCount} pages` : ''}`;
-export const Cover = ({ source }: { source: SourceSummary }) => <span className="tl-cover-page">{source.thumbnailUrl ? <img src={source.thumbnailUrl} alt="" draggable={false} /> : <Icon icon="file" size={20} />}</span>;
+export function Cover({ source, label }: { source: SourceSummary; label?: string }) {
+  const [loaded, setLoaded] = useState<string>();
+  const [failed, setFailed] = useState<string>();
+  const url = source.thumbnailUrl;
+  const waiting = url && failed !== url && loaded !== url;
+  return <span className="tl-cover-page" data-loading={!!waiting || undefined}>
+    {waiting && <ChalkPlaceholder label={label} shape="frame" className="chalk-placeholder-cover" />}
+    {url && failed !== url ? <img src={url} alt="" draggable={false} className={waiting ? 'opacity-0' : 'fade-in'}
+      onLoad={() => setLoaded(url)} onError={() => setFailed(url)} /> : <Icon icon="file" size={20} />}
+  </span>;
+}
 
 export default function LibraryView(props: LibraryViewProps) {
   const { scope, sources, videos, folders = [] } = props;
@@ -101,7 +112,8 @@ export default function LibraryView(props: LibraryViewProps) {
         <button className="tl-file-open" onClick={() => props.onOpenSource(s.id)}>
           <Cover source={s} />
           <span className="tl-row-text"><strong>{s.name}</strong><small>{[kindLabel(s), !!sections && `${sections} ${sections === 1 ? 'section' : 'sections'}`, upload && upload.status !== 'done' && preparationLabel(upload)].filter(Boolean).join(', ')}</small>
-            {upload?.status === 'reading' && <span className="tl-reading" role="status"><progress className="tl-bar" aria-label={`Reading ${s.name}`} value={upload.progress?.fraction} max={1} /><small>{upload.progress?.label}</small></span>}</span>
+            {upload?.status === 'reading' && <span className="tl-reading"><LoadingCircle size={16} label={isPhotoSource(s.pdfPath) ? 'Transcribing photo' : 'Reading file'} /> <small className="fade-in fade-in-late">{upload.progress?.label}</small>
+              {upload.progress?.fraction !== undefined && <progress className="sr-only" aria-label={`Reading ${s.name}`} value={upload.progress.fraction} max={1} />}</span>}</span>
           <span className="tl-row-end">{count ? `${count} ${count === 1 ? 'video' : 'videos'}` : ''}</span>
         </button>
         {props.heldPhotos?.includes(s.pdfPath) && !upload && <button className="tl-quiet" aria-label={`Transcribe ${s.name} again`} onClick={() => props.onTranscribe?.(s.pdfPath)}>Transcribe again</button>}
@@ -112,11 +124,17 @@ export default function LibraryView(props: LibraryViewProps) {
       </li>; })}
   </ul>;
   const alert = (error || props.error) && <div className="tl-error" role="alert">{error || props.error}{props.onRetry && <button className="tl-quiet" onClick={props.onRetry}>Try again</button>}</div>;
-  const loading = props.loading && <div className="tl-loading" role="status"><ShinyText text={props.loading} color="#a6a5a0" shineColor="#fefae0" /></div>;
+  const loading = props.loading && <div className="tl-loading">
+    <p className="fade-in fade-in-late">{props.loading}</p>
+    {scope.kind === 'home' ? <>
+      <ChalkPlaceholder label={props.loading} shape="folder" count={3} className="tl-folders tl-loading-folders" />
+      <ChalkPlaceholder shape="card" count={3} className="tl-videos" />
+    </> : <ChalkPlaceholder label={props.loading} shape="row" count={4} />}
+  </div>;
   const actions = { onOpen: props.onOpenVideo, onDelete: props.onDeleteVideo, onShowCourse: props.onOpenFolder };
 
   const groups = useMemo(() => scope.kind === 'home' ? [] : courseMap(props.studySources ?? [], videos), [props.studySources, videos, scope.kind]);
-  if (scope.kind === 'home') return <div className="tl-page">
+  if (scope.kind === 'home') return <div className={`tl-page${loading ? "" : " fade-in"}`}>
     <HomePage {...props} alert={alert} loadingView={loading} fileRows={fileRows} actions={actions}
       courses={folders.length > 0 && <section className="tl-section"><h2>Recent courses</h2><ul className="tl-folders" aria-label="Recent courses" onKeyDown={e => arrowFocus(e, '.tl-folder')}>{folders.slice(0, 3).map(c => {
         const made = videos.filter(v => props.appearances?.get(v.source.pdfPath)?.course?.id === c.id).length;
@@ -134,6 +152,8 @@ export default function LibraryView(props: LibraryViewProps) {
   const playlist = page === 'playlist' ? coursePlaylist(videos, groups) : [];
   const lesson = resumeLesson(playlist);
   const pending = props.pendingSources?.filter(s => props.studySources?.some(x => x.id === s.id)) ?? [];
+  const waitingSections = props.studySources?.some(s => !s.sections && (
+    props.sectionsLoading || props.uploads?.some(u => u.path === s.pdfPath && isPreparing(u))));
   const unread = props.studySources?.filter(s => props.heldPhotos?.includes(s.pdfPath)) ?? [];
   const files = !props.studySources?.length ? 'No files yet' : `${props.studySources?.length ?? 0} ${props.studySources?.length === 1 ? 'file' : 'files'}`;
   return <div className="tl-page" style={colorStyle(scope.kind === 'folder' ? scope.course.color : scope.color)}>
@@ -152,12 +172,12 @@ export default function LibraryView(props: LibraryViewProps) {
       <button aria-pressed={showing === 'sources'} onClick={() => setView('sources')}>Sources</button>
     </div>
     {alert}
-    {loading || <>
+    {loading || <div className="fade-in">
       {showing !== 'sources' && unread.length > 0 && <div className="tl-unread"><span>{unread.length === 1 ? '1 photo has' : `${unread.length} photos have`} not been read yet, so {unread.length === 1 ? 'it is' : 'they are'} not on this page.</span>
         <button className="tl-quiet" onClick={() => unread.forEach(s => props.onTranscribe?.(s.pdfPath))}>Read {unread.length === 1 ? 'it' : 'them'}</button></div>}
       {showing !== 'sources' && pending.length > 0 && <div className="tl-pending">{fileRows(pending, 'Being read')}</div>}
-      {showing === 'map' && (counts.all || groups.some(g => g.extra.length)
-        ? <Trail key={scopeId} course={scope.name} groups={groups} make={props.make} passageIds={props.passageIds} drawing={drawing} {...actions} onChoose={props.onChooseSections ?? props.onOpenSource} onOpenSource={props.onOpenSource} />
+      {showing === 'map' && (waitingSections || counts.all || groups.some(g => g.extra.length)
+        ? <Trail key={scopeId} loading={waitingSections} course={scope.name} groups={groups} make={props.make} passageIds={props.passageIds} drawing={drawing} {...actions} onChoose={props.onChooseSections ?? props.onOpenSource} onOpenSource={props.onOpenSource} />
         : !groups.length ? <DropHere name={scope.name} onAddFiles={props.onAddFiles} />
           : !pending.length && <p className="tl-empty">No sections to show yet. Open a file under Sources to see what’s in it.</p>)}
       {showing === 'playlist' && (playlist.length ? <VideoList layout="playlist" videos={playlist} {...actions} appearances={props.appearances} label="Lessons" />
@@ -169,7 +189,7 @@ export default function LibraryView(props: LibraryViewProps) {
         <section className="tl-section" aria-label="Files"><h2>Files</h2>
           {sources.length ? fileRows(sources) : folders.length ? <p className="tl-empty">Nothing outside folders. Drop files here to add them to {scope.name}.</p> : <DropHere name={scope.name} onAddFiles={props.onAddFiles} />}</section>
       </>}
-    </>}
+    </div>}
     {finding && <CourseSearch name={scope.name} sources={props.studySources ?? []} videos={videos} groups={groups} drawing={drawing} onClose={() => setFinding(false)}
       onVideo={props.onOpenVideo} onSource={props.onOpenSource} onSection={props.onChooseSections ?? props.onOpenSource} />}
     {menu}

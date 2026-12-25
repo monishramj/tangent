@@ -6,8 +6,15 @@
     <title>Tangent</title>
   </head>
 
-  <body>
-    <div id="root"></div>
+  <body style="margin:0;background:#000">
+    <div id="root">
+      <div role="status" aria-label="Opening Tangent" style="height:100vh;display:grid;place-items:center">
+        <svg aria-hidden="true" width="34" height="34" viewBox="0 0 44 44" fill="none" stroke="#fefae0" stroke-linecap="round">
+          <path d="M24 6C13 3 6 11 6 21s8 17 17 17c10-1 16-9 15-19S28 5 19 6" stroke-width="2" stroke-dasharray="66 2 18 4" opacity=".8"/>
+          <path d="M25 7C14 4 5 12 7 23s11 16 20 13c8-3 12-9 10-19" opacity=".35"/>
+        </svg>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
