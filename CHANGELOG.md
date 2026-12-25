@@ -6,6 +6,12 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 
 ## [Unreleased]
 
+### Added
+- Report a problem: in Settings, in the Help menu and where a video fails. You see everything that is sent, without file names, and post it on GitHub yourself.
+
+### Fixed
+- Links to the install guides did nothing in the installed app.
+
 ## [0.3.1] - 2026-12-25
 
 ### Added

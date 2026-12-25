@@ -503,7 +503,7 @@ pub fn run() {
                 if bootstrap::runtime().is_err() { window.app_handle().exit(0); }
             }
         })
-        .invoke_handler(tauri::generate_handler![bootstrap::bootstrap_status, bootstrap::bootstrap_start, bootstrap::bootstrap_cancel, checks::launch_checks, pages::pdf_page, sidecar_call, video_making, llm::llm_complete, begin_request, cancel_request, devmode::dev_log, devmode::dev_mode, devmode::dev_log_tail, devmode::set_dev_mode, videos::save_video_bundle, videos::list_video_bundles, videos::load_video_bundle, videos::delete_video_bundle, store::store_read, store::store_write, store::store_delete, store::get_secret, store::set_secret, menu::sync_menu])
+        .invoke_handler(tauri::generate_handler![bootstrap::bootstrap_status, bootstrap::bootstrap_start, bootstrap::bootstrap_cancel, checks::launch_checks, pages::pdf_page, sidecar_call, video_making, llm::llm_complete, begin_request, cancel_request, devmode::dev_log, devmode::dev_mode, devmode::dev_log_tail, devmode::set_dev_mode, videos::save_video_bundle, videos::list_video_bundles, videos::load_video_bundle, videos::delete_video_bundle, store::store_read, store::store_write, store::store_delete, store::get_secret, store::set_secret, menu::sync_menu, menu::open_link])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, e| {

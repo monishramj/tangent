@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import Settings from './Settings';
+import { onAskReport } from '@/report';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
 
@@ -24,6 +25,14 @@ function openInstalled() {
   return screen.getByRole('region', { name: 'Updates & About' });
 }
 
+it('asks for a problem report', () => {
+  const asked = vi.fn(), stop = onAskReport(asked);
+  render(<Settings onBack={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Updates & About' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
+  expect(asked).toHaveBeenCalledOnce();
+  stop();
+});
 it('explains browser availability without calling native APIs', () => {
   render(<Settings onBack={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'Updates & About' }));

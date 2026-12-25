@@ -125,6 +125,7 @@
 /* Sheets, menus, dropping. */
 .tl-form.tl-sheet,.tl-form.tl-photo-confirm { width:min(430px,calc(100vw - 32px));margin:auto;padding:24px;border-radius:28px;color:var(--fg); } .tl-sheet::backdrop,.tl-photo-confirm::backdrop { background:#0009; } .tl-form h2 { margin-bottom:14px; } .tl-form p { margin-bottom:16px;color:var(--fg-muted);line-height:1.5; }
 .tl-form form { display:flex;flex-direction:column;gap:18px; } .tl-form form>label { display:flex;flex-direction:column;gap:7px; } .tl-form-actions { display:flex;flex-direction:row-reverse;gap:8px; }
+.tl-form.tl-report { width:min(520px,calc(100vw - 32px)); } .tl-report h2 { font:700 20px/1.25 var(--round); } .tl-report form>p { margin:0;font-size:13px; } .tl-report .ui-textarea { border-radius:14px; } .tl-report pre { margin:0;max-height:120px;overflow:auto;padding:10px 12px;border-radius:14px;background:var(--bg);color:var(--fg-subtle);font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text; }
 /* A course's look: the button left of its name, and the panel it opens. */
 .tl-form form>div>label:first-child:not(.tl-setting-row) { display:block;margin-bottom:7px; } .tl-name { position:relative;display:flex;gap:8px; } .tl-name>.ui-field { flex:1;height:44px; }
 .tl-look-button { display:grid;place-items:center;width:44px;height:44px;border-radius:10px;background:var(--surface-2);transition:background-color .16s,scale .16s var(--ease); } .tl-look-button:is(:hover,[aria-expanded=true]) { background:var(--surface-3); } .tl-look-button:active { scale:.95; }

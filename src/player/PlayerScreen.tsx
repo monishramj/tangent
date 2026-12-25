@@ -30,6 +30,7 @@ import { SceneQueue } from "@motion/player/queue";
 import { bufferClock, retireAudio, unlockAudioOnGesture } from "@motion/player/bufferClock";
 import SidePanel, { type Tab } from "./SidePanel";
 import Loading, { useGenerationPercent } from "./Loading";
+import { askReport } from "@/report";
 import Textbook from "./Textbook";
 import TextSource from "./TextSource";
 import SourceFollow, { type FollowSource } from "./SourceFollow";
@@ -600,7 +601,8 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
             {!hold && buffering && current && !activeCp && <Loading percent={generationPercent} progress={progress} compact />}
             {error && <div className="absolute inset-0 grid place-items-center p-6 text-center">
               <div><p role="alert" className="text-muted">{error}</p>
-                {current && <button type="button" onClick={() => { setError(null); play(); }} className="mt-3 rounded-full bg-surface-2 px-4.5 py-2 hover:bg-surface-3">Resume</button>}</div>
+                {current && <button type="button" onClick={() => { setError(null); play(); }} className="mt-3 mr-2 rounded-full bg-surface-2 px-4.5 py-2 hover:bg-surface-3">Resume</button>}
+                <button type="button" onClick={askReport} className="mt-3 rounded-full px-4.5 py-2 text-muted hover:bg-surface-2">Report a problem</button></div>
             </div>}
             {canPlay && !covered && !(hold && buffering) && <button type="button"
               aria-label={playing ? "Pause video" : "Play video"} onClick={toggle}

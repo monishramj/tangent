@@ -20,6 +20,7 @@ import type { PipelineEvent, Progress } from "./pipeline/streamVideo";
 import type { LLMProvider } from "./llm/provider";
 import { devlog } from "./devlog";
 import DevPanel from "./devmode/DevPanel";
+import { ReportHost } from "./components/ReportProblem";
 import FirstLaunch from "./firstLaunch/FirstLaunch";
 import { checksPassed, markChecksPassed } from "./firstLaunch/checks";
 
@@ -73,7 +74,7 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
   useEffect(() => { if (inLibrary) syncMenu({ player: false }); }, [inLibrary]);
   const open = (video: VideoBundle, at?: number) => setScreen(jobs.snapshot().some(j => j.id === video.id)
     ? { s: 'making', id: video.id, back: libraryRoute } : { s: 'watch', video, at, back: libraryRoute });
-  if (!ready) return <FirstLaunch onContinue={() => { try { markChecksPassed(); } catch { /* this session still continues */ } setReady(true); }} />;
+  if (!ready) return <><FirstLaunch onContinue={() => { try { markChecksPassed(); } catch { /* this session still continues */ } setReady(true); }} /><ReportHost /></>;
   return <PdfRelinkContext.Provider value={findPdf}>
     <div hidden={!inLibrary}><Home store={videoStore} jsonStore={store} provider={provider} route={libraryRoute} active={inLibrary} onNavigate={setScreen} courseNameRef={courseName} courseEndRef={courseEnd} pdfRelinkRef={pdfRelink}
       jobs={jobs} onOpenVideo={open}
@@ -88,6 +89,7 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
     {screen.s === 'making' && <Making key={screen.id} jobs={jobs} id={screen.id} course={course} provider={provider} store={store} videoStore={videoStore} endNavigation={endNavigation}
       onBack={() => setScreen(libraryRoute)} onStartedAgain={id => setScreen({ ...screen, id })} />}
     <DevPanel />
+    <ReportHost />
   </PdfRelinkContext.Provider>;
 }
 

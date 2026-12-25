@@ -21,6 +21,10 @@ const CHECK_UPDATES: &str = "checkForUpdates";
 /// Menu-only id with no keybind: opens the repo in the default browser.
 const GITHUB: &str = "github";
 const GITHUB_URL: &str = "https://github.com/monishramj/tangent";
+/// Menu-only id with no keybind: `askReport()` in `src/report.ts`.
+const REPORT: &str = "reportProblem";
+/// The only pages the app may open: its own repository and the install guides in `src/firstLaunch/checks.ts`.
+const PAGES: &[&str] = &["https://github.com/monishramj/tangent", "https://code.claude.com/", "https://learn.chatgpt.com/", "https://antigravity.google/"];
 
 /// Which screen-dependent items are enabled. Mirrors the handler guards in
 /// `src/player/PlayerScreen.tsx`'s `useKeybinds` call: `blocked` is a checkpoint/quiz.
@@ -240,6 +244,7 @@ pub fn build<R: Runtime>(
 
     // Naming the submenu "Help" makes macOS pick it up as the system Help menu automatically.
     let help_menu = SubmenuBuilder::new(app, "Help")
+        .item(&MenuItemBuilder::with_id(REPORT, "Report a Problem…").build(app)?)
         .item(&MenuItemBuilder::with_id(GITHUB, "Tangent on GitHub").build(app)?)
         .build()?;
 
@@ -268,13 +273,32 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 /// which replays it through `dispatchKeybind` — the same path a real key press uses.
 pub fn on_click<R: Runtime>(app: &AppHandle<R>, id: &str) {
     if id == GITHUB {
-        #[cfg(target_os = "macos")]
-        let _ = std::process::Command::new("open").arg(GITHUB_URL).spawn();
+        let _ = open_link(GITHUB_URL.into());
         return;
     }
-    if id == CHECK_UPDATES || KEYBIND_ACTIONS.contains(&id) {
+    if id == CHECK_UPDATES || id == REPORT || KEYBIND_ACTIONS.contains(&id) {
         let _ = app.emit("menu", id);
     }
+}
+
+fn may_open(url: &str) -> bool {
+    PAGES.iter().any(|page| url.strip_prefix(page).is_some_and(|rest| page.ends_with('/') || rest.is_empty() || rest.starts_with(['/', '?'])))
+        && url.bytes().all(|b| b.is_ascii_graphic() && !b"\"'<>\\^`{|}".contains(&b))
+}
+
+/// Opens one of `PAGES` in the default browser, without a shell.
+#[tauri::command]
+pub fn open_link(url: String) -> Result<(), String> {
+    if !may_open(&url) { return Err("This link is not one Tangent opens".into()); }
+    #[cfg(target_os = "macos")]
+    let mut opener = std::process::Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut opener = { let mut c = std::process::Command::new("rundll32"); c.arg("url.dll,FileProtocolHandler"); c };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let mut opener = std::process::Command::new("xdg-open");
+    let mut child = opener.arg(&url).spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || child.wait()); // leaves no zombie behind
+    Ok(())
 }
 
 #[tauri::command]
@@ -285,6 +309,13 @@ pub fn sync_menu(app: AppHandle, bindings: HashMap<String, String>, state: MenuS
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_tangents_own_pages_open() {
+        for good in [GITHUB_URL, "https://github.com/monishramj/tangent/issues/new?title=a%20b&body=c%0Ad", "https://code.claude.com/docs/en/setup"] { assert!(may_open(good), "{good}"); }
+        for bad in ["https://github.com/monishramj/tangent-fake", "https://code.claude.com.evil.test/", "http://github.com/monishramj/tangent", "file:///etc/passwd", "https://code.claude.com/a b", "https://code.claude.com/\"x", ""] { assert!(!may_open(bad), "{bad}"); }
+        assert!(open_link("file:///etc/passwd".into()).is_err());
+    }
 
     #[test]
     fn accelerators_match_default_bindings() {
