@@ -8,6 +8,7 @@ import Menu from "@/components/ui/Menu";
 import Icon from "@/components/Icon";
 import Stage from "@/Stage";
 import FilmStage from "@/film/FilmStage";
+import { setVideoQuality, useVideoQuality, videoQualities, type VideoQualityControl, type VideoQualityStatus } from "@/film/videoQuality";
 import type { FilmScene } from "@/film/types";
 import { devOn, subscribeKnobs } from "@/devmode/knobs";
 import { offerScene } from "@/devmode/scene";
@@ -37,8 +38,10 @@ import SourceFollow, { type FollowSource } from "./SourceFollow";
 import { isPhotoSource } from "@/gen/transcribe";
 import type { TextbookSource } from "@/follow/types";
 import { isOfficeSource } from "@/storage/library";
-import Captions, { captionCues } from "./Captions";
-import Sections from "./Sections";
+import { captionSize, useStepPreference } from "@/displayPreferences";
+import Captions, { captionCues, captionLayout } from "./Captions";
+import Sections, { sceneTitle } from "./Sections";
+import type { EndedPlayback, EndNavigation } from "./endedPlayback";
 import Checks, { type CheckStatus } from "./Checks";
 import CheckpointCard, { results, type CheckpointResult } from "./CheckpointCard";
 import Quiz from "./Quiz";
@@ -48,7 +51,7 @@ import "./seek.css";
 type StreamedScene = Extract<PipelineEvent, { type: "scene" }>;
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-const iconBtn = "relative grid size-10 shrink-0 place-items-center rounded-full text-fg/80 transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent aria-pressed:text-fg aria-expanded:bg-surface-2";
+const iconBtn = "relative grid size-10 @max-[380px]:size-7 shrink-0 place-items-center rounded-full text-fg/80 transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent aria-pressed:text-fg aria-expanded:bg-surface-2";
 // Absolute filesystem paths (sidecar WAVs, saved bundles) go through the asset protocol; URLs pass through.
 const audioSrc = (p: string) => p.startsWith("/") && "__TAURI_INTERNALS__" in window ? convertFileSrc(p) : p;
 const CC_KEY = "tangent.cc";
@@ -78,12 +81,15 @@ export type PlayerProps = {
   onBack?: () => void;
   autoPlay?: boolean;
   trackWatch?: boolean;
+  getEndNavigation?: () => EndNavigation;
+  renderEnded?: (state: EndedPlayback) => React.ReactNode;
+  renderQuality?: (control: VideoQualityControl) => React.ReactNode;
   textbook?: TextbookSource;
   /** More than one source: the textbook panel follows the beat's source. */
   followSources?: FollowSource[];
 };
 
-export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false }: PlayerProps) {
+export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, getEndNavigation, renderEnded, renderQuality }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
@@ -92,6 +98,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const [playing, setPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reachedEnd, setReachedEnd] = useState(false);
   const [done, setDone] = useState(false);
   const generationPercent = useGenerationPercent(progress, done);
   const [tab, setTab] = useState<Tab | null>(null);
@@ -102,6 +109,9 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const [activeThread, setActiveThread] = useState<string | null>(null);
   const [thinking, setThinking] = useState(false);
   const [cc, setCc] = useState(readCc);
+  const captionPx = useStepPreference(captionSize);
+  const quality = useVideoQuality();
+  const [qualityStatus, setQualityStatus] = useState<{ sceneId: string; status: VideoQualityStatus }>();
   const [speed, setSpeed] = useState(readSpeed);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [quiz, setQuiz] = useState<Checkpoint[] | null>(null);
@@ -185,7 +195,8 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
         filmDrawRef.current?.(localTime.current);
       }
       recordPosition.current();
-      setTime(p => Math.abs(p - queue.time) < 0.1 ? p : queue.time);
+      setTime(p => !queue.ended && Math.abs(p - queue.time) < 0.1 ? p : queue.time);
+      setReachedEnd(queue.ended);
       setDuration(queue.duration);
       setPlaying(queue.playing);
       setBuffering(queue.buffering);
@@ -280,10 +291,13 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
 
   useEffect(() => { queue.setRate(speed); }, [queue, speed]);
 
-  // End of the whole video: the last checkpoints.
+  // A checkpoint can arrive after the final sound while the stream is still open.
+  const finalScene = scenes.length - 1;
+  const pendingFinalCheck = checkpoints.some(cp =>
+    cp.afterScene === finalScene && !cpResults[cp.id] && !shownCps.current.has(cp.id));
   useEffect(() => {
-    if (done && !playing && !buffering && duration > 0 && time >= duration - 0.15) showCheckpointAfter(queue.sceneBeats.length - 1);
-  }, [done, playing, buffering, time, duration, showCheckpointAfter, queue]);
+    if (reachedEnd && pendingFinalCheck && !activeCp && !quiz) showCheckpointAfter(finalScene);
+  }, [reachedEnd, pendingFinalCheck, activeCp, quiz, finalScene, showCheckpointAfter]);
 
   useEffect(() => {
     if (!videoId) return;
@@ -472,6 +486,16 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const chrome = !playing || !idle || overChrome || speedOpen || !!activeCp || buffering || !canPlay;
   const chromeHover = { onPointerEnter: () => setOverChrome(true), onPointerLeave: () => setOverChrome(false) };
 
+  const ended: EndedPlayback | undefined = reachedEnd && done && !pendingFinalCheck && !activeCp && !quiz && !hold && !error ? {
+    kind: "ended",
+    ...getEndNavigation?.(),
+    replay: play,
+    scenes: scenes.flatMap((s, i) => isSkip(s) ? [] : [{
+      index: i, title: sceneTitle(s), time: offsets[i] ?? 0, thumbnail: thumbs[i], rewatch: () => jumpToScene(i),
+    }]),
+    ...(checkpoints.length ? { quiz: { right: checkpoints.filter(cp => status[cp.id] === "right").length, answered, total: checkpoints.length, take: openQuiz } } : {}),
+  } : undefined;
+  const endView = ended && renderEnded?.(ended);
   const blocked = !!activeCp || !!quiz;
   useKeybinds({
     playPause: blocked ? undefined : () => { poke(); toggle(); },
@@ -520,22 +544,23 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
       onWheelCapture={poke} onTouchMoveCapture={poke} className={`relative flex h-screen overflow-clip bg-bg ${chrome ? "" : "cursor-none"}`}>
       {/* Video column: the 16:9 box letterboxed in it; header and controls pinned to the column's top/bottom (the window's),
           not the video's. The side panel docks beside the column at lg+, floats over it below. */}
-      <div className="relative grid min-w-0 flex-1 place-items-center [container-type:size]">
+      <div className="relative min-w-0 flex-1 [container-type:size] [--player-controls:4.5rem]" style={captionLayout(captionPx, cc)}>
+        <div className="absolute inset-x-0 top-0 bottom-[calc(var(--player-controls)+var(--caption-band))] grid place-items-center">
         <div data-testid="frame" data-chrome={chrome ? "shown" : "hidden"}
-          className="relative" style={{ width: "min(100cqw, calc(100cqh * 16 / 9))" }}>
-          <div data-testid="video" onClick={canPlay && !activeCp ? toggle : undefined}
-            className={`relative aspect-video w-full overflow-hidden bg-bg ${canPlay && !activeCp ? "cursor-pointer" : ""}`}>
+          className="relative" style={{ width: "min(100cqw, calc(max(0px, 100cqh - var(--player-controls) - var(--caption-band)) * 16 / 9))" }}>
+          <div data-testid="video" className="relative aspect-video w-full overflow-hidden bg-bg">
             {isSkip(current) && <SkipCard />}
             {current && !current.film && !isSkip(current) && <Stage previous={previousScene?.film ? undefined : previousScene} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotateRef={annotateRef} timeRef={localTime} snapshotRef={snapshotRef} />}
             {filmStages.map(s => s?.film && <FilmStage key={s.sceneId} film={filmEdits[s.sceneId] ?? s.film}
-              hidden={s !== current && s !== outgoingFilm}
+              quality={quality} hidden={s !== current && s !== outgoingFilm}
               {...(s === current ? {
                 drawRef: filmDrawRef, annotateRef: filmAnnotateRef, timeRef: localTime,
                 snapshotRef: filmSnapshotRef, visibleRef: filmVisibleRef, isPlaying: () => queue.playing,
+                onQuality: status => setQualityStatus({ sceneId: s.sceneId, status }),
                 onPresented: () => { setPresentedFilm(s); captureThumb(sceneIndex); },
                 onError: (err: unknown) => { queue.pause(); setError(plainError(err)); },
               } : {})} />)}
-            {hold && (waiting || (buffering && !activeCp)) && <div role="status" onClick={e => e.stopPropagation()} className="absolute inset-0 z-[4] grid cursor-default place-items-center bg-black/60 p-6 text-center">
+            {hold && (waiting || (buffering && !activeCp)) && <div role="status" className="absolute inset-0 z-[4] grid place-items-center bg-black/60 p-6 text-center">
               <div><p className="max-w-[46ch] text-fg/90">{hold.text}</p>
                 {hold.action && <button type="button" onClick={hold.action.run} className="mt-3 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">{hold.action.label}</button>}</div>
             </div>}
@@ -545,19 +570,22 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
               <div><p role="alert" className="text-muted">{error}</p>
                 {current && <button type="button" onClick={() => { setError(null); play(); }} className="mt-3 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">Resume</button>}</div>
             </div>}
-            {canPlay && !playing && !buffering && !activeCp && <div className="absolute top-1/2 left-1/2 z-[5] -translate-x-1/2 -translate-y-1/2">
-              <button type="button" aria-label="Play video" onClick={e => { e.stopPropagation(); play(); }}
-                className="play-glass grid size-[72px] place-items-center rounded-full text-fg">
-                <Icon icon={PlayIcon} size={30} className="translate-x-0.5 fill-current" /></button>
-            </div>}
+            {canPlay && !activeCp && !endView && !(hold && buffering) && <button type="button"
+              aria-label={playing ? "Pause video" : "Play video"} onClick={toggle}
+              className="absolute inset-0 z-[3] grid place-items-center focus-visible:-outline-offset-4">
+              {!playing && !buffering && <span className="play-glass grid size-[72px] place-items-center rounded-full text-fg">
+                <Icon icon={PlayIcon} size={30} className="translate-x-0.5 fill-current" /></span>}
+            </button>}
             {activeCp && <CheckpointCard key={activeCp.id} checkpoint={activeCp} index={cpIndex} total={checkpoints.length} provider={provider} thumb={thumbs[activeCp.afterScene]}
               onResult={r => saveResult(activeCp.id, r)} onContinue={continueCp}
               onAskAbout={q => { setActiveCp(null); autoScene.current = null; setTab("ask"); setActiveThread(null); void send(q, null); }} />}
+            {endView}
           </div>
 
         </div>
 
-        {cc && <Captions cues={activeCp ? [] : cues} time={time} raised={chrome} />}
+        </div>
+        {cc && <Captions cues={activeCp ? [] : cues} time={time} />}
 
       <header data-hidden={!chrome || undefined} {...chromeHover}
         className="chrome scrim-top pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start gap-1 px-2 pt-2 pb-8 sm:px-3">
@@ -616,6 +644,8 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
                 {r === 1 ? "Normal" : fmtSpeed(r)}{r === speed && <Icon icon={Tick02Icon} size={16} />}</button>)}
             </Menu>
             <button type="button" aria-label="Captions" aria-pressed={cc} title="Captions" onClick={toggleCc} className={iconBtn}><Icon icon={ClosedCaptionIcon} /></button>
+            {current?.film && renderQuality?.({ value: quality, options: videoQualities, setQuality: setVideoQuality,
+              status: qualityStatus?.sceneId === current.sceneId && qualityStatus.status.requested === quality ? qualityStatus.status : undefined })}
             <button type="button" aria-label="Toggle fullscreen" title="Fullscreen" onClick={fullscreen} className={iconBtn}><Icon icon={FullScreenIcon} size={20} /></button>
           </div>
         </div>

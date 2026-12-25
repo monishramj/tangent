@@ -1,0 +1,30 @@
+import { expect, it } from 'vitest';
+import { courseActions, courseIconOptions, hiddenCourses, hiddenSourcePaths, pinnedFirst } from './courseControls';
+import { readLibrary, saveLibrary } from '@/storage/library';
+import { memoryJsonStore, sourceFor } from '@/storage/store';
+
+it('saves course preferences while preserving existing fields, descendants and sources', async () => {
+  const book = { ...sourceFor('/book.pdf'), folderId: 'folder' };
+  const legacy = { id: 'a', emoji: '📚', name: 'Course A', openedAt: 0 };
+  const course = { id: 'b', emoji: 'pen', name: 'Course B', openedAt: 1 };
+  const folder = { id: 'folder', emoji: '', name: 'Folder', openedAt: 0, parentId: 'b' };
+  const store = memoryJsonStore({ library: { folders: [legacy, course, folder], sources: [book] } });
+  expect(courseIconOptions(legacy)).toContain('emoji');
+  expect(courseIconOptions(course)).not.toContain('emoji');
+  const actions = courseActions(async change => saveLibrary(store, change(await readLibrary(store))));
+  await actions.setPinned('b', true);
+  await actions.rename('b', '  Biology  ', 'Microscope');
+  await actions.setHidden('b', true);
+  const saved = await readLibrary(store);
+  expect(hiddenCourses(saved)).toEqual([{ ...course, name: 'Biology', pinned: true, hidden: true, icon: 'Microscope' }]);
+  expect(hiddenSourcePaths(saved)).toEqual(new Set(['/book.pdf']));
+  expect(saved.folders.filter(f => !f.parentId).sort(pinnedFirst).map(f => f.id)).toEqual(['b', 'a']);
+  expect(saved.folders[0]).toEqual(legacy);
+  expect(saved.folders[2]).toEqual(folder);
+  expect(saved.sources).toEqual([book]);
+  await actions.setHidden('b', false);
+  await actions.setPinned('b', false);
+  await actions.rename('b', 'Biology II');
+  expect(hiddenSourcePaths(await readLibrary(store)).size).toBe(0);
+  expect((await readLibrary(store)).folders[1]).toMatchObject({ pinned: false, icon: 'Microscope' });
+});

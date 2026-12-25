@@ -1,7 +1,7 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { RenderPage } from "@/follow/types";
-import Page from "./PdfPage";
+import Page, { usePdfPage } from "./PdfPage";
 import { devlog } from "@/devlog";
 
 vi.mock("@/devlog", () => ({ devlog: vi.fn() }));
@@ -55,4 +55,15 @@ it("re-requests a broken image once, then retries again on re-entry", async () =
   act(() => intersect(true));
   await screen.findByRole("img");
   expect(renderPage).toHaveBeenCalledTimes(3);
+});
+
+it("explicitly retries a failed page with a fresh native request and image URL", async () => {
+  const renderPage = vi.fn<RenderPage>().mockRejectedValueOnce(new Error("PDF path: No such file")).mockResolvedValue(image);
+  const { result } = renderHook(() => usePdfPage({
+    path: "/book.pdf", page: 1, first: true, aspect: 2, width: 300, onAspect: () => {}, root: { current: null }, renderPage,
+  }));
+  await waitFor(() => expect(result.current.failure).toMatchObject({ missing: true, reason: expect.stringContaining("moved or deleted") }));
+  act(() => result.current.retry());
+  await waitFor(() => expect(result.current.url).toMatch(/page\.png\?retry=1/));
+  expect(renderPage.mock.calls[1][4]).toBe(true);
 });
