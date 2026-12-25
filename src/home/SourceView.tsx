@@ -2,8 +2,7 @@ import { plainError } from '../plainError';
 import { isPhotoSource, MAX_TRANSCRIBE_PAGES, readerName, TRANSCRIPTION_LABEL } from "../gen/transcribe";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '@/components/Icon';
-import ShinyText from '@/components/ShinyText';
-import LoadingCircle from '@/components/LoadingCircle';
+import ChalkPlaceholder from "@/components/ChalkPlaceholder";
 import PdfProblem from '@/components/PdfProblem';
 import Page from '@/player/PdfPage';
 import type { Passage, RenderPage } from '@/follow/types';
@@ -70,10 +69,10 @@ export default function SourceView(props: SourceViewProps) {
     finally { setGenerating(false); }
   };
   return <div className="tl-page">
-    <PageHead title={source.name} crumbs={props.crumbs} icon={<Cover source={source} />}
-      meta={[kindLabel(source), `${sections.length} ${sections.length === 1 ? 'section' : 'sections'}`, props.preparation && preparationLabel(props.preparation)].filter(Boolean).join(', ')} />
+    <PageHead title={source.name} crumbs={props.crumbs} icon={<Cover source={source} label="Loading PDF cover" />}
+      meta={[kindLabel(source), !props.loading && `${sections.length} ${sections.length === 1 ? 'section' : 'sections'}`, props.preparation && preparationLabel(props.preparation)].filter(Boolean).join(', ')} />
     {(error || props.error) && <p className="tl-error" role="alert">{error || props.error}</p>}
-    {isPhotoSource(source.pdfPath) && <p className="tl-empty">{TRANSCRIPTION_LABEL}</p>}
+    {isPhotoSource(source.pdfPath) && !!props.passages?.length && <p className="tl-empty">{TRANSCRIPTION_LABEL}</p>}
     {props.scan && <ScanOffer {...props.scan} />}
     <div className="tl-tabs" role="tablist" aria-label="Source view">
       {(['sections', 'pdf'] as const).map(value => <button id={`source-tab-${value}`} key={value} role="tab" aria-selected={tab === value} aria-controls={`source-panel-${value}`} tabIndex={tab === value ? 0 : -1}
@@ -81,16 +80,21 @@ export default function SourceView(props: SourceViewProps) {
     </div>
     <div className="tl-cols"><section>
       {tab === 'sections' ? <div role="tabpanel" id="source-panel-sections" aria-labelledby="source-tab-sections">
-        {props.loading ? <div className="tl-loading" role="status"><ShinyText text={props.loading} color="#a6a5a0" shineColor="#fefae0" />{props.progress && <><progress className="tl-bar" aria-label="Reading PDF" value={props.progress.fraction} max={1} /><small>{props.progress.label}</small></>}</div> : <>
+        {props.loading ? <div className="tl-loading">
+          <p className="fade-in fade-in-late">{props.loading}{props.progress?.fraction !== undefined && `, ${Math.round(props.progress.fraction * 100)}%`}</p>
+          <ChalkPlaceholder label={props.loading} shape="row" count={5} />
+        </div> : <div className="fade-in">
           {props.cleanupPending && <p className="tl-status" role="status">Tidying section titles…</p>}
           {!props.cleanupPending && props.warning && <p className="tl-status" role="status">{props.warning}</p>}
           {props.onRetryCleanup && !props.cleanupPending && <button className="tl-quiet" onClick={props.onRetryCleanup}>{props.sections.length ? 'Retry section titles' : 'Retry PDF'}</button>}
           {sections.length ? <div className="tl-list-head"><span>Tick sections to make a video of them.</span><button className="tl-text-button" onClick={() => setSelected(selected.size === sections.length ? new Set() : new Set(sections.map(s => s.id)))}>{selected.size === sections.length ? 'Clear all' : 'Select all'}</button></div>
             : !props.error && <p className="tl-empty">No sections found in this PDF. You can still view the original.</p>}
           <SectionPicker rows={sections.map(section => { const video = made.get(section.id); return { id: section.id, title: section.title, level: section.level, pages: pages(section), video: video && { title: video.title, length: durationLabel(video), onOpen: () => props.onOpenVideo(video) } }; })} selected={selected} onChange={setSelected} />
-        </>}
+        </div>}
       </div> : <div role="tabpanel" id="source-panel-pdf" aria-labelledby="source-tab-pdf" className="tl-pdf-panel">
-        {textSource ? <>{isPhotoSource(source.pdfPath) && <p>{TRANSCRIPTION_LABEL}</p>}<SourceText passages={props.passages ?? []} /></> : <PdfPages key={source.pdfPath} source={source} renderPage={props.renderPage ?? pdfPage} />}
+        {textSource ? <>{isPhotoSource(source.pdfPath) && !!props.passages?.length && <p>{TRANSCRIPTION_LABEL}</p>}{props.loading && !props.passages?.length
+          ? <ChalkPlaceholder label={props.loading} shape="line" count={4} className="p-4" />
+          : <SourceText passages={props.passages ?? []} />}</> : <PdfPages key={source.pdfPath} source={source} renderPage={props.renderPage ?? pdfPage} />}
       </div>}
     </section><aside><h2>Videos from this file</h2>
       {videos.length ? <VideoList layout="stack" videos={videos} drawing={props.drawing} onOpen={props.onOpenVideo} onDelete={props.onDeleteVideo} label="Videos from this file" /> : <p className="tl-empty">None yet. Every video you make from it shows up here.</p>}</aside></div>
@@ -108,7 +112,7 @@ function ScanOffer({ pages, onRead }: { pages: number; onRead: () => void }) {
 
 function SourceText({ passages }: { passages: Passage[] }) {
   if (!passages.length) return <p className="tl-empty">No text in this file yet.</p>;
-  return <div aria-label="Source text" className="space-y-3 overflow-auto p-4 text-sm leading-6 whitespace-pre-wrap">
+  return <div aria-label="Source text" className="fade-in space-y-3 overflow-auto p-4 text-sm leading-6 whitespace-pre-wrap">
     {passages.map(p => <p key={p.id} data-passage={p.id}>{p.markdown}</p>)}
   </div>;
 }
@@ -145,6 +149,6 @@ function PdfPages({ source, renderPage }: { source: SourceSummary; renderPage: R
     {failure ? <div className="tl-pdf-empty"><Icon icon="file" size={34} /><PdfProblem path={source.pdfPath} failure={failure} findFile={findFile} /></div>
       : count ? <div ref={scroller} aria-label="Original PDF pages" tabIndex={0} className={`tl-pdf-pages${dark ? ' tl-pdf-dark' : ''}`} style={{ '--page-w': '360px' } as React.CSSProperties}>
         {Array.from({ length: count }, (_, i) => <Page key={`${source.pdfPath}:${i + 1}`} path={source.pdfPath} page={i + 1} first={i === 0} aspect={aspect} width={width} onAspect={setAspect} root={scroller} renderPage={renderPage} />)}
-      </div> : <div className="tl-pdf-empty"><LoadingCircle label="Loading PDF pages" /></div>}
+      </div> : <ChalkPlaceholder label="Loading PDF pages" shape="page" className="tl-pdf-placeholder" />}
   </>;
 }

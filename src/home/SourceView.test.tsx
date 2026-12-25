@@ -27,6 +27,13 @@ function setup(props: Partial<SourceViewProps> = {}) {
 }
 const openPdf = () => fireEvent.click(screen.getByRole('tab', { name: 'Original PDF' }));
 
+it('shows a labelled chalk cover until the image loads', () => {
+  const { container } = setup({ source: { id: 'book', name: 'Book.pdf', pdfPath: '/book.pdf', thumbnailUrl: '/cover.png' } });
+  expect(screen.getByRole('status', { name: 'Loading PDF cover' })).toBeTruthy();
+  fireEvent.load(container.querySelector('.tl-cover-page img')!);
+  expect(screen.queryByRole('status', { name: 'Loading PDF cover' })).toBeNull();
+});
+
 it('creates every page slot and renders only the first until another page approaches the viewport', async () => {
   const { container } = setup();
   expect(renderPage).not.toHaveBeenCalled();

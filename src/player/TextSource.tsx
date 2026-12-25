@@ -24,7 +24,7 @@ export default function TextSource({ passages, scenes, time, transcribed = false
   }, [follow.seq, follow.following, key]);
   const stop = () => { if (ids.length) dispatch({ type: "userScroll" }); };
   return <div className="relative min-h-0 min-w-0 flex-1">
-    <div ref={scroller} aria-label="Source text" tabIndex={0} className="h-full space-y-3 overflow-auto px-4 py-4 text-sm leading-6 whitespace-pre-wrap"
+    <div ref={scroller} aria-label="Source text" tabIndex={0} className="fade-in h-full space-y-3 overflow-auto px-4 py-4 text-sm leading-6 whitespace-pre-wrap"
       onWheel={stop} onTouchMove={stop} onKeyDown={e => {
         if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) stop();
       }}>

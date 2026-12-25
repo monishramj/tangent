@@ -2,7 +2,7 @@ import { TextArea } from '@/components/ui/TextField';
 import { useState, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import Icon from "@/components/Icon";
-import ShinyText from "@/components/ShinyText";
+import LoadingCircle from "@/components/LoadingCircle";
 import type { LLMProvider } from "@/llm/provider";
 import { gradeAnswer, type Checkpoint, type Grade } from "@/gen/checkpoints";
 import { update, type JsonStore } from "@/storage/store";
@@ -79,7 +79,7 @@ export function Question({ checkpoint: cp, state, onAnswer, onSubmit, children }
           onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); onSubmit(answer); } }} placeholder="Answer in a sentence" />
         {!grade && <button type="submit" disabled={!answer.trim() || grading} className="tl-primary">Check</button>}
       </form>}
-    {grading && <p role="status"><ShinyText text="Checking…" color="#b4b890" shineColor="#fefae0" /></p>}
+    {grading && <p className="flex items-center gap-2 fade-in fade-in-late"><LoadingCircle size={18} label="Checking answer" />Checking answer</p>}
     {grade && <div aria-live="polite" className="pl-feedback fade-in"><strong>{grade.correct ? "Right" : "Not quite"}</strong><p>{grade.feedback}</p>
       {cp.kind === "short" && !grade.correct && <p className="text-subtle">A good answer: {cp.answer}</p>}</div>}
     <div className="pl-actions">{children}</div>
