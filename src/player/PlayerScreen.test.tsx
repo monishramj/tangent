@@ -957,3 +957,21 @@ it("keeps the same playing audio and clock when film quality changes, and hides 
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
   } finally { rect.mockRestore(); vi.mocked(mountFilm).mockReset(); }
 });
+
+it("the first video waits until its buttons are explained, or skipped", async () => {
+  localStorage.setItem("tangent.tour", JSON.stringify({ list: true, player: true, did: [] }));
+  const s = setup(); s.view.rerender(<PlayerScreen {...s} autoPlay />);
+  expect(screen.queryByRole("dialog", { name: "What the buttons do" })).toBeNull(); // nothing to point at yet
+  await startWithScene(s);
+  const tour = screen.getByRole("dialog", { name: "What the buttons do" });
+  expect(s.audios.every(a => !a.play.mock.calls.length)).toBe(true);
+  fireEvent.keyDown(window, { key: " ", code: "Space" }); fireEvent.keyDown(window, { key: "a" });
+  expect(s.audios.every(a => !a.play.mock.calls.length)).toBe(true);
+  expect(screen.queryByLabelText("Ask about this moment")).toBeNull();
+  // Every button it explains is really there.
+  for (const name of ["Play and pause", "Ask a question", "Sections", "Captions", "Playback settings"]) expect(within(tour).getByRole("button", { name })).toBeTruthy();
+  await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
+  expect(screen.queryByRole("dialog", { name: "What the buttons do" })).toBeNull();
+  expect(s.audios.some(a => a.play.mock.calls.length)).toBe(true);
+  expect(JSON.parse(localStorage.getItem("tangent.tour")!)).toEqual({ list: true, player: false, did: ["watch"] });
+});

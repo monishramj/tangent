@@ -42,7 +42,7 @@ def test_a_download_reports_and_is_used_from_then_on():
     seen = []
     status = voice_files.voice_download({"name": "caramel"}, seen.append)
     assert seen[0] == {"done": 100, "total": 150}
-    assert status["using"] == "caramel" and of(status, "caramel") == {"name": "caramel", "fits": True, "ready": True, "size": 150, "disk": 150}
+    assert status["using"] == "caramel" and of(status, "caramel") == {"name": "caramel", "fits": True, "ready": True, "size": 150, "disk": 150, "speaker": "woman"}
     assert not of(status, "neutts")["ready"]
 
 
@@ -73,6 +73,31 @@ def test_a_new_pick_replaces_the_loaded_voice(monkeypatch):
     assert voices.say("Hi.", "calm", []) == "caramel"
     voices.pick("neutts")
     assert voices.say("Hi.", "calm", []) == "neutts"
+    voices.release()
+
+
+def test_each_voice_keeps_its_own_speaker():
+    assert of(voice_files.voice_speaker({"name": "neutts", "speaker": "oscar"}), "neutts")["speaker"] == "oscar"
+    assert voices.picked() is None  # setting a speaker picks no voice
+    voices.pick("caramel")
+    status = voice_files.voice_speaker({"name": "caramel", "speaker": "man"})
+    assert (of(status, "caramel")["speaker"], of(status, "neutts")["speaker"], voices.picked()) == ("man", "oscar", "caramel")
+    with pytest.raises(ValueError, match="unknown speaker"):
+        voice_files.voice_speaker({"name": "caramel", "speaker": "oscar"})
+    (voices.home() / "choice.json").write_text('{"narrator": "neutts", "speakers": {"neutts": null}}')
+    assert voices.speaker("neutts") == "caramel"
+
+
+def test_another_speaker_says_kept_lines_anew(monkeypatch):
+    class Speaker:
+        def say(self, text, mood, pauses): return voices.speaker("caramel")
+    monkeypatch.setattr(voices, "Caramel", Speaker)
+    monkeypatch.setattr(voices, "_aligner", type("A", (), {"__call__": lambda s: None, "cache_clear": lambda s: None})())
+    voices._say.cache_clear()
+    assert voices.say("Hi.", "calm", []) == "woman"
+    loaded = voices._current
+    voices.pick(None, ("caramel", "man"))
+    assert voices.say("Hi.", "calm", []) == "man" and voices._current is loaded
     voices.release()
 
 

@@ -1,7 +1,7 @@
 """The narrators, their downloads, and the one place that picks which of them speaks.
 
 Caramel-2 (female) speaks on Apple Silicon Macs that are quick and roomy enough; NeuTTS Mini 1, in moods recorded
-from Caramel, speaks everywhere else. Settings can pick one of them instead (`pick`, voice_files.py).
+from Caramel, speaks everywhere else. Settings can pick one of them instead, and who speaks in it (`pick`, voice_files.py).
 
 `python -m tangent_sidecar.voices` downloads what this computer needs, printing `label done total` in bytes; the
 app's setup shows that. Stopped downloads carry on where they were.
@@ -27,6 +27,8 @@ os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
 SAMPLE_RATE = 48000
 NARRATORS = ("caramel", "neutts")
+# Who can speak in each, the first unless picked. Mirrors src/voices.ts. NeuTTS brings its own voices; they know no moods.
+SPEAKERS = {"caramel": {"woman": "caramel-2-female", "man": "caramel-2-male"}, "neutts": {"caramel": None, "amelia": "amelia", "oscar": "oscar"}}
 MOODS = ("calm", "curious", "confident", "amused", "serious")
 SLOW = 1.0  # seconds of work per second of speech; above it a film would stall
 MIN_MEMORY = 12 * 1024 ** 3  # Caramel and the aligner take about 5 GB at their peak
@@ -70,18 +72,35 @@ def remember(speed):
     (home() / "speed.json").write_text(json.dumps({"caramel": round(speed, 3)}))
 
 
+def _choice():
+    try:
+        saved = json.loads((home() / "choice.json").read_text())
+        return saved if isinstance(saved, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def picked():
     """The voice picked in Settings, or None: then the computer decides."""
-    try:
-        name = json.loads((home() / "choice.json").read_text())["narrator"]
-        return name if name in NARRATORS else None
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+    name = _choice().get("narrator")
+    return name if name in NARRATORS else None
 
 
-def pick(name):
+def speaker(name):
+    """Who speaks in this voice."""
+    saved = _choice().get("speakers")
+    who = saved.get(name) if isinstance(saved, dict) else None
+    return who if who in SPEAKERS[name] else next(iter(SPEAKERS[name]))
+
+
+def pick(name=None, who=None):
+    """Speak with the voice `name`; `who` sets its speaker, also of a voice that is not in use."""
+    saved = _choice()
+    kept = {n: speaker(n) for n in NARRATORS}
+    if who:
+        kept[who[0]] = who[1]
     home().mkdir(parents=True, exist_ok=True)
-    (home() / "choice.json").write_text(json.dumps({"narrator": name}))
+    (home() / "choice.json").write_text(json.dumps({"narrator": name or saved.get("narrator"), "speakers": kept}))
 
 
 def choose():
@@ -392,9 +411,9 @@ class Caramel:
     def say(self, text, mood, pauses):
         if self.known is None:
             self._speed(text)
-        best = None
+        best, voice = None, SPEAKERS["caramel"][speaker("caramel")]
         for seed in self.SEEDS:
-            audio = self.engine.speak(self.text(text, pauses), seed=seed, tone=self.TONES[mood])
+            audio = self.engine.speak(self.text(text, pauses), seed=seed, tone=self.TONES[mood], voice=voice)
             times, problems, badness = check(audio, text)
             if best is None or badness < best[2]:
                 best = audio, times, badness
@@ -430,7 +449,7 @@ class Neutts:
     def say(self, text, mood, pauses):
         from .loudness import polish
 
-        audio, spoken = self.model.infer_with_words(self.text(text, pauses), speaker=mood)
+        audio, spoken = self.model.infer_with_words(self.text(text, pauses), speaker=SPEAKERS["neutts"][speaker("neutts")] or mood)
         return hold(*trim(polish(audio, self.model.sample_rate), match_words(text, spoken)), text, pauses)
 
 
@@ -452,15 +471,14 @@ def match_words(text, spoken):
 
 
 _current = None
-_picked = None  # what Settings said when it was loaded
+_said_as = None  # who spoke the lines that are kept
 atexit.register(lambda: release())  # before Python takes the libraries away from under NeuTTS
 
 
 def narrator():
     """The loaded narrator. Stays loaded until `release`."""
-    global _current, _picked
+    global _current
     if _current is None:
-        _picked = picked()
         name, reason = choose()
         log(f"narrator {name} ({reason})")
         start = time.monotonic()
@@ -474,23 +492,29 @@ def narrator():
 @lru_cache(maxsize=40)  # a rewritten line or a retried scene costs only what changed
 def _say(text, mood, pauses):
     global _current
-    speaker = narrator()
+    loaded = narrator()
     try:
-        return speaker.say(text, mood, pauses)
+        return loaded.say(text, mood, pauses)
     except TooSlow:
         log("Caramel is too slow here; using NeuTTS from now on")
         try:
             _current = Neutts()
         except Exception as error:  # no NeuTTS to fall back on: late narration beats none
             log(f"NeuTTS is not available ({error}); staying with Caramel")
-            speaker.known = 0
+            loaded.known = 0
     return _current.say(text, mood, pauses)
 
 
 def say(text, mood, pauses):
     """(clip, word times) for one line, at `SAMPLE_RATE`."""
-    if _current is not None and picked() != _picked:
-        release()  # another voice was picked in Settings
+    global _said_as
+    now = (picked(), *map(speaker, NARRATORS))
+    if _current is not None and _said_as and now != _said_as:
+        if now[0] == _said_as[0]:
+            _say.cache_clear()  # the same voice, another speaker
+        else:
+            release()  # another voice was picked in Settings
+    _said_as = now
     return _say(text, mood, tuple(pauses))
 
 
