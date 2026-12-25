@@ -8,9 +8,9 @@ const MARKS = { right: Tick02Icon, wrong: Cancel01Icon, skipped: MinusSignIcon }
 const NOTES: Partial<Record<CheckStatus, string>> = { wrong: "Not right yet", skipped: "Skipped" };
 
 /** The Quiz tab: every question in full, with its number in a chalk circle, and one button to go through them. */
-export default function Checks({ checkpoints, status, active, onOpen, isReady, onQuiz, complete }: {
+export default function Checks({ checkpoints, status, active, onOpen, isReady, onQuiz, taking, complete }: {
   checkpoints: Checkpoint[]; status: Record<string, CheckStatus>; active?: string | null;
-  onOpen: (cp: Checkpoint) => void; isReady: (cp: Checkpoint) => boolean; onQuiz: () => void; complete: boolean;
+  onOpen: (cp: Checkpoint) => void; isReady: (cp: Checkpoint) => boolean; onQuiz: () => void; taking?: boolean; complete: boolean;
 }) {
   if (!checkpoints.length) return <p className="p-6 text-center text-sm text-subtle">Questions show up here once they are ready.</p>;
   const right = checkpoints.filter(c => status[c.id] === "right").length;
@@ -27,8 +27,8 @@ export default function Checks({ checkpoints, status, active, onOpen, isReady, o
         })}
       </ol>
       <div className="border-t border-line px-4 py-3">
-        <button type="button" disabled={!ready} onClick={onQuiz} className="tl-primary w-full">Take the quiz</button>
-        <p className="mt-2 text-center text-[13px] text-subtle tabular-nums">{all ? `${right} of ${checkpoints.length} right` : `${ready} of ${checkpoints.length} ready`}</p>
+        {!taking && <button type="button" disabled={!ready} onClick={onQuiz} className="tl-primary w-full">Take the quiz</button>}
+        <p className={`${taking ? '' : 'mt-2 '}text-center text-[13px] text-subtle tabular-nums`}>{all ? `${right} of ${checkpoints.length} right` : `${ready} of ${checkpoints.length} ready`}</p>
       </div>
     </div>
   );

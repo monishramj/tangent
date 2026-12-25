@@ -10,13 +10,10 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 /** Its own title; scenes made before titles go by the first thing they say. */
 export const sceneTitle = (s: SceneEvent) => s.film?.title || s.scene.beats.flatMap(b => "say" in b ? [b.say] : [])[0] || "Section";
 
-/** The parts of this video. Pictures come from playback; the rest are drawn while it is paused, never beside a playing video. */
-export default function Sections({ scenes, offsets, current, pictures, playing, onPicture, onOpen, making }: {
-  scenes: SceneEvent[]; offsets: number[]; current: number; pictures: Record<number, string>; playing: boolean;
-  onPicture: (index: number, url: string) => void; onOpen: (index: number) => void; making?: string;
-}) {
+/** Pictures come from playback; the ones a list still misses are drawn while `on`, never beside a playing video. */
+export function useScenePictures(scenes: SceneEvent[], pictures: Record<number, string>, on: boolean, onPicture: (index: number, url: string) => void) {
   const [failed, setFailed] = useState<number[]>([]);
-  const next = playing ? -1 : scenes.findIndex((s, i) => s.film && !pictures[i] && !failed.includes(i));
+  const next = on ? scenes.findIndex((s, i) => s.film && !pictures[i] && !failed.includes(i)) : -1;
   useEffect(() => {
     if (next < 0) return;
     let live = true;
@@ -25,6 +22,12 @@ export default function Sections({ scenes, offsets, current, pictures, playing, 
       .then(url => { if (live) onPicture(next, url); }, () => { if (live) setFailed(f => [...f, next]); }), 120);
     return () => { live = false; clearTimeout(timer); };
   }, [next, scenes, onPicture]);
+}
+
+/** The parts of this video. */
+export default function Sections({ scenes, offsets, current, pictures, onOpen, making }: {
+  scenes: SceneEvent[]; offsets: number[]; current: number; pictures: Record<number, string>; onOpen: (index: number) => void; making?: string;
+}) {
   let n = 0;
   return <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-4">
     <ol aria-label="Sections of this video">{scenes.map((s, i) => !isSkip(s) && ++n && <li key={s.sceneId}>

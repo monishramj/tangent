@@ -69,7 +69,7 @@
 .tl-folder-peek { position:absolute;left:4%;top:8px;width:29%;overflow:hidden;border:1px solid #55575c;border-radius:7px; } .tl-folder-peek+.tl-folder-peek { left:35.5%; } .tl-folder-peek+.tl-folder-peek+.tl-folder-peek { left:67%; }
 .tl-folder-front { position:absolute;inset:0;display:flex;align-items:center;gap:13px;padding:12px 15px;border:1px solid var(--line-hover);border-radius:0 14px 14px;background:var(--surface);transform-origin:50% 100%; } .tl-folder-front>svg { flex:none; } .tl-folder-front>svg:last-child { align-self:flex-start;color:var(--fg-subtle); }
 .tl-folder-front,.tl-folder-peek { transition:transform .22s cubic-bezier(.2,.8,.2,1); }
-.tl-folder:is(:hover,:focus-visible):has(.tl-folder-peek) .tl-folder-front { transform:rotateX(-20deg); } .tl-folder:is(:hover,:focus-visible) .tl-folder-peek { transform:translateY(-34px); }
+.tl-folder:is(:hover,:focus-visible):has(.tl-folder-peek) .tl-folder-front { transform:rotateX(-20deg); } .tl-folder:is(:hover,:focus-visible) .tl-folder-peek { transform:translateY(-42px); }
 .tl-folder[data-drop-over] .tl-folder-front { border-color:var(--orange); }
 
 /* Files, folders, search hits. */
@@ -156,3 +156,4 @@
 .tl-hit-picture { flex:none;display:grid;place-items:center;width:92px;height:52px;overflow:hidden;border-radius:7px;color:var(--fg-subtle);font-size:16px; } .tl-hits strong { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 14.5px/1.35 var(--round); } .tl-hits small { color:var(--fg-subtle);font-size:13px; } .tl-search mark { background:none;color:#ff9a66; }
 
 .pdf-problem { display:grid;justify-items:center;align-content:center;gap:14px;padding:20px;text-align:center;color:var(--fg-muted);font-size:14px; } .pdf-problem p { max-width:44ch;line-height:1.5; } .pdf-problem>div { display:flex;flex-wrap:wrap;justify-content:center;gap:8px; } [data-page]>.pdf-problem { position:absolute;inset:0;background:var(--surface); }
+@media(max-width:960px) { .tl-pins { gap:6px; } .tl-pin { padding-inline:3px; } .tl-pin span { font-size:11.5px; } .tl-tabs[role=tablist][aria-label="Side panel"] { gap:11px; } .tl-tabs[role=tablist][aria-label="Side panel"] button { font-size:13px; } }

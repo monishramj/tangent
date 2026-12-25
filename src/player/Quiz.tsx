@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { LLMProvider } from "@/llm/provider";
 import type { Checkpoint } from "@/gen/checkpoints";
 import { blank, Question, QuizCover, runGrade, sourceLabel, type Answering, type CheckpointResult } from "./CheckpointCard";
@@ -6,14 +6,16 @@ import { WorthAnotherLook } from "./EndScreen";
 import type { VideoPart } from "./endedPlayback";
 
 /** Every question that is ready, one after another over the picture, then the score and what to watch again. */
-export default function Quiz({ checkpoints, provider, parts, onResult, onClose }: {
+export default function Quiz({ checkpoints, provider, parts, onAt, onResult, onClose }: {
   checkpoints: Checkpoint[]; provider: LLMProvider; parts: VideoPart[];
-  onResult: (id: string, r: CheckpointResult) => void; onClose: () => void;
+  /** The question on screen, for the list beside it. */
+  onAt: (id?: string) => void; onResult: (id: string, r: CheckpointResult) => void; onClose: () => void;
 }) {
   const [round, setRound] = useState(checkpoints);
   const [step, setStep] = useState(0);
   const [states, setStates] = useState<Record<string, Answering>>({});
   const cp = round[step] as Checkpoint | undefined, st = (cp && states[cp.id]) || blank;
+  useEffect(() => { onAt(cp?.id); }, [cp?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (id: string) => (a: Answering) => setStates(p => ({ ...p, [id]: a }));
   if (cp) {
     const next = () => setStep(step + 1);
