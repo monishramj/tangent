@@ -22,7 +22,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - PDFium is resolved from `TANGENT_PDFIUM` (explicit override), then bundled `runtime/libpdfium.dylib`, `runtime/pdfium.dll`, or `runtime/libpdfium.so`. Dev/tests can still use pypdfium2’s copy in a checkout venv. There is no system-library search.
 
 ### First-launch bootstrap (step 20)
-- `bootstrap.rs` opens a separate accessible setup window before exposing the main window. It says **about 2–3 GB**, provides Set up / Cancel / Resume, and shows indeterminate progress by real phase rather than invented byte percentages. Closing setup quits safely. After that window hands off, the main window's first screen checks Claude Code (`launch_checks` on the main capability only).
+- First run opens the setup window (label `bootstrap`, page `setup.html`, code in `src/setup/`): a clear, borderless 720×620 window with a black board and its buttons in a pill under it. Steps: hello, how it works, voice, AI, download. The page is part of the app, so the AI picked there (localStorage) is the one the main window uses. The voice picked goes to `models/tangent-voices/choice.json`. People who had passed the checks before (an update with new tools) go straight to the download and the app opens by itself. The first-launch screen in the main window stays for whoever chose “Do this later”.
 - Bundled uv first runs `python install 3.12`, then `sync --frozen --no-dev --python 3.12 --managed-python --project <resources>/runtime/sidecar`. Environment, managed Python, download cache, log, and later Hugging Face weights stay under `<app data>/runtime/{env,python,cache,setup.log,models}`. The narrator is downloaded in setup; other model weights still download when their tools first run. No models run during bootstrap.
 - A matching `complete` marker **and** interpreter are required before sidecar calls. The marker fingerprints the project, lock, and bootstrap Python version; it is written by atomic rename only after successful sync. Stale markers are removed before retry. Partial envs and uv cache remain reusable after interruption, cancellation, failure, or relaunch. No user content is deleted.
 - Each phase retries up to three times; uv also retries HTTP failures three times. Final errors show a Retry/Resume action and point to `setup.log`. Cancel terminates the installer process tree and never writes completion. One setup runs per app instance.
@@ -37,19 +37,19 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - To update assets, choose upstream tags, replace all matrix URLs and SHA256 values with reviewed release digests, update licence URLs/version text, and build/test each target before publishing. Do not fetch “latest” during builds.
 
 ### UI / IPC contract
-`runtime-setup` is an app event carrying the following object; `bootstrap_status` returns the identical snapshot so the setup screen can recover missed events by polling. `bootstrap_start` starts/resumes idempotently while already running; `bootstrap_cancel` requests cancellation. Development has no packaged setup and continues its existing launch path.
+The page polls `bootstrap_status`. `bootstrap_start({voice})` starts or resumes and does nothing while running; `bootstrap_open` makes the main window and then takes the setup away; `bootstrap_tuck({on})` shrinks the window to a pill in the corner; `bootstrap_quit` quits. `TANGENT_SETUP=1` in a debug build opens the setup with a pretend download; `src/dev/setup.html` shows every answer in a browser.
 
 ```ts
-type RuntimeSetup = {
+type Progress = {
   status: 'needed' | 'installing' | 'retrying' | 'cancelled' | 'failed' | 'complete';
   phase: 'python' | 'packages' | 'voice';
-  attempt: number;       // 1–3 while running; 0 for initial/final snapshots
-  downloadGb: [2, 3];    // estimate, not measured transferred bytes
-  message: string;      // user-facing phase, error, or resume guidance
+  attempt: number;      // 1–3 while running
+  message: string;      // shown when it failed
+  done: number; total: number; // bytes. Tools: size of uv's folders, up to 1.5 GB. Voice: what voices.py prints
 };
 ```
 
-Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-tauri/Cargo.toml` exercises fresh/partial/complete/stale/network/cancel/resume states with fake uv and isolated temporary filesystem fixtures, including a real fake executable at paths with spaces; `node --test scripts/test_bootstrap.cjs` checks screen/IPC wiring; `python3 -m unittest discover -s scripts -p test_prepare_runtime.py` checks hashes, safe extraction, and CPU lock selection. Host Rust tests use the SHA256-verified PDFium library via `TANGENT_PDFIUM` when no dev venv exists. This does not verify a real installer, WebView setup-window rendering, actual ML install/download size, signing, or Windows/Linux execution.
+Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-tauri/Cargo.toml` exercises fresh/partial/complete/stale/network/cancel/resume states with fake uv and isolated temporary filesystem fixtures, including a real fake executable at paths with spaces; `src/setup/Setup.test.tsx` walks through the page; `python3 -m unittest discover -s scripts -p test_prepare_runtime.py` checks hashes, safe extraction, and CPU lock selection. Host Rust tests use the SHA256-verified PDFium library via `TANGENT_PDFIUM` when no dev venv exists. This does not verify a real installer, WebView setup-window rendering, actual ML install/download size, signing, or Windows/Linux execution.
 
 ### Personal updater/signing research (2026-11-12)
 - [Official Tauri v2 updater guide](https://v2.tauri.app/plugin/updater/): mandatory updater signatures, external private minisign key, public config key, `createUpdaterArtifacts`, macOS `.app.tar.gz` + `.sig`, static version/platform manifest, and explicit relaunch after installation. Key generated once at `~/.tauri/tangent.key` (0600, outside git); no secrets in config. Back up this key; losing it breaks updates for existing installs.
@@ -66,6 +66,7 @@ Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-
 - Merged (2026-11-10, via `review/merge-all`): the audio fix, the Settings side panel + file-based secrets, PocketTTS replacing Kokoro, and the homepage dev design pages (`src/dev/home-design*`).
 
 ## Log
+- 2026-12-25 New setup: a floating chalk board with its buttons under it, instead of the 560×440 window with one button. The voice talks you through it, you hear and pick a voice, Claude or Codex is checked, and a drawing fills in as real bytes arrive. The `setup://` protocol is gone; the window needs `macOSPrivateApi` to be clear on a Mac. The chalk is baked (`src/setup/art/draw.mjs`), so only a mask moves. The app itself now opens with its logo drawn in (`index.html`, `src/opening.ts`). `lights_y` is worked out once on the main thread, since the setup opens the app from another. Sizes measured on one Apple Silicon Mac. Not tried: a real first download through the new page, Windows, Linux.
 - 2026-12-25 The Mac's window buttons sat 4pt too low in the released app. GitHub builds with SDK 15.5, this Mac with 27.2, and macOS gives apps built with SDK 26 or later other buttons (14pt in a 32pt bar instead of 16pt in a 28pt bar). `lights_y` in `bootstrap.rs` now works out `traffic_light_position` from the real button, so the centre is at 28 with both. Measured with an unseen test window stamped 14.0, 15.5, 26.0 and 27.2; not yet seen in a GitHub-built app.
 - 2026-12-24 The first setup window (`bootstrap.html`) uses the app's new colours.
 - 2026-12-24 The Mac's window buttons sat 2pt too high beside the player's title, so `traffic_light_position` y is 30. Not measured again in a built app yet.

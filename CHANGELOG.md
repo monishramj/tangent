@@ -7,6 +7,8 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 ## [Unreleased]
 
 ### Added
+- A new setup: a chalk board in the middle of your screen that explains Tangent out loud, lets you hear and pick a voice, connects Claude or Codex, and draws itself in while things download. You can tuck it into a corner meanwhile.
+- The logo is drawn in when Tangent opens.
 - Report a problem: in Settings, in the Help menu and where a video fails. You see everything that is sent, without file names, and post it on GitHub yourself.
 - Pick the voice that reads your videos: Settings, Voice. Listen to both, download the other one, and delete the files of one you don't use.
 

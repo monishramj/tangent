@@ -14,7 +14,7 @@ export const runLaunchChecks = async (provider = getChoice()) => invoke<LaunchCh
 
 export type CheckRow = { id: string; ok: boolean; title: string; detail: string; fix?: string; command?: string; link?: string; pending?: boolean };
 
-const INSTALL: Record<ProviderName, string> = {
+export const INSTALL: Record<ProviderName, string> = {
   claude: "https://code.claude.com/docs/en/setup",
   codex: "https://learn.chatgpt.com/docs/cli",
   agy: "https://antigravity.google/docs/install?tab=cli",
