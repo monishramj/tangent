@@ -62,7 +62,7 @@
 .tl-pending { margin:18px 0 0; } .tl-tabs+.tl-pending { margin:0 0 18px; } .tl-pending .tl-rows { border:0;display:grid;gap:12px; } .tl-pending .tl-rows>li { border:0;border-radius:18px;background:var(--surface);padding:4px 10px 4px 4px; }
 
 /* Recent courses on Home: one folder shape, a card with the course's drawing in it, and a glass front. Only the card moves. */
-.tl-folders { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;padding-top:28px; } @media(max-width:1290px) { .tl-folders { grid-template-columns:repeat(3,minmax(0,1fr)); } .tl-folders>li:nth-child(4) { display:none; } } @media(max-width:820px) { .tl-folders { grid-template-columns:repeat(2,minmax(0,1fr)); } .tl-folders>li:nth-child(3) { display:none; } }
+.tl-folders { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;padding-top:28px; } @media(max-width:820px) { .tl-folders { grid-template-columns:repeat(2,minmax(0,1fr)); } .tl-folders>li:nth-child(3) { display:none; } }
 .tl-folder { position:relative;display:block;width:100%;height:128px;border-radius:0 18px 18px;text-align:left; }
 .tl-folder-back { position:absolute;inset:0;border-radius:inherit;background:var(--surface-3);color:var(--surface-3); } .tl-folder-back svg { position:absolute;left:0;bottom:calc(100% - 1px);width:112px;height:15px; }
 .tl-folder-card { position:absolute;left:50%;top:12px;display:grid;justify-items:center;align-content:start;width:104px;height:92px;margin-left:-52px;padding-top:11px;border-radius:12px;background:var(--surface);box-shadow:0 2px 10px #0005;transition:transform .34s var(--ease); }
