@@ -3,8 +3,8 @@ import { listen } from '@tauri-apps/api/event';
 import Icon from '@/components/Icon';
 import { traced } from '@/devlog';
 import { plainError } from '@/plainError';
-import caramel from '@/assets/voices/caramel.mp3';
-import neutts from '@/assets/voices/neutts.mp3';
+import caramel from '@/assets/voices/caramel-lesson.mp3';
+import neutts from '@/assets/voices/neutts-lesson.mp3';
 
 type Name = 'caramel' | 'neutts';
 type Voice = { name: Name; fits: boolean; ready: boolean; size: number; disk: number };

@@ -2,7 +2,7 @@
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{fs, io::{BufRead, BufReader}, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}}, time::Duration};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, State, UserAttentionType, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 
@@ -60,12 +60,14 @@ pub struct Progress {
     status: String,
     phase: String,
     attempt: u8,
-    download_gb: [u8; 2],
     message: String,
+    /// Bytes so far and in all, for the drawing that fills in.
+    done: u64,
+    total: u64,
 }
 impl Progress {
     fn new(status: &str, phase: &str, attempt: u8, message: &str) -> Self {
-        Self { status: status.into(), phase: phase.into(), attempt, download_gb: [2, 3], message: message.into() }
+        Self { status: status.into(), phase: phase.into(), attempt, message: message.into(), done: 0, total: 0 }
     }
 }
 
@@ -77,7 +79,7 @@ pub struct Setup {
 impl Default for Setup {
     fn default() -> Self {
         Self { cancel: Arc::new(AtomicBool::new(false)), running: AtomicBool::new(false),
-            progress: Mutex::new(Progress::new("needed", "python", 0, "First setup downloads several GB. Downloads are reused if you cancel or retry.")) }
+            progress: Mutex::new(Progress::new("needed", "python", 0, "")) }
     }
 }
 impl Setup {
@@ -89,18 +91,63 @@ const PHASES: [&str; 3] = ["python", "packages", "voice"];
 fn phase_message(phase: &str) -> &'static str {
     match phase {
         "python" => "Preparing Python",
-        "packages" => "Downloading and installing document and voice tools (about 2–3 GB)",
+        "packages" => "Downloading and installing document and voice tools",
         _ => "Downloading the narrator's voice",
     }
 }
 
-/// `voice 123 456` from `python -m tangent_sidecar.voices` (bytes) as a line for the setup window.
-fn voice_progress(line: &str) -> Option<String> {
+/// What uv downloads, unpacked: Python, the PDF reader and what runs the voices. Measured on a Mac.
+const TOOLS: u64 = 1_500_000_000;
+
+/// The same list the sidecar downloads from.
+fn assets() -> &'static serde_json::Value {
+    static ASSETS: OnceLock<serde_json::Value> = OnceLock::new();
+    ASSETS.get_or_init(|| serde_json::from_str(include_str!("../../sidecar/tangent_sidecar/voice-assets.json")).expect("voice-assets.json"))
+}
+fn caramel_files() -> u64 { assets()["caramel"]["files"].as_object().into_iter().flatten().filter_map(|(_, file)| file[0].as_u64()).sum() }
+fn voice_size(voice: &str) -> u64 {
+    if voice == "caramel" { caramel_files() + assets()["aligner"]["size"].as_u64().unwrap_or(0) } else { assets()["neutts"]["size"].as_u64().unwrap_or(0) }
+}
+
+/// The voice for this computer, by the sidecar's own rule (`voices.recommend`): Caramel needs Apple Silicon and 12 GB.
+fn best_voice() -> &'static str {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        let (mut memory, mut size) = (0u64, std::mem::size_of::<u64>());
+        let read = unsafe { libc::sysctlbyname(c"hw.memsize".as_ptr(), (&mut memory as *mut u64).cast(), &mut size, std::ptr::null_mut(), 0) };
+        if read == 0 && memory >= 12 << 30 { return "caramel"; }
+    }
+    "neutts"
+}
+
+/// Where `voices.pick` keeps the choice.
+fn choice(runtime: &Runtime) -> PathBuf { runtime.data.join("models/tangent-voices/choice.json") }
+fn set_voice(runtime: &Runtime, voice: &str) -> Result<(), String> {
+    if !["caramel", "neutts"].contains(&voice) { return Err(format!("No voice called {voice}")); }
+    let file = choice(runtime);
+    fs::create_dir_all(file.parent().unwrap()).and_then(|_| fs::write(file, serde_json::json!({ "narrator": voice }).to_string())).map_err(|e| e.to_string())
+}
+fn voice_of(runtime: &Runtime) -> String {
+    let picked = fs::read_to_string(choice(runtime)).ok().and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()?["narrator"].as_str().map(str::to_string));
+    picked.unwrap_or_else(|| best_voice().into())
+}
+
+/// `voice 123 456` from `python -m tangent_sidecar.voices`: bytes of the whole setup that are here now.
+fn voice_progress(line: &str) -> Option<u64> {
     let mut parts = line.split(' ');
-    let what = match parts.next()? { "voice" => "the narrator's voice", "timing" => "word timing", _ => return None };
-    let done: f64 = parts.next()?.parse().ok()?;
-    let total: f64 = parts.next()?.parse().ok()?;
-    (total > 0.0).then(|| format!("Downloading {what}: {:.0} of {:.0} MB", done / 1e6, total / 1e6))
+    let before = match parts.next()? { "voice" => 0, "timing" => caramel_files(), _ => return None };
+    let done: u64 = parts.next()?.parse().ok()?;
+    parts.next()?.parse::<u64>().ok()?;
+    Some(TOOLS + before + done)
+}
+
+/// uv says nothing about how far it is, so its folders are measured.
+fn folder_size(folder: &Path) -> u64 {
+    fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| match entry.metadata() {
+        Ok(meta) if meta.is_dir() => folder_size(&entry.path()),
+        Ok(meta) => meta.len(),
+        Err(_) => 0,
+    }).sum()
 }
 
 // Only successful uv sync followed by a real interpreter gets a completion marker.
@@ -216,7 +263,10 @@ fn run_uv(runtime: &Runtime, phase: &str, cancel: &AtomicBool, line: impl Fn(&st
         }
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(status) if status.success() => return Ok(()),
-            Some(status) => return Err(format!("Download or install failed ({status}). Check your connection and retry. Details: {}", runtime.data.join("setup.log").display())),
+            Some(status) => {
+                eprintln!("setup: {phase} ended with {status}, see {}", runtime.data.join("setup.log").display());
+                return Err("The download didn’t finish. Check your connection, then try again.".into());
+            }
             None => std::thread::sleep(Duration::from_millis(100)),
         }
     }
@@ -250,50 +300,120 @@ impl Drop for WindowsJob {
     fn drop(&mut self) { unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0); } }
 }
 
+impl Setup {
+    /// A new state keeps the bytes; they only ever grow.
+    fn show(&self, mut next: Progress) {
+        let mut now = self.progress.lock().unwrap();
+        next.total = now.total;
+        next.done = if next.status == "complete" { now.total } else { now.done };
+        *now = next;
+    }
+    fn reached(&self, done: u64) {
+        let mut now = self.progress.lock().unwrap();
+        now.done = now.done.max(done.min(now.total));
+    }
+}
+
+#[derive(Serialize)]
+pub struct Info { best: &'static str, caramel: bool, sizes: serde_json::Value, tools: u64, tuck: bool }
+
+/// What the setup page needs to know about this computer.
+#[tauri::command]
+pub fn bootstrap_info() -> Info {
+    let best = best_voice();
+    // Linux lets no window place itself, so there the board stays where it is.
+    Info { best, caramel: best == "caramel", sizes: serde_json::json!({ "caramel": voice_size("caramel"), "neutts": voice_size("neutts") }), tools: TOOLS, tuck: cfg!(not(target_os = "linux")) }
+}
+
 #[tauri::command]
 pub fn bootstrap_status(state: State<'_, Setup>) -> Progress { state.progress.lock().unwrap().clone() }
 
 #[tauri::command]
-pub fn bootstrap_cancel(state: State<'_, Setup>) { state.cancel(); }
+pub fn bootstrap_quit(app: AppHandle) { app.exit(0); }
 
+/// Starts or resumes. Without a voice the one used before stays.
 #[tauri::command]
-pub fn bootstrap_start(app: AppHandle, state: State<'_, Setup>) -> Result<(), String> {
-    let runtime = RUNTIME.get().ok_or("No packaged runtime")?.clone();
+pub fn bootstrap_start(app: AppHandle, state: State<'_, Setup>, voice: Option<String>) -> Result<(), String> {
+    if state.running.load(Ordering::SeqCst) { return Ok(()); }
+    let Some(runtime) = RUNTIME.get().cloned() else {
+        if cfg!(debug_assertions) { rehearse(app, voice.as_deref().unwrap_or(best_voice())); return Ok(()); }
+        return Err("No packaged runtime".into());
+    };
+    if let Some(voice) = &voice { set_voice(&runtime, voice)?; }
     if state.running.swap(true, Ordering::SeqCst) { return Ok(()); }
     state.cancel.store(false, Ordering::SeqCst);
+    { let mut now = state.progress.lock().unwrap(); *now = Progress { total: TOOLS + voice_size(&voice_of(&runtime)), ..Progress::new("installing", "python", 1, "") }; }
+    let (measured, watcher) = (runtime.clone(), app.clone());
     std::thread::spawn(move || {
-        let state = app.state::<Setup>();
-        let _ = install(&runtime, &state.cancel, |progress| {
-            *state.progress.lock().unwrap() = progress.clone();
-            let _ = app.emit("runtime-setup", &progress);
-        }, |phase, attempt| {
-            let (app, phase) = (app.clone(), phase.to_string());
-            run_uv(&runtime, &phase.clone(), &state.cancel, move |text| {
-                let Some(message) = voice_progress(text) else { return };
-                let progress = Progress::new("installing", &phase, attempt, &message);
-                *app.state::<Setup>().progress.lock().unwrap() = progress.clone();
-                let _ = app.emit("runtime-setup", &progress);
-            })
-        });
-        state.running.store(false, Ordering::SeqCst);
-        if runtime.ready() {
-            let handoff = hand_off(|| open_main(&app).map_err(|e| e.to_string()), || {
-                if let Some(window) = app.get_webview_window("bootstrap") { let _ = window.close(); }
-            });
-            if let Err(error) = handoff {
-                // Keep the setup window open: it is the only recovery UI.
-                let progress = Progress::new("failed", "packages", 0, &format!("Setup finished but Tangent could not open its window: {error}. Choose Resume setup to retry."));
-                *state.progress.lock().unwrap() = progress.clone();
-                let _ = app.emit("runtime-setup", &progress);
-            }
+        let state = watcher.state::<Setup>();
+        while state.running.load(Ordering::SeqCst) && state.progress.lock().unwrap().phase != "voice" {
+            let start = std::time::Instant::now();
+            // The last bit is the installing itself.
+            state.reached((folder_size(&measured.data.join("cache")) + folder_size(&measured.data.join("python"))).min(TOOLS / 100 * 98));
+            // A slow disk is left alone nine tenths of the time.
+            std::thread::sleep(Duration::from_secs(2).max(start.elapsed() * 9));
         }
     });
+    std::thread::spawn(move || {
+        let state = app.state::<Setup>();
+        let _ = install(&runtime, &state.cancel, |progress| state.show(progress), |phase, _| {
+            if phase == "voice" { state.reached(TOOLS); }
+            let app = app.clone();
+            run_uv(&runtime, phase, &state.cancel, move |text| if let Some(done) = voice_progress(text) { app.state::<Setup>().reached(done) })
+        });
+        state.running.store(false, Ordering::SeqCst);
+    });
+    Ok(())
+}
+
+/// `TANGENT_SETUP=1` in a debug build shows the setup; its download is only played, in twenty seconds.
+fn rehearse(app: AppHandle, voice: &str) {
+    let total = TOOLS + voice_size(voice);
+    std::thread::spawn(move || {
+        let state = app.state::<Setup>();
+        for step in 0..=200u64 {
+            let done = total / 200 * step;
+            *state.progress.lock().unwrap() = Progress { done, total, ..Progress::new("installing", if done < TOOLS { "packages" } else { "voice" }, 1, "") };
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        state.show(Progress::new("complete", "voice", 0, ""));
+    });
+}
+
+/// Async, so that a window can be made from it on every system. The setup stays if the app cannot open: it is the only way to try again.
+#[tauri::command]
+pub async fn bootstrap_open(app: AppHandle) -> Result<(), String> {
+    if !cfg!(debug_assertions) { runtime()?; }
+    hand_off(|| open_main(&app).map_err(|e| format!("Tangent could not open its window: {e}")), || {
+        if let Some(window) = app.get_webview_window("bootstrap") { let _ = window.destroy(); }
+    })
+}
+
+/// Shrinks the setup to a pill in the corner of the screen, or brings the board back.
+#[tauri::command]
+pub fn bootstrap_tuck(window: WebviewWindow, on: bool) -> Result<(), String> { tuck(&window, on).map_err(|e| e.to_string()) }
+
+const BOARD: LogicalSize<f64> = LogicalSize::new(720.0, 620.0);
+const PILL: LogicalSize<f64> = LogicalSize::new(290.0, 130.0);
+
+fn tuck(window: &WebviewWindow, on: bool) -> tauri::Result<()> {
+    let screen = window.current_monitor()?;
+    window.set_size(if on { PILL } else { BOARD })?;
+    window.set_always_on_top(on)?;
+    if let Some(screen) = screen {
+        let (area, scale) = (screen.work_area(), screen.scale_factor());
+        let size = (if on { PILL } else { BOARD }).to_physical::<i32>(scale);
+        let (x, y) = (area.size.width as i32 - size.width, area.size.height as i32 - size.height);
+        window.set_position(PhysicalPosition::new(area.position.x + if on { x } else { x / 2 }, area.position.y + if on { 0 } else { y / 2 }))?;
+    }
+    // Back by itself because it is done: the Dock says so, and whatever is being typed elsewhere goes on.
+    if !on && !window.is_focused()? { window.request_user_attention(Some(UserAttentionType::Informational))?; }
     Ok(())
 }
 
 /// The main window is created (config `create: false`) only once setup is not needed, so the frontend
 /// can never call the sidecar before the runtime is ready.
-fn needs_setup(dev: bool, ready: bool) -> bool { !dev && !ready }
+fn needs_setup(dev: bool, ready: bool) -> bool { if dev { std::env::var_os("TANGENT_SETUP").is_some() } else { !ready } }
 
 /// Closes the setup window only after the main window exists.
 fn hand_off(open: impl FnOnce() -> Result<(), String>, close: impl FnOnce()) -> Result<(), String> {
@@ -310,6 +430,9 @@ fn lights_y(centre: f64) -> f64 {
     use objc2::{MainThreadMarker, MainThreadOnly};
     use objc2_app_kit::{NSBackingStoreType, NSWindow, NSWindowButton, NSWindowStyleMask};
     use objc2_foundation::{NSPoint, NSRect, NSSize};
+    // Worked out once by `setup`, on the main thread; the setup opens the app from another one.
+    static MOVE: OnceLock<f64> = OnceLock::new();
+    if let Some(up) = MOVE.get() { return centre + up; }
     let Some(main) = MainThreadMarker::new() else { return centre };
     let size = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(200.0, 200.0));
     let style = NSWindowStyleMask::Titled | NSWindowStyleMask::Closable | NSWindowStyleMask::FullSizeContentView;
@@ -318,7 +441,7 @@ fn lights_y(centre: f64) -> f64 {
     let Some(close) = window.standardWindowButton(NSWindowButton::CloseButton) else { return centre };
     let button = close.frame();
     // tao makes the bar (button height + y) tall and leaves the button's distance from the bar's bottom alone.
-    centre + button.origin.y - button.size.height / 2.0
+    centre + MOVE.get_or_init(|| button.origin.y - button.size.height / 2.0)
 }
 
 fn open_main(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
@@ -350,21 +473,17 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         ready = runtime.ready();
         RUNTIME.set(runtime).map_err(|_| "Runtime already configured")?;
     }
+    #[cfg(target_os = "macos")]
+    lights_y(0.0);
     if needs_setup(dev, ready) {
-        WebviewWindowBuilder::new(app, "bootstrap", WebviewUrl::CustomProtocol("setup://localhost/".parse()?))
-            .title("Set up Tangent").inner_size(560.0, 440.0).resizable(false).build()?;
+        // Only the board and its buttons are seen; the page leaves the rest of the window clear.
+        WebviewWindowBuilder::new(app, "bootstrap", WebviewUrl::App("setup.html".into())).title("Set up Tangent")
+            .inner_size(BOARD.width, BOARD.height).center().resizable(false).maximizable(false)
+            .decorations(false).transparent(true).shadow(false).accept_first_mouse(true).build()?;
     } else {
         open_main(app)?;
     }
     Ok(())
-}
-
-pub fn response(request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
-    let script = request.uri().path().ends_with("setup.js");
-    tauri::http::Response::builder()
-        .header("Content-Type", if script { "application/javascript" } else { "text/html; charset=utf-8" })
-        .header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src ipc: http://ipc.localhost")
-        .body(if script { include_bytes!("bootstrap.js").to_vec() } else { include_bytes!("bootstrap.html").to_vec() }).unwrap()
 }
 
 #[cfg(test)]
@@ -399,14 +518,17 @@ mod tests {
         let strings = |v: &serde_json::Value| v.as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect::<Vec<_>>();
         let boot = cap(include_str!("../capabilities/bootstrap.json"));
         assert_eq!(strings(&boot["windows"]), ["bootstrap"]);
-        // setup:// is classified local by Tauri, so `remote` would not constrain anything; the label is the boundary.
         assert!(boot.get("remote").is_none());
-        assert_eq!(boot["local"], true);
-        assert_eq!(strings(&boot["permissions"]), ["allow-bootstrap-status", "allow-bootstrap-start", "allow-bootstrap-cancel"]);
-        // Every command bootstrap.js invokes is granted, and nothing else is.
-        let js = include_str!("bootstrap.js");
-        for command in ["bootstrap_status", "bootstrap_start", "bootstrap_cancel"] { assert!(js.contains(&format!("'{command}'"))); }
-        assert_eq!(js.matches("invoke('").count(), 3);
+        // Every command the page calls is granted, and nothing else but moving the window.
+        let page = [include_str!("../../src/setup/Setup.tsx"), include_str!("../../src/setup/main.tsx")].concat();
+        let granted = strings(&boot["permissions"]);
+        for permission in granted.iter().filter(|p| *p != "core:window:allow-start-dragging") {
+            let command = permission.strip_prefix("allow-").unwrap().replace('-', "_");
+            assert!(page.contains(&format!("'{command}'")), "{command} is granted and not used");
+        }
+        for call in page.split("invoke").skip(1).filter_map(|rest| rest.split_once("('").filter(|(kind, _)| kind.is_empty() || kind.starts_with('<')).map(|(_, name)| name.split('\'').next().unwrap())) {
+            assert!(granted.contains(&format!("allow-{}", call.replace('_', "-"))), "{call} is used and not granted");
+        }
         let main = cap(include_str!("../capabilities/default.json"));
         assert_eq!(strings(&main["windows"]), ["main"]);
         assert!(!strings(&main["permissions"]).iter().any(|p| p.contains("bootstrap")));
@@ -472,7 +594,6 @@ chmod +x "$UV_PROJECT_ENVIRONMENT/bin/python"
         install(&uv.0, &cancel, |p| events.push(p), |phase, _| uv.run(phase)).unwrap();
         assert!(uv.0.ready()); assert_eq!(events.first().unwrap().phase, "python");
         assert_eq!(events.last().unwrap().status, "complete");
-        assert_eq!(serde_json::to_value(&events[0]).unwrap()["downloadGb"], serde_json::json!([2, 3]));
         install(&uv.0, &cancel, |_| {}, |_, _| panic!("complete setup must not run uv")).unwrap();
         fs::write(uv.0.resource.join("sidecar/uv.lock"), "new lock").unwrap();
         let updated = Runtime::new(uv.0.resource.clone(), uv.0.data.clone()).unwrap();
@@ -498,13 +619,28 @@ chmod +x "$UV_PROJECT_ENVIRONMENT/bin/python"
         assert_eq!(calls, 6); assert!(retry); assert!(uv.0.ready());
     }
     #[test]
-    fn voice_progress_is_readable_and_a_missing_voice_does_not_block_the_app() {
-        assert_eq!(voice_progress("voice 512000000 2390171130").unwrap(), "Downloading the narrator's voice: 512 of 2390 MB");
-        assert_eq!(voice_progress("timing 1000000 2000000").unwrap(), "Downloading word timing: 1 of 2 MB");
-        for junk in ["", "voice", "voice x y", "Loading 1 2", "voice 1 0"] { assert!(voice_progress(junk).is_none()); }
+    fn voice_progress_counts_on_and_a_missing_voice_does_not_block_the_app() {
+        assert_eq!(voice_progress("voice 512000000 2390171130"), Some(TOOLS + 512_000_000));
+        assert_eq!(voice_progress("timing 1000000 2000000"), Some(TOOLS + caramel_files() + 1_000_000));
+        assert_eq!((voice_size("caramel"), voice_size("neutts")), (3_652_218_544, 79_509_807));
+        for junk in ["", "voice", "voice x y", "Loading 1 2"] { assert!(voice_progress(junk).is_none()); }
         let uv = FakeUv::new(); let mut tries = 0;
         install(&uv.0, &AtomicBool::new(false), |_| {}, |phase, _| if phase == "voice" { tries += 1; Err("404".into()) } else { uv.run(phase) }).unwrap();
         assert_eq!(tries, 3); assert!(uv.0.ready());
+    }
+    #[test]
+    fn the_picked_voice_is_kept_and_progress_never_goes_back() {
+        let uv = FakeUv::new();
+        assert_eq!(voice_of(&uv.0), best_voice());
+        set_voice(&uv.0, "neutts").unwrap(); assert_eq!(voice_of(&uv.0), "neutts");
+        assert!(set_voice(&uv.0, "../x").is_err());
+        fs::create_dir_all(uv.0.data.join("cache/a")).unwrap();
+        fs::write(uv.0.data.join("cache/a/b"), [0; 70]).unwrap(); fs::write(uv.0.data.join("cache/c"), [0; 30]).unwrap();
+        assert_eq!(folder_size(&uv.0.data.join("cache")), 100); assert_eq!(folder_size(&uv.0.data.join("none")), 0);
+        let state = Setup::default(); state.progress.lock().unwrap().total = 100;
+        for done in [40, 20, 900] { state.reached(done); }
+        state.show(Progress::new("retrying", "voice", 1, ""));
+        assert_eq!(state.progress.lock().unwrap().done, 100);
     }
     #[test]
     fn failed_network_and_cancel_never_mark_complete_and_can_resume() {
