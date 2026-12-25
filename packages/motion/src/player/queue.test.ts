@@ -63,10 +63,21 @@ describe("SceneQueue", () => {
     queue.play();
     const real = audios[0] as FakeAudio & { ended?: boolean };
     // browsers clamp currentTime to the media duration (4s) even when set to the 5s timeline end
-    Object.defineProperty(real, "currentTime", { get: () => 4, set: () => {} });
+    let position = 4;
+    Object.defineProperty(real, "currentTime", { get: () => position, set: (time: number) => {
+      position = Math.min(4, time);
+      real.ended = position === 4;
+    } });
     real.ended = true; real.dispatchEvent(new Event("ended"));
     expect(real.play).toHaveBeenCalledTimes(1);
     expect(queue.buffering).toBe(true);
+    expect(queue.ended).toBe(false);
+    queue.finish();
+    expect(queue.ended).toBe(true);
+    expect(queue.time).toBe(5);
+    queue.seek(0);
+    expect(queue.ended).toBe(false);
+    expect(queue.time).toBe(0);
   });
   it("also switches at timeline end without waiting for another animation frame", () => {
     const { queue, audios, frame } = setup();

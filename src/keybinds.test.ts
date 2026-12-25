@@ -68,3 +68,17 @@ it('uses remapped keys immediately and leaves button Space to the button', () =>
   button.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
   expect(handler).toHaveBeenCalledTimes(1);
 });
+
+it('dispatches app zoom on both platforms, including from an input', () => {
+  for (const platform of ['MacIntel', 'Win32']) {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+    const handlers = { zoomIn: vi.fn(), zoomOut: vi.fn(), zoomReset: vi.fn() };
+    const input = document.createElement('input');
+    input.addEventListener('keydown', e => dispatchKeybind(e, handlers));
+    const mod = platform === 'MacIntel' ? { metaKey: true } : { ctrlKey: true };
+    for (const key of ['+', '=', '-', '0']) input.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: key === '+', ...mod }));
+    expect(handlers.zoomIn).toHaveBeenCalledTimes(2);
+    expect(handlers.zoomOut).toHaveBeenCalledOnce();
+    expect(handlers.zoomReset).toHaveBeenCalledOnce();
+  }
+});

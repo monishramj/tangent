@@ -4,6 +4,7 @@ import type { Annotation } from "@motion/annotations";
 import { parseTarget } from "@motion/dsl/schema";
 import { subscribeKnobs } from "../devmode/knobs";
 import { accent, filmLook, frameMs } from "./look";
+import { autoVideoWidth, videoQualityAttempts, type VideoQuality, type VideoQualityStatus } from "./videoQuality";
 import type { FilmScene } from "./types";
 
 const RESIZE_MS = 180;
@@ -18,6 +19,8 @@ type Props = {
   visibleRef?: RefObject<((t: number) => VisibleFilmItem[]) | null>;
   isPlaying?: () => boolean;
   hidden?: boolean;
+  quality?: VideoQuality;
+  onQuality?: (status: VideoQualityStatus) => void;
   onPresented?: () => void;
   onError?: (error: unknown) => void;
 };
@@ -83,6 +86,7 @@ export default function FilmStage(props: Props) {
     visible: (t: number) => VisibleFilmItem[];
     snapshot: (maxW?: number) => Promise<string | null>;
     activate: () => void;
+    fit: () => Promise<void>;
     deactivate: () => void;
   } | null>(null);
   // A changed look in developer mode redraws the film in place.
@@ -93,9 +97,10 @@ export default function FilmStage(props: Props) {
     const box = host.current!;
     const sheet = parseFilm(film.sheet);
     const art = parseFilmArt(film.art + MASCOT_ART);
-    type Frame = { canvas: HTMLCanvasElement; mounted: MountedFilm };
+    type Frame = { canvas: HTMLCanvasElement; mounted: MountedFilm; status: VideoQualityStatus };
     let front: Frame | undefined;
     let pending: Frame | undefined;
+    let request: { width: number; quality: VideoQuality } | undefined;
     let disposed = false;
     let failedWhileHidden = false;
     let lastDraw = -Infinity;
@@ -126,9 +131,9 @@ export default function FilmStage(props: Props) {
     const snapshot = async (maxW = 1280) => {
       if (!front) return null;
       paint();
+      const output = box.ownerDocument.createElement("canvas");
       try {
         const src = front.canvas;
-        const output = box.ownerDocument.createElement("canvas");
         const ratio = Math.min(1, maxW / src.width);
         output.width = Math.max(1, Math.round(src.width * ratio));
         output.height = Math.max(1, Math.round(src.height * ratio));
@@ -138,15 +143,80 @@ export default function FilmStage(props: Props) {
         const url = output.toDataURL("image/png");
         return url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : null;
       } catch { return null; }
+      finally { output.width = output.height = 0; }
+    };
+    const present = (frame: Frame) => {
+      latest.current.onQuality?.(frame.status);
+      latest.current.onPresented?.();
     };
     const activate = () => {
       requested = latest.current.timeRef?.current ?? requested;
       paint();
-      if (front) latest.current.onPresented?.();
-      else if (failedWhileHidden) void fit();
+      if (front) present(front);
+      else if (failedWhileHidden) { request = undefined; void fit(); }
+    };
+    const release = (canvas?: HTMLCanvasElement) => {
+      if (canvas) canvas.width = canvas.height = 0;
+    };
+    const fit = async () => {
+      const quality = latest.current.quality ?? "Auto";
+      const cssWidth = box.getBoundingClientRect().width;
+      const automaticWidth = autoVideoWidth(cssWidth, window.devicePixelRatio);
+      const attempts = videoQualityAttempts(quality, automaticWidth);
+      const width = attempts[0].width;
+      if (cssWidth <= 0 || width < 1 || (request?.quality === quality &&
+        (quality !== "Auto" || Math.abs(width / request.width - 1) <= 0.15))) return;
+      const thisRequest = request = { quality, width };
+      // Keep just the last screen image while freeing its raster bank before the new bake.
+      cancelTrailing();
+      pending?.mounted.destroy();
+      release(pending?.canvas);
+      front?.mounted.destroy();
+      pending = front = undefined;
+      failedWhileHidden = false;
+      let error: unknown;
+      for (const attempt of attempts) {
+        if (attempt.width < 1) continue;
+        const canvas = box.ownerDocument.createElement("canvas");
+        try {
+          canvas.width = attempt.width;
+          canvas.height = Math.max(1, Math.round(attempt.width * 9 / 16));
+          if (canvas.width !== attempt.width || !canvas.height) throw new Error("This canvas size is unavailable.");
+          canvas.className = "block size-full";
+          const candidate: Frame = {
+            canvas,
+            status: {
+              requested: quality, applied: attempt.quality, width: attempt.width,
+              ...(quality !== attempt.quality ? { notice: `Using ${attempt.quality === "Auto" ? "a lower quality" : attempt.quality}. This video could not draw at ${quality}.` } : {}),
+            },
+            mounted: mountFilm(canvas, sheet, art, film.timing, film.tex, {
+              ...JSON.parse(look), ...(quality !== "Auto" ? { strictRasters: true } : {}),
+            }),
+          };
+          pending = candidate;
+          await candidate.mounted.ready;
+          if (disposed || request !== thisRequest) return;
+          cancelTrailing();
+          paintFrame(candidate);
+          release(box.querySelector("canvas") ?? undefined);
+          box.replaceChildren(canvas);
+          front = candidate;
+          pending = undefined;
+          if (latest.current.drawRef) present(candidate);
+          return;
+        } catch (failure) {
+          if (disposed || request !== thisRequest) return;
+          pending?.mounted.destroy();
+          pending = undefined;
+          release(canvas);
+          error = failure;
+        }
+      }
+      if (latest.current.drawRef) latest.current.onError?.(error);
+      else failedWhileHidden = true;
     };
     controls.current = {
-      draw, snapshot, activate,
+      draw, snapshot, activate, fit,
       deactivate() {
         cancelTrailing();
         if (annotations.length) drawnTime = undefined;
@@ -156,40 +226,6 @@ export default function FilmStage(props: Props) {
       visible: t => front?.mounted.visible(t) ?? [],
     };
 
-    const fit = async () => {
-      const width = Math.min(1424, Math.round(box.getBoundingClientRect().width * window.devicePixelRatio));
-      const existing = pending ?? front;
-      if (width < 1 || (existing && Math.abs(width / existing.canvas.width - 1) <= 0.15)) return;
-      // Keep the last canvas visible while releasing the old raster cache before a new bake.
-      cancelTrailing();
-      pending?.mounted.destroy();
-      front?.mounted.destroy();
-      pending = front = undefined;
-      failedWhileHidden = false;
-      let candidate: Frame | undefined;
-      try {
-        const canvas = box.ownerDocument.createElement("canvas");
-        canvas.width = width;
-        canvas.height = Math.max(1, Math.round(width * 9 / 16));
-        canvas.className = "block size-full";
-        candidate = { canvas, mounted: mountFilm(canvas, sheet, art, film.timing, film.tex, JSON.parse(look)) };
-        pending = candidate;
-        await candidate.mounted.ready;
-        if (disposed || pending !== candidate) return;
-        cancelTrailing();
-        paintFrame(candidate);
-        box.replaceChildren(canvas);
-        front = candidate;
-        pending = undefined;
-        if (latest.current.drawRef) latest.current.onPresented?.();
-      } catch (error) {
-        if (disposed || (candidate && pending !== candidate)) return;
-        candidate?.mounted.destroy();
-        pending = undefined;
-        if (latest.current.drawRef) latest.current.onError?.(error);
-        else failedWhileHidden = true;
-      }
-    };
     const observer = new ResizeObserver(() => {
       clearTimeout(resize);
       resize = setTimeout(() => { void fit(); }, RESIZE_MS);
@@ -203,6 +239,8 @@ export default function FilmStage(props: Props) {
       cancelTrailing();
       pending?.mounted.destroy();
       front?.mounted.destroy();
+      release(pending?.canvas);
+      release(box.querySelector("canvas") ?? undefined);
       box.replaceChildren();
       controls.current = null;
     };
@@ -224,6 +262,8 @@ export default function FilmStage(props: Props) {
       if (visibleRef?.current === stage.visible) visibleRef.current = null;
     };
   }, [film, look, drawRef, annotateRef, snapshotRef, visibleRef]);
+
+  useLayoutEffect(() => { void controls.current?.fit(); }, [props.quality]);
 
   return <div ref={host} role="img" aria-label="Video stage" aria-hidden={hidden || undefined}
     className="absolute inset-0 overflow-hidden" style={{ visibility: hidden ? "hidden" : undefined }} />;

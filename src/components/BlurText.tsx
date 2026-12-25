@@ -415,10 +415,15 @@ const BlurText = ({
     <MotionConfig reducedMotion="user">
       <p
         ref={ref}
-        className={`blur-text flex flex-wrap ${trigger === 'click' ? 'cursor-pointer' : ''} ${className}`}
+        className={`blur-text flex flex-wrap ${className}`}
         style={{ color }}
         onPointerEnter={trigger === 'hover' ? handleEnter : undefined}
+        role={trigger === 'click' ? 'button' : undefined}
+        tabIndex={trigger === 'click' ? 0 : undefined}
         onClick={trigger === 'click' ? replay : undefined}
+        onKeyDown={trigger === 'click' ? e => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) replay(); }
+        } : undefined}
       >
         <span className="sr-only select-none">{text}</span>
         {groups.map((indices, w) => (

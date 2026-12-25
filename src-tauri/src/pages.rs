@@ -151,12 +151,26 @@ fn library_path(resource: Option<&Path>) -> Result<PathBuf, String> {
         format!("PDFium library not found: set TANGENT_PDFIUM to {name}, install the sidecar venv, or bundle runtime/{name}"))
 }
 
-fn validate_pdf(base: &Path, path: &Path) -> Result<PathBuf, String> {
-    let canonical = path.canonicalize().map_err(|e| format!("PDF path: {e}"))?;
-    if !canonical.is_file() { return Err("PDF path must be a file".into()); }
+/// Keep the original path as the source's identity in video bundles and caches.
+pub(crate) fn source_path(base: &Path, path: &Path) -> Result<PathBuf, String> {
     let library = crate::store::read(base, "library")?;
+    Ok(resolved_source_path(library.as_ref(), path))
+}
+
+fn resolved_source_path(library: Option<&serde_json::Value>, path: &Path) -> PathBuf {
+    let replacement = library.and_then(|v| v["sources"].as_array()).and_then(|sources|
+        sources.iter().find(|s| s["pdfPath"].as_str().is_some_and(|p| Path::new(p) == path)))
+        .and_then(|s| s["relinkedPath"].as_str());
+    replacement.map(PathBuf::from).unwrap_or_else(|| path.to_path_buf())
+}
+
+fn validate_pdf(base: &Path, path: &Path) -> Result<PathBuf, String> {
+    let library = crate::store::read(base, "library")?;
+    let resolved = resolved_source_path(library.as_ref(), path);
+    let canonical = resolved.canonicalize().map_err(|e| format!("PDF path: {e}"))?;
+    if !canonical.is_file() { return Err("PDF path must be a file".into()); }
     let allowed = library.as_ref().and_then(|v| v["sources"].as_array()).is_some_and(|sources|
-        sources.iter().filter_map(|s| s["pdfPath"].as_str()).any(|p|
+        sources.iter().filter_map(|s| s["relinkedPath"].as_str().or_else(|| s["pdfPath"].as_str())).any(|p|
             Path::new(p).canonicalize().is_ok_and(|p| p == canonical)));
     if !allowed { return Err("PDF is not a source in the library".into()); }
     let mut header = [0; 5];
@@ -221,7 +235,7 @@ fn close_doc(api: &Pdfium, doc: OpenDoc) {
 }
 
 // Keep at most two documents open. A changed file closes the previous handle before the new one opens.
-fn render(path: &Path, page: u32, width: u32, resource: Option<&Path>) -> Result<(Vec<u8>, u32, u32, u32, u32), String> {
+fn render(path: &Path, page: u32, width: u32, resource: Option<&Path>, fresh: bool) -> Result<(Vec<u8>, u32, u32, u32, u32), String> {
     let mut documents = PDFIUM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if PDFIUM.get().is_none() {
         // A missing library may become available later; do not cache load failures.
@@ -232,7 +246,7 @@ fn render(path: &Path, page: u32, width: u32, resource: Option<&Path>) -> Result
     let key = cache_key(path)?;
     // SAFETY: these symbols have PDFium's documented signatures; handles and buffers stay under the global lock.
     unsafe {
-        let doc = if let Some(index) = documents.iter().position(|d| d.path == path && d.key == key) {
+        let doc = if let Some(index) = documents.iter().position(|d| !fresh && d.path == path && d.key == key) {
             let entry = documents.remove(index);
             let doc = entry.doc as Handle;
             documents.push(entry);
@@ -373,17 +387,17 @@ fn cache_hit(dir: &Path, png: &Path, size: &Path, page: u32) -> Result<Option<Pa
     Ok(None)
 }
 
-fn cached_page(base: &Path, path: &Path, page: u32, width: u32, resource: Option<&Path>) -> Result<Page, String> {
+fn cached_page(base: &Path, path: &Path, page: u32, width: u32, resource: Option<&Path>, fresh: bool) -> Result<Page, String> {
     validate_request(page, width)?;
     let root = base.join("pages");
     let dir = root.join(cache_key(path)?);
     let png = dir.join(format!("{page}-{width}.png"));
     let size = dir.join(format!("{page}.size"));
-    {
+    if !fresh {
         let _lock = CACHE_WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(hit) = cache_hit(&dir, &png, &size, page)? { return Ok(hit); }
     }
-    let (rgb, pixels_high, w, h, count) = render(path, page, width, resource)?;
+    let (rgb, pixels_high, w, h, count) = render(path, page, width, resource, fresh)?;
     let _write_lock = CACHE_WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     atomic_write(&png, |file| {
@@ -438,17 +452,17 @@ fn prune(root: &Path, limit: u64, target: u64) -> Result<(), String> {
 /// PNG bytes of one page of a library PDF, for vision transcription of scanned or handwritten notes.
 pub(crate) fn page_png(base: &Path, path: &Path, page: u32, resource: Option<&Path>) -> Result<Vec<u8>, String> {
     let path = validate_pdf(base, path)?;
-    let rendered = cached_page(base, &path, page, 1600, resource)?;
+    let rendered = cached_page(base, &path, page, 1600, resource, false)?;
     fs::read(&rendered.path).map_err(|e| format!("Cannot read rendered page: {e}"))
 }
 
 #[tauri::command]
-pub async fn pdf_page(app: AppHandle, path: String, page: u32, width: u32) -> Result<Page, String> {
+pub async fn pdf_page(app: AppHandle, path: String, page: u32, width: u32, fresh: Option<bool>) -> Result<Page, String> {
     tauri::async_runtime::spawn_blocking(move || {
         validate_request(page, width)?;
         let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
         let path = validate_pdf(&base, Path::new(&path))?;
-        cached_page(&base, &path, page, width, app.path().resource_dir().ok().as_deref())
+        cached_page(&base, &path, page, width, app.path().resource_dir().ok().as_deref(), fresh.unwrap_or(false))
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -520,6 +534,29 @@ mod tests {
     }
 
     #[test]
+    fn relinking_resolves_the_original_library_path() {
+        let base = tmp("relinked");
+        let original = base.join("missing.pdf");
+        let moved = pdf(&base);
+        crate::store::write(&base, "library", &json!({"sources": [{"pdfPath": original, "relinkedPath": moved}]})).unwrap();
+        assert_eq!(source_path(&base, &original).unwrap(), moved);
+        assert_eq!(validate_pdf(&base, &original).unwrap(), moved);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn explicit_retry_replaces_a_valid_cached_png() {
+        let base = tmp("retry");
+        let path = pdf(&base);
+        let first = cached_page(&base, &path, 1, 100, None, false).unwrap();
+        let size = Path::new(&first.path).with_file_name("1.size");
+        fs::write(&size, "123 321 2").unwrap();
+        assert_eq!(cached_page(&base, &path, 1, 100, None, false).unwrap().width, 123);
+        assert_eq!(cached_page(&base, &path, 1, 100, None, true).unwrap().width, first.width);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
     fn cache_key_tracks_size_mtime_and_path() {
         let base = tmp("key");
         let path = pdf(&base);
@@ -541,10 +578,10 @@ mod tests {
     fn replacing_a_pdf_closes_the_previous_handle() {
         let base = tmp("replace");
         let path = pdf(&base);
-        let first = cached_page(&base, &path, 1, 100, None).unwrap();
+        let first = cached_page(&base, &path, 1, 100, None, false).unwrap();
         let renders = RENDERS.load(Ordering::Relaxed);
         set_mtime(&path, 40_000);
-        let second = cached_page(&base, &path, 1, 100, None).unwrap();
+        let second = cached_page(&base, &path, 1, 100, None, false).unwrap();
         assert_ne!(Path::new(&first.path).parent(), Path::new(&second.path).parent());
         assert!(RENDERS.load(Ordering::Relaxed) > renders);
         fs::remove_file(&path).unwrap();
@@ -555,8 +592,8 @@ mod tests {
     fn renders_real_pdf_and_hits_cache_without_pdfium_lock() {
         let base = tmp("render");
         let path = pdf(&base);
-        assert!(cached_page(&base, &path, 3, 150, None).unwrap_err().contains("1..=2"));
-        let first = cached_page(&base, &path, 2, 150, None).unwrap();
+        assert!(cached_page(&base, &path, 3, 150, None, false).unwrap_err().contains("1..=2"));
+        let first = cached_page(&base, &path, 2, 150, None, false).unwrap();
         assert_eq!((first.width, first.height), (300, 600));
         let decoder = png::Decoder::new(std::io::BufReader::new(File::open(&first.path).unwrap()));
         let mut reader = decoder.read_info().unwrap();
@@ -570,7 +607,7 @@ mod tests {
         set_mtime(&size, 10);
         let _lock = PDFIUM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let renders = RENDERS.load(Ordering::Relaxed);
-        let second = cached_page(&base, &path, 2, 150, None).unwrap();
+        let second = cached_page(&base, &path, 2, 150, None, false).unwrap();
         assert_eq!(first.path, second.path);
         assert_eq!((second.width, second.height), (300, 600));
         assert_eq!(RENDERS.load(Ordering::Relaxed), renders);
@@ -583,8 +620,8 @@ mod tests {
             assert!(size.exists());
         }
         std::thread::scope(|scope| {
-            let a = scope.spawn(|| cached_page(&base, &path, 1, 160, None).unwrap());
-            let b = scope.spawn(|| cached_page(&base, &path, 1, 160, None).unwrap());
+            let a = scope.spawn(|| cached_page(&base, &path, 1, 160, None, false).unwrap());
+            let b = scope.spawn(|| cached_page(&base, &path, 1, 160, None, false).unwrap());
             let a = a.join().unwrap();
             assert_eq!(a.path, b.join().unwrap().path);
             let reader = png::Decoder::new(std::io::BufReader::new(File::open(a.path).unwrap())).read_info().unwrap();
@@ -597,20 +634,20 @@ mod tests {
     fn missing_or_truncated_cache_hits_render_again() {
         let base = tmp("cache-miss");
         let path = pdf(&base);
-        let first = cached_page(&base, &path, 1, 150, None).unwrap();
+        let first = cached_page(&base, &path, 1, 150, None, false).unwrap();
         let png = Path::new(&first.path);
         let size = png.parent().unwrap().join("1.size");
         fs::remove_file(png).unwrap();
         // Exercise the hit path directly, as if pruning ran after an existence check.
         let dir = png.parent().unwrap();
         assert!(cache_hit(dir, png, &size, 1).unwrap().is_none());
-        let restored = cached_page(&base, &path, 1, 150, None).unwrap();
+        let restored = cached_page(&base, &path, 1, 150, None, false).unwrap();
         assert_eq!(restored.path, first.path);
         assert!(cache_hit(dir, png, &size, 1).unwrap().is_some());
         for truncated in [b"\x89PNG\r\n\x1a\n".as_slice(), b"not a PNG".as_slice()] {
             fs::write(png, truncated).unwrap();
             assert!(cache_hit(dir, png, &size, 1).unwrap().is_none());
-            let restored = cached_page(&base, &path, 1, 150, None).unwrap();
+            let restored = cached_page(&base, &path, 1, 150, None, false).unwrap();
             assert_eq!((restored.width, restored.height), (200, 100));
             let mut reader = png::Decoder::new(std::io::BufReader::new(File::open(png).unwrap())).read_info().unwrap();
             assert_eq!((reader.info().width, reader.info().height), (150, 75));
@@ -677,7 +714,7 @@ mod tests {
                 let base = &base;
                 scope.spawn(move || {
                     for page in 1..=320 {
-                        let result = cached_page(base, book, page, 32, None).unwrap();
+                        let result = cached_page(base, book, page, 32, None, false).unwrap();
                         let _guard = CACHE_WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
                         prune(&base.join("pages"), 0, 0).unwrap();
                         let png = Path::new(&result.path);
@@ -701,7 +738,7 @@ mod tests {
             let base = tmp("bench");
             for label in ["cold", "cached"] {
                 let start = Instant::now();
-                let result = cached_page(&base, &path, 3, width, None).unwrap();
+                let result = cached_page(&base, &path, 3, width, None, false).unwrap();
                 println!("{width}px {label}: {:.3} ms, {:.1} KiB PNG", start.elapsed().as_secs_f64() * 1000.0,
                     fs::metadata(result.path).unwrap().len() as f64 / 1024.0);
             }

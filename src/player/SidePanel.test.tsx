@@ -162,3 +162,13 @@ it("tabs move with the arrow keys, Home and End", () => {
     expect(document.activeElement).toBe(screen.getByRole("tab", { name }));
   }
 });
+
+it("leaves room for the player and allows panel resizing at the zoomed minimum window width", () => {
+  vi.stubGlobal("innerWidth", 480);
+  setup();
+  const handle = screen.getByRole("separator", { name: "Resize panel" });
+  const initial = Number(handle.getAttribute("aria-valuenow"));
+  expect(initial).toBeLessThan(240);
+  fireEvent.keyDown(handle, { key: "ArrowRight" });
+  expect(Number(handle.getAttribute("aria-valuenow"))).toBeLessThan(initial);
+});

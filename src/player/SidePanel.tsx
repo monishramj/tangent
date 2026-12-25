@@ -10,8 +10,9 @@ export type Tab = "checks" | "ask" | "textbook" | "sections";
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const WIDTH_KEY = "tangent.panelWidth";
 /** The video always keeps more than half of the window. */
-const maxWidth = () => Math.max(320, Math.min(900, window.innerWidth * .42));
-const clampWidth = (width: number) => Math.max(320, Math.min(maxWidth(), width));
+const maxWidth = () => Math.min(900, window.innerWidth * .42);
+const minWidth = () => Math.min(320, window.innerWidth / 3);
+const clampWidth = (width: number) => Math.max(minWidth(), Math.min(maxWidth(), width));
 const chip = "inline-flex min-h-8 items-center rounded-full border border-line px-3 text-xs text-subtle tabular-nums transition-colors hover:bg-fg/10 hover:text-fg";
 
 type Props = {
@@ -73,7 +74,7 @@ export default function SidePanel(p: Props) {
     // Always docked beside the video (its width grows open, so the video eases smaller instead of jumping).
     <div ref={wrapper} className="panel-open relative flex shrink-0 justify-end overflow-clip" style={{ "--panel-width": `${width}px` } as CSSProperties}>
     <div role="separator" aria-orientation="vertical" aria-label="Resize panel" tabIndex={0}
-      aria-valuemin={320} aria-valuemax={maxWidth()} aria-valuenow={width}
+      aria-valuemin={minWidth()} aria-valuemax={maxWidth()} aria-valuenow={width}
       className="absolute inset-y-0 left-0 z-10 w-2 touch-none cursor-col-resize rounded-full hover:bg-fg/15 focus-visible:bg-fg/15"
       onPointerDown={e => {
         if (e.button !== 0) return;
@@ -101,7 +102,7 @@ export default function SidePanel(p: Props) {
       }} />
     <div role="dialog" aria-label="Side panel" className="flex size-full flex-col overflow-hidden border-l border-line bg-surface">
       <header className="flex items-center gap-4 border-b border-line py-3 pr-3 pl-4.5">
-        <div role="tablist" aria-label="Side panel" className="tl-tabs" onKeyDown={moveTab}>{tabs.map(([value, label]) =>
+        <div role="tablist" aria-label="Side panel" className="tl-tabs flex-wrap" onKeyDown={moveTab}>{tabs.map(([value, label]) =>
           <button key={value} type="button" role="tab" aria-selected={p.tab === value} tabIndex={p.tab === value ? 0 : -1} onClick={() => p.onTab(value)}>{label}</button>)}</div>
         <button type="button" aria-label="Close panel" onClick={p.onClose} className="ml-auto grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon={Cancel01Icon} size={18} /></button>
       </header>

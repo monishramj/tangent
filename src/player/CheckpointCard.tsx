@@ -131,9 +131,9 @@ export default function CheckpointCard({ checkpoint: cp, index, total, provider,
   const skip = () => { onResult({ response: "", correct: false, at: Date.now(), skipped: true }); onContinue(); };
   return (
     <MotionConfig reducedMotion="user">
-      <motion.section aria-label="Checkpoint" onClick={e => e.stopPropagation()}
+      <motion.section aria-label="Checkpoint"
         initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: .26, ease: [0.2, 0.8, 0.2, 1] }}
-        className="@container absolute inset-0 z-10 flex cursor-default flex-col gap-[1.6cqw] overflow-y-auto bg-black px-[5cqw] pt-[max(3.75rem,7cqw)] pb-[max(5.75rem,9cqw)]">
+        className="@container absolute inset-0 z-10 flex flex-col gap-[1.6cqw] overflow-y-auto bg-black px-[5cqw] pt-[max(3.75rem,7cqw)] pb-[max(5.75rem,9cqw)]">
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[clamp(11px,1.1cqw,13px)] font-semibold text-subtle">
           <span className="text-fg">Checkpoint {index + 1}<span className="text-subtle"> / {total}</span></span>
           <span aria-hidden className="h-px w-6 bg-line" />

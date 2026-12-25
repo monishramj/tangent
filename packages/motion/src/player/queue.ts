@@ -40,6 +40,7 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
   private index = 0;
   private wanted = false;
   private complete = false;
+  private reachedBoundary?: Entry<T>;
   private waiting = false;
   private total = 0;
   // Gap after the current scene: seconds elapsed (null = not in a gap), and the wall time it last resumed.
@@ -66,11 +67,15 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
     const e = this.entry;
     if (!e) return 0;
     if (this.gapAt !== null) return e.offset + e.scene.timeline.totalSec + this.gapElapsed();
+    if (this.reachedBoundary === e) return e.offset + e.scene.timeline.totalSec;
     return e.offset + Math.min(e.audio.currentTime, e.scene.timeline.totalSec);
   }
   get time() { return this.currentTime; }
   get duration() { return this.total; }
   get playing() { return this.wanted; }
+  get ended() {
+    return this.complete && this.index === this.entries.length - 1 && this.reachedBoundary === this.entry;
+  }
   get rate() { return this.speed; }
   get buffering() { return this.waiting; }
   get sceneBeats() { return this.entries.map(e => ({ sceneId: e.scene.sceneId, offset: e.offset, beatStarts: beatStarts(e.scene.timeline) })); }
@@ -130,6 +135,7 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
 
   private boundary(entry: Entry<T>) {
     if (entry !== this.entry || !this.wanted) return;
+    this.reachedBoundary = entry;
     entry.player.pause();
     entry.audio.currentTime = entry.scene.timeline.totalSec;
     this.sync();
@@ -202,6 +208,7 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
   }
   seek(time: number) {
     if (!Number.isFinite(time) || !this.entries.length) return;
+    this.reachedBoundary = undefined;
     const t = Math.min(this.duration, Math.max(0, time));
     this.entry?.player.pause();
     this.leaveGap();
@@ -219,6 +226,7 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
     this.pause();
     this.leaveGap();
     this.entries.forEach(e => { e.cleanup(); e.player.pause(); });
+    this.reachedBoundary = undefined;
     this.entries = []; this.index = 0; this.total = 0; this.complete = false; this.waiting = false;
     this.options.onChange?.();
   }

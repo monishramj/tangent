@@ -5,9 +5,9 @@ import type { VideoBundle } from './videos';
 export const OUTLINE_VERSION = 2;
 export const isOfficeSource = (path: string) => /\.(pptx|docx)$/i.test(path);
 export const isSourceFile = (path: string) => /\.(pdf|pptx|docx)$/i.test(path);
-export type LibrarySource = Source & { folderId?: string | null; thumbnailUrl?: string; pageCount?: number };
+export type LibrarySource = Source & { folderId?: string | null; thumbnailUrl?: string; pageCount?: number; relinkedPath?: string };
 /** A folder without parentId is a course; a course holds folders one level deep (parentId = the course). */
-export type LibraryFolder = { id: string; name: string; emoji: string; openedAt: number; parentId?: string | null };
+export type LibraryFolder = { id: string; name: string; emoji: string; openedAt: number; icon?: string; pinned?: boolean; hidden?: boolean; parentId?: string | null };
 export type Library = { folders: LibraryFolder[]; sources: LibrarySource[] };
 export const emptyLibrary = (): Library => ({ folders: [], sources: [] });
 export const readLibrary = async (store: JsonStore): Promise<Library> => {
@@ -41,8 +41,8 @@ export function moveSource(library: Library, id: string, folderId: string | null
 /** Removes the source from the library only; the file on disk is never touched. */
 export const removeSource = (library: Library, id: string): Library => ({ ...library, sources: library.sources.filter(s => s.id !== id) });
 export function addSource(library: Library, path: string, folderId?: string | null): Library {
-  const source = sourceFor(path), existing = library.sources.find(s => s.id === source.id);
-  if (existing) return folderId === undefined ? library : moveSource(library, source.id, folderId);
+  const source = sourceFor(path), existing = library.sources.find(s => s.id === source.id || s.relinkedPath === path);
+  if (existing) return folderId === undefined ? library : moveSource(library, existing.id, folderId);
   if (folderId && !library.folders.some(f => f.id === folderId)) throw new Error('Folder no longer exists.');
   return { ...library, sources: [...library.sources, { ...source, folderId }] };
 }

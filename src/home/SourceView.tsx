@@ -12,7 +12,7 @@ import type { LoadProgress } from '../library';
 import { preparationLabel, type IngestItem } from './ingestQueue';
 import type { VideoBundle } from '../storage/videos';
 import { isOfficeSource } from '../storage/library';
-import { pdfInfo, pdfPage, topSelected, type SectionRef } from './api';
+import { pdfPage, topSelected, type SectionRef } from './api';
 import { Cover, kindLabel, type SourceSummary } from './LibraryView';
 import VideoList, { durationLabel } from './VideoList';
 import type { Drawing } from './drawings';
@@ -20,6 +20,7 @@ import { courseMap } from './course';
 import { PageHead } from './Shell';
 import SectionPicker from './SectionPicker';
 import PickDock from './PickDock';
+import { usePdfDocument } from './pdfRecovery';
 
 export type SourceViewProps = {
   source: SourceSummary; sections: SectionRef[]; videos: VideoBundle[];
@@ -114,24 +115,12 @@ function SourceText({ passages }: { passages: Passage[] }) {
 
 function PdfPages({ source, renderPage }: { source: SourceSummary; renderPage: RenderPage }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [count, setCount] = useState(source.pageCount);
-  const [error, setError] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const { count, failure, retry } = usePdfDocument(source.pdfPath, source.pageCount);
   const [aspect, setAspect] = useState(0.75);
   const [width, setWidth] = useState(360);
   const [dark, setDark] = useState(() => {
     try { return localStorage.getItem('tangent.pdfDark') !== 'false'; } catch { return true; }
   });
-  useEffect(() => {
-    if (source.pageCount) { setCount(source.pageCount); setError(false); return; }
-    let live = true;
-    setError(false);
-    void pdfInfo(source.pdfPath).then(info => {
-      if (!Number.isInteger(info.pages) || info.pages < 1) throw new Error('No PDF pages');
-      if (live) setCount(info.pages);
-    }).catch(() => { if (live) setError(true); });
-    return () => { live = false; };
-  }, [source.pdfPath, source.pageCount, attempt]);
   useEffect(() => {
     const root = scroller.current;
     if (!root) return;
@@ -153,7 +142,7 @@ function PdfPages({ source, renderPage }: { source: SourceSummary; renderPage: R
       onClick={() => { const next = !dark; setDark(next); try { localStorage.setItem('tangent.pdfDark', String(next)); } catch { /* Storage can be unavailable. */ } }}>
       <Icon icon={dark ? Sun03Icon : Moon02Icon} size={18} />
     </button></div>
-    {error ? <div className="tl-pdf-empty"><Icon icon={File02Icon} size={34} /><strong>PDF preview unavailable</strong><p>The original file may have moved or be unavailable in this browser.</p><button className="tl-quiet" onClick={() => setAttempt(n => n + 1)}>Try again</button></div>
+    {failure ? <div className="tl-pdf-empty"><Icon icon={File02Icon} size={34} /><strong>PDF preview unavailable</strong><p>{failure.reason}</p><button className="tl-quiet" onClick={retry}>Try again</button></div>
       : count ? <div ref={scroller} aria-label="Original PDF pages" tabIndex={0} className={`tl-pdf-pages${dark ? ' tl-pdf-dark' : ''}`} style={{ '--page-w': '360px' } as React.CSSProperties}>
         {Array.from({ length: count }, (_, i) => <Page key={`${source.pdfPath}:${i + 1}`} path={source.pdfPath} page={i + 1} first={i === 0} aspect={aspect} width={width} onAspect={setAspect} root={scroller} renderPage={renderPage} />)}
       </div> : <div className="tl-pdf-empty"><LoadingCircle label="Loading PDF pages" /></div>}
