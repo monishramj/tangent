@@ -18,6 +18,7 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - A PDF that did not load can be tried again, or found where it was moved to.
 
 ### Changed
+- In the player, the video's name is in the middle of the top edge, and an x next to the window buttons closes the video.
 - New colours in the app and in every video: black, olive and cream, with red for what is picked or playing.
 - Menus, sheets and the bars that float over the page or the video are frosted glass, and box outlines are much quieter.
 - All icons are drawn in chalk.

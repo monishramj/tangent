@@ -603,10 +603,10 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
         {celebrated && <Confetti />}
 
       <header data-hidden={!chrome || undefined} data-tauri-drag-region data-panel={!!tab || undefined} className="chrome pl-top">
-        <div {...chromeHover} className="pl-pill pl-pill-title">
-          <button type="button" aria-label="Back" title="Back" onClick={back} className={iconBtn}><Icon icon="back" /></button>
-          <div data-tauri-drag-region className="min-w-0"><h1 className="round truncate" title={`${kicker}, ${title}`}>{title}</h1></div>
+        <div {...chromeHover} data-tauri-drag-region className="pl-pill pl-pill-close">
+          <button type="button" aria-label="Back" title={`Back to ${kicker}`} onClick={back} className={iconBtn}><Icon icon="close" /></button>
         </div>
+        <div {...chromeHover} data-tauri-drag-region className="pl-pill pl-pill-title" title={title}><h1 className="round truncate">{title}</h1></div>
         <div {...chromeHover} className="pl-pill">
           {tools.map(([id, label, title, icon]) => <button key={id} type="button" aria-label={label} aria-pressed={tab === id} title={title} onClick={() => openTab(id)} className={iconBtn}><Icon icon={icon} size={21} /></button>)}
         </div>
