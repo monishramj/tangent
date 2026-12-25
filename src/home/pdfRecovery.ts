@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { pdfInfo } from './api';
 import { plainError } from '@/plainError';
@@ -10,6 +10,20 @@ export function pdfFailure(error: unknown, fallback = "Couldn't read this PDF.")
   const missing = /ENOENT|No such file|FileNotFoundError|(?:os error|Errno)\s*2\b|cannot find the (?:file|path) specified/i.test(detail)
     && !/PDFium library not found|sidecar did not start/i.test(detail);
   return { reason: plainError(error, fallback), missing };
+}
+
+const RETRY = 'tangent:pdf-retry';
+/** Every view of this PDF that failed loads it again. */
+export const retryPdf = (path: string) => { window.dispatchEvent(new CustomEvent(RETRY, { detail: path })); };
+export function useRetryPdf(path: string, failed: boolean, retry: () => void) {
+  const latest = useRef(retry);
+  latest.current = retry;
+  useEffect(() => {
+    if (!failed) return;
+    const again = (e: Event) => { if ((e as CustomEvent<string>).detail === path) latest.current(); };
+    window.addEventListener(RETRY, again);
+    return () => window.removeEventListener(RETRY, again);
+  }, [path, failed]);
 }
 
 /** Pick and validate first. Only save after the page count matches or an unavailable comparison is confirmed. */
@@ -49,6 +63,7 @@ export function pdfRelinkActions(update: (change: (library: Library) => Library)
           });
         } catch (error) { return { kind: 'error', reason: changed ?? plainError(error, "Couldn't save the link to this PDF.") }; }
         onRelink?.();
+        retryPdf(pdfPath);
         return { kind: 'relinked' };
       };
       if (!source.pageCount) return { kind: 'unverified', reason: "Tangent couldn't check that this is the same PDF.", confirm: save };
@@ -80,6 +95,7 @@ export function usePdfDocument(path: string, savedCount?: number) {
     return () => { live = false; };
   }, [path, savedCount, attempt]);
   const reload = () => retry(n => n + 1);
-  const findFile = useFindPdf(path, reload);
+  useRetryPdf(path, !!state.failure, reload);
+  const findFile = useFindPdf(path);
   return { count: state.count ?? (!attempt ? savedCount : undefined), failure: state.failure, retry: reload, findFile };
 }

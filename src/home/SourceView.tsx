@@ -5,6 +5,7 @@ import { File02Icon, Moon02Icon, Sun03Icon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import ShinyText from '@/components/ShinyText';
 import LoadingCircle from '@/components/LoadingCircle';
+import PdfProblem from '@/components/PdfProblem';
 import Page from '@/player/PdfPage';
 import type { Passage, RenderPage } from '@/follow/types';
 import { DETAIL_LEVELS, estimateMinutesFor, type DetailLevel } from '../gen/script';
@@ -115,7 +116,7 @@ function SourceText({ passages }: { passages: Passage[] }) {
 
 function PdfPages({ source, renderPage }: { source: SourceSummary; renderPage: RenderPage }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const { count, failure, retry } = usePdfDocument(source.pdfPath, source.pageCount);
+  const { count, failure, findFile } = usePdfDocument(source.pdfPath, source.pageCount);
   const [aspect, setAspect] = useState(0.75);
   const [width, setWidth] = useState(360);
   const [dark, setDark] = useState(() => {
@@ -142,7 +143,7 @@ function PdfPages({ source, renderPage }: { source: SourceSummary; renderPage: R
       onClick={() => { const next = !dark; setDark(next); try { localStorage.setItem('tangent.pdfDark', String(next)); } catch { /* Storage can be unavailable. */ } }}>
       <Icon icon={dark ? Sun03Icon : Moon02Icon} size={18} />
     </button></div>
-    {failure ? <div className="tl-pdf-empty"><Icon icon={File02Icon} size={34} /><strong>PDF preview unavailable</strong><p>{failure.reason}</p><button className="tl-quiet" onClick={retry}>Try again</button></div>
+    {failure ? <div className="tl-pdf-empty"><Icon icon={File02Icon} size={34} /><PdfProblem path={source.pdfPath} failure={failure} findFile={findFile} /></div>
       : count ? <div ref={scroller} aria-label="Original PDF pages" tabIndex={0} className={`tl-pdf-pages${dark ? ' tl-pdf-dark' : ''}`} style={{ '--page-w': '360px' } as React.CSSProperties}>
         {Array.from({ length: count }, (_, i) => <Page key={`${source.pdfPath}:${i + 1}`} path={source.pdfPath} page={i + 1} first={i === 0} aspect={aspect} width={width} onAspect={setAspect} root={scroller} renderPage={renderPage} />)}
       </div> : <div className="tl-pdf-empty"><LoadingCircle label="Loading PDF pages" /></div>}

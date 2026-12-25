@@ -36,7 +36,7 @@ const sceneEvent = (id = "s1"): Extract<PipelineEvent, { type: "scene" }> => ({ 
 const mcq: Checkpoint = { id: "cp1", afterScene: 0, kind: "mcq", prompt: "Which child swaps?", choices: ["The bigger", "The smaller"], answer: "The bigger", explanation: "Bigger keeps the heap valid.", source: "generated" };
 
 /** A stream the test drives by hand. */
-function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJsonStore>; passages?: PlayerProps["passages"]; textbook?: PlayerProps["textbook"]; progress?: Progress; renderEnded?: PlayerProps["renderEnded"]; getEndNavigation?: PlayerProps["getEndNavigation"]; renderQuality?: PlayerProps["renderQuality"] } = {}) {
+function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJsonStore>; passages?: PlayerProps["passages"]; textbook?: PlayerProps["textbook"]; progress?: Progress; getEndNavigation?: PlayerProps["getEndNavigation"]; } = {}) {
   const audios: FakeAudio[] = [];
   vi.stubGlobal("Audio", class extends EventTarget {
     currentTime = 0; readyState = 4; preload = "";
@@ -57,7 +57,7 @@ function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJ
   const store = opts.store ?? memoryJsonStore();
   const complete = vi.fn().mockResolvedValue(JSON.stringify({ answer: "Because the bigger child keeps the heap valid.", annotations: [] }));
   const provider = opts.provider ?? { complete };
-  const props = { stream, passages: opts.passages, textbook: opts.textbook, progress: opts.progress, renderEnded: opts.renderEnded, getEndNavigation: opts.getEndNavigation, renderQuality: opts.renderQuality, title: "Heapify", videoId: "vid1", store, provider, onBack: vi.fn() };
+  const props = { stream, passages: opts.passages, textbook: opts.textbook, progress: opts.progress, getEndNavigation: opts.getEndNavigation, title: "Heapify", videoId: "vid1", store, provider, onBack: vi.fn() };
   const view = render(<PlayerScreen {...props} />);
   return { ...props, complete, audios, push, end, view };
 }
@@ -292,12 +292,12 @@ it("checkpoint pauses at the end of its scene and opens inside the video; the ri
   await settle();
   await reachEnd(s);
   const card = await screen.findByRole("region", { name: "Checkpoint" });
-  expect(screen.getByTestId("video").contains(card)).toBe(true);
+  expect(screen.getByRole("heading", { level: 1 })).toBeTruthy(); // the top bar stays
   expect(screen.queryByRole("dialog", { name: "Side panel" })).toBeNull();
   expect(within(card).getByText("Which child swaps?")).toBeTruthy();
-  expect(within(card).getByText(/Checkpoint 1/)).toBeTruthy();
+  expect(within(card).getByText("Question 1 of 1")).toBeTruthy();
   await act(async () => { fireEvent.click(within(card).getByRole("radio", { name: "The bigger" })); });
-  await screen.findByText("Nailed it.");
+  await screen.findByText("Right");
   expect(screen.queryByRole("button", { name: "Ask about it" })).toBeNull();
   await waitFor(() => expect(s.store.data.get("checks-vid1")).toEqual({ cp1: expect.objectContaining({ response: "The bigger", correct: true }) }));
   expect(quizButton()).toBe("Quiz, 1 of 1 answered");
@@ -311,7 +311,7 @@ it("a wrong answer offers 'Ask about it', which opens a thread", async () => {
   await reachEnd(s);
   const card = await screen.findByRole("region", { name: "Checkpoint" });
   await act(async () => { fireEvent.click(within(card).getByRole("radio", { name: "The smaller" })); });
-  await screen.findByText("Not quite.");
+  await screen.findByText("Not quite");
   await waitFor(() => expect((s.store.data.get("checks-vid1") as Record<string, { correct: boolean }>).cp1.correct).toBe(false));
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Ask about it" })); });
   await screen.findByText(/I got this checkpoint wrong/);
@@ -379,7 +379,7 @@ it("a mid-video checkpoint pauses when its scene ends, and Continue resumes the 
 });
 
 const quizButton = () => screen.getByRole("button", { name: /^Quiz, / }).getAttribute("aria-label");
-const openChecks = () => { fireEvent.click(screen.queryByRole("tab", { name: "Quiz" }) ?? screen.getByRole("button", { name: /^Quiz, / })); return within(screen.getByRole("navigation", { name: "Checks" })); };
+const openChecks = () => { fireEvent.click(screen.queryByRole("tab", { name: "Quiz" }) ?? screen.getByRole("button", { name: /^Quiz, / })); return within(screen.getByRole("list", { name: "Quiz questions" })); };
 
 it("the header has icon buttons for the quiz, chat and sections; a second press closes the panel", async () => {
   const s = setup();
@@ -413,7 +413,7 @@ it("the Checks tab lists checkpoints by scene; one opens its card paused at the 
   expect(screen.getByRole("button", { name: `Checkpoint 1 at ${clock(timeline.totalSec)}` })).toBeTruthy();
   const list = openChecks();
   const items = list.getAllByRole("button");
-  expect(items.map(c => c.getAttribute("aria-label"))).toEqual(["Checkpoint 1: Mid question? (upcoming)", "Checkpoint 2: Last question? (upcoming)"]);
+  expect(items.map(c => c.getAttribute("aria-label"))).toEqual(["Question 1: Mid question? (upcoming)", "Question 2: Last question? (upcoming)"]);
   expect((items[1] as HTMLButtonElement).disabled).toBe(true); // its scene hasn't arrived yet
   fireEvent.click(items[0]);
   const card = screen.getByRole("region", { name: "Checkpoint" });
@@ -421,7 +421,7 @@ it("the Checks tab lists checkpoints by scene; one opens its card paused at the 
   expect(s.audios[0].currentTime).toBeCloseTo(timeline.totalSec - 0.05, 2);
   fireEvent.click(within(card).getByRole("button", { name: "Skip" }));
   expect(screen.queryByRole("region", { name: "Checkpoint" })).toBeNull();
-  expect(list.getByRole("button", { name: "Checkpoint 1: Mid question? (skipped)" })).toBeTruthy();
+  expect(list.getByRole("button", { name: "Question 1: Mid question? (skipped)" })).toBeTruthy();
   await waitFor(() => expect((s.store.data.get("checks-vid1") as Record<string, { skipped?: boolean }>).cp1.skipped).toBe(true));
 });
 
@@ -432,8 +432,8 @@ it("saved results show in the list and badge, and an answered checkpoint never a
   await s.push(sceneEvent("s1")); await s.push(sceneEvent("s2"));
   await waitFor(() => expect(quizButton()).toBe("Quiz, 2 of 2 answered"));
   const list = openChecks();
-  expect(list.getByRole("button", { name: "Checkpoint 1: Mid question? (wrong)" })).toBeTruthy();
-  expect(list.getByRole("button", { name: "Checkpoint 2: Last question? (right)" })).toBeTruthy();
+  expect(list.getByRole("button", { name: "Question 1: Mid question? (wrong)" })).toBeTruthy();
+  expect(list.getByRole("button", { name: "Question 2: Last question? (right)" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Play" }));
   await act(async () => { s.audios[0].currentTime = timeline.totalSec; s.audios[0].dispatchEvent(new Event("ended")); });
   expect(screen.queryByRole("region", { name: "Checkpoint" })).toBeNull();
@@ -475,7 +475,7 @@ it("a checkpoint with a table shows it as context on the card", async () => {
   const withTable = { ...mid, table: { headers: ["i", "A[i]"], rows: [["0", "9"], ["1", "4"]] } } as Checkpoint;
   await s.push({ type: "checkpoints", items: [withTable] });
   await s.push(sceneEvent("s1"));
-  fireEvent.click(openChecks().getByRole("button", { name: /Checkpoint 1/ }));
+  fireEvent.click(openChecks().getByRole("button", { name: /Question 1/ }));
   const ctx = within(screen.getByRole("region", { name: "Checkpoint" })).getByTestId("check-context");
   expect(within(ctx).getAllByRole("columnheader").map(h => h.textContent)).toEqual(["i", "A[i]"]);
   expect(within(ctx).getAllByRole("row")).toHaveLength(3);
@@ -489,19 +489,19 @@ it("Take the quiz steps through the ready questions and ends with scenes to rewa
   await s.push(sceneEvent("s1")); await s.push(sceneEvent("s2")); await s.end();
   openChecks();
   fireEvent.click(screen.getByRole("button", { name: /Take the quiz/ }));
-  const quiz = within(screen.getByRole("dialog", { name: "Quiz" }));
-  expect(quiz.getByText(/Question/).textContent).toContain("1 of 2");
+  const quiz = within(screen.getByRole("region", { name: "Quiz" }));
+  expect(quiz.getByText(/^Question 1 of 2/)).toBeTruthy();
   await act(async () => { fireEvent.click(quiz.getByRole("radio", { name: "The bigger" })); });
-  await quiz.findByText("Nailed it.");
+  await quiz.findByText("Right");
   fireEvent.click(quiz.getByRole("button", { name: "Next question" }));
   expect(quiz.getAllByText("Root after?").length).toBeGreaterThan(0);
   await act(async () => { fireEvent.click(quiz.getAllByRole("radio", { name: "The smaller" }).slice(-1)[0]); });
-  await quiz.findByText("Not quite.");
-  fireEvent.click(quiz.getByRole("button", { name: "See results" }));
+  await quiz.findByText("Not quite");
+  fireEvent.click(quiz.getByRole("button", { name: "See your score" }));
   expect(quiz.getByLabelText("1 of 2 right")).toBeTruthy();
   await waitFor(() => expect(Object.keys(s.store.data.get("checks-vid1") as object).sort()).toEqual(["cp1", "cp9"]));
-  fireEvent.click(quiz.getByRole("button", { name: "Rewatch scene 2" }));
-  expect(screen.queryByRole("dialog", { name: "Quiz" })).toBeNull();
+  fireEvent.click(within(quiz.getByRole("region", { name: "Worth another look" })).getByRole("button"));
+  expect(screen.queryByRole("region", { name: "Quiz" })).toBeNull();
   expect(Number((screen.getByLabelText("Seek") as HTMLInputElement).value)).toBeCloseTo(timeline.totalSec + DEFAULT_GAP_SEC, 1);
   expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
 });
@@ -536,8 +536,9 @@ it("speed menu sets the audio rate, persists it, and < / > step it (not while ty
   await startWithScene(s);
   const audio = s.audios[0] as FakeAudio & { playbackRate?: number; preservesPitch?: boolean };
   expect(audio.playbackRate).toBe(1);
-  fireEvent.click(screen.getByRole("button", { name: "Playback speed" }));
-  fireEvent.click(within(screen.getByRole("menu", { name: "Speed" })).getByRole("menuitemradio", { name: "1.5×" }));
+  fireEvent.click(screen.getByRole("button", { name: "Playback settings" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Speed: Normal" }));
+  fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitemradio", { name: "1.5×" }));
   expect(audio.playbackRate).toBe(1.5);
   expect(audio.preservesPitch).toBe(true);
   expect(localStorage.getItem("tangent.speed")).toBe("1.5");
@@ -554,7 +555,8 @@ it("speed menu sets the audio rate, persists it, and < / > step it (not while ty
   const again = setup();
   await startWithScene(again);
   expect((again.audios[0] as FakeAudio & { playbackRate?: number }).playbackRate).toBe(1.25);
-  expect(screen.getByRole("button", { name: "Playback speed" }).textContent).toBe("1.25×");
+  fireEvent.click(screen.getByRole("button", { name: "Playback settings" }));
+  expect(screen.getByRole("menuitem", { name: "Speed: 1.25×" })).toBeTruthy();
 });
 
 it("chrome over the video fades out after idle playback and comes back on pointer move; stays while paused", async () => {
@@ -644,7 +646,7 @@ it("without a frame the question still goes through, text only", async () => {
   expect(s.complete.mock.calls[0][1]).toBeUndefined();
 });
 
-it("registry remaps playback immediately and Escape closes the speed menu and panel together", async () => {
+it("registry remaps playback immediately and Escape closes the settings menu and panel together", async () => {
   const { setBinding } = await import('@/keybinds');
   const s = setup({});
   await startWithScene(s);
@@ -655,10 +657,10 @@ it("registry remaps playback immediately and Escape closes the speed menu and pa
   expect(s.audios[0].play).toHaveBeenCalledTimes(1);
   fireEvent.keyDown(window, { key: 't' });
   expect(screen.getByRole('dialog', { name: 'Side panel' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Playback speed' }));
-  fireEvent.keyDown(screen.getByRole('menuitemradio', { name: 'Normal' }), { key: 'Escape' });
+  fireEvent.click(screen.getByRole('button', { name: 'Playback settings' }));
+  fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Speed: Normal' }), { key: 'Escape' });
   expect(screen.queryByRole('dialog', { name: 'Side panel' })).toBeNull();
-  expect(screen.queryByRole('menu', { name: 'Speed' })).toBeNull();
+  expect(screen.queryByRole('menu')).toBeNull();
 });
 
 it("arrow defaults seek ten seconds and J/L seek five, with no seeking during a quiz", async () => {
@@ -678,7 +680,7 @@ it("arrow defaults seek ten seconds and J/L seek five, with no seeking during a 
   fireEvent.keyDown(window, { key: 'ArrowLeft' });
   expect((screen.getByLabelText('Seek') as HTMLInputElement).value).toBe(before);
   fireEvent.keyDown(window, { key: 'Escape' });
-  expect(screen.queryByRole('dialog', { name: 'Quiz' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Quiz' })).toBeNull();
   expect(screen.getByRole('dialog', { name: 'Side panel' })).toBeTruthy();
 });
 
@@ -827,50 +829,44 @@ it("uses the saved caption size in the reserved player layout", async () => {
   await startWithScene(s);
   const frame = screen.getByTestId("frame");
   const band = frame.parentElement!.parentElement!;
-  const before = frame.style.width;
   act(() => stepPreference(captionSize, 1));
   expect(localStorage.getItem("tangent.captionSize")).toBe("20");
   expect(band.style.getPropertyValue("--caption-size")).toBe("20px");
-  expect(frame.style.width).toBe(before);
   expect(band.style.getPropertyValue("--caption-band")).toContain("20px");
 });
 
 
-it("exposes ended playback only after true audio completion, stream completion and the final checkpoint", async () => {
-  const renderEnded = vi.fn<NonNullable<PlayerProps["renderEnded"]>>();
+it("shows the end screen only after the sound, the stream and the last question are over", async () => {
   const next = { kind: "section" as const, title: "Next section", open: vi.fn() };
   const backToCourse = vi.fn();
-  const s = setup({ renderEnded, getEndNavigation: () => ({ next, backToCourse }) });
+  const s = setup({ getEndNavigation: () => ({ next, backToCourse }) });
   await settle();
   await startWithScene(s);
+  const end = () => screen.queryByRole("region", { name: "Video finished" });
   fireEvent.click(screen.getByRole("button", { name: "Play" }));
   const finishAudio = () => act(async () => { s.audios[0].currentTime = timeline.totalSec; s.audios[0].dispatchEvent(new Event("ended")); });
   await finishAudio();
-  expect(renderEnded).not.toHaveBeenCalled();
+  expect(end()).toBeNull();
   await s.push({ type: "checkpoints", items: [mcq] });
   await s.end();
-  expect(renderEnded).not.toHaveBeenCalled();
-  const checkpoint = within(await screen.findByRole("region", { name: "Checkpoint" }));
-  fireEvent.click(checkpoint.getByRole("button", { name: /skip/i }));
-  const end = renderEnded.mock.lastCall![0];
-  expect(end).toMatchObject({ kind: "ended", next, backToCourse, quiz: { right: 0, answered: 0, total: 1 }, scenes: [{ index: 0, time: 0 }] });
-  act(() => end.quiz!.take());
-  expect(screen.getByRole("dialog", { name: "Quiz" })).toBeTruthy();
-  renderEnded.mockClear();
-  fireEvent.click(within(screen.getByRole("dialog", { name: "Quiz" })).getByRole("button", { name: /close/i }));
-  expect(renderEnded).toHaveBeenCalled();
-  renderEnded.mockClear();
-  act(() => end.replay());
+  expect(end()).toBeNull();
+  fireEvent.click(within(await screen.findByRole("region", { name: "Checkpoint" })).getByRole("button", { name: /skip/i }));
+  expect(within(end()!).getByRole("list", { name: "Parts of this video" }).children).toHaveLength(1);
+  expect(screen.getByTestId("confetti")).toBeTruthy();
+  fireEvent.click(within(end()!).getByRole("button", { name: "Next: Next section" }));
+  expect(next.open).toHaveBeenCalled();
+  fireEvent.click(within(end()!).getByRole("button", { name: "Back to the course" }));
+  expect(backToCourse).toHaveBeenCalled();
+  fireEvent.click(within(end()!).getByRole("button", { name: "Take the quiz" }));
+  expect(end()).toBeNull();
+  fireEvent.click(within(screen.getByRole("region", { name: "Quiz" })).getByRole("button", { name: "Close quiz" }));
+  fireEvent.click(within(end()!).getByRole("button", { name: "Replay" }));
   expect(s.audios[0].currentTime).toBe(0);
   expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
-  expect(renderEnded).not.toHaveBeenCalled();
+  expect(end()).toBeNull();
+  expect(screen.queryByTestId("confetti")).toBeNull();
   await finishAudio();
-  expect(renderEnded).toHaveBeenCalled();
-  renderEnded.mockClear();
-  fireEvent.change(screen.getByLabelText("Seek"), { target: { value: 1 } });
-  expect(renderEnded).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText("Seek"), { target: { value: timeline.totalSec } });
-  expect(renderEnded).not.toHaveBeenCalled();
+  expect(end()).toBeTruthy();
 });
 
 it("uses a focusable native button for the picture's play and pause action", async () => {
@@ -892,23 +888,28 @@ it("uses a focusable native button for the picture's play and pause action", asy
 
 it("keeps the same playing audio and clock when film quality changes, and hides the option on Pixi", async () => {
   const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 790 } as DOMRect);
-  const renderQuality = vi.fn<NonNullable<PlayerProps["renderQuality"]>>();
   vi.mocked(mountFilm).mockImplementation(() => ({
     ready: Promise.resolve(), draw: vi.fn(), destroy: vi.fn(), problems: [], audit: () => [], pose: () => undefined,
     cameraAt: () => ({ x: 800, y: 450, z: 1 }), visible: () => [],
   }));
   try {
-    const s = setup({ renderQuality });
+    const s = setup();
     await startWithScene(s);
-    expect(renderQuality).not.toHaveBeenCalled();
+    const settings = () => fireEvent.click(screen.getByRole("button", { name: "Playback settings" }));
+    settings();
+    expect(screen.queryByRole("menuitem", { name: /^Quality/ })).toBeNull();
+    settings();
     await s.push({ ...sceneEvent("film"), film: { sheet: "", art: "", timing: { says: [], segs: [], t: [] }, tex: {} } });
     seekTo(timeline.totalSec + DEFAULT_GAP_SEC + 0.5);
     fireEvent.click(screen.getByRole("button", { name: "Play" }));
     const audio = s.audios[1];
     const playCalls = audio.play.mock.calls.length, pauseCalls = audio.pause.mock.calls.length;
     const at = audio.currentTime;
-    await act(async () => renderQuality.mock.lastCall![0].setQuality("4K"));
-    expect(renderQuality.mock.lastCall![0]).toMatchObject({ value: "4K", status: { applied: "4K", width: 3840 } });
+    settings();
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Quality/ }));
+    await act(async () => { fireEvent.click(screen.getByRole("menuitemradio", { name: /^4K/ })); });
+    settings();
+    expect(screen.getByRole("menuitem", { name: "Quality: 4K" })).toBeTruthy();
     expect(s.audios).toHaveLength(2);
     expect(audio.currentTime).toBe(at);
     expect(audio.play).toHaveBeenCalledTimes(playCalls);

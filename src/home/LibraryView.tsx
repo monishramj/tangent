@@ -1,7 +1,7 @@
 import { plainError } from '../plainError';
 import { isPhotoSource } from "../gen/transcribe";
 import { useEffect, useMemo, useState } from 'react';
-import { Add01Icon, File02Icon, Folder01Icon, MoreHorizontalIcon, PlayIcon, Search01Icon } from '@hugeicons/core-free-icons';
+import { Add01Icon, File02Icon, Folder01Icon, MoreHorizontalIcon, PencilEdit02Icon, PinIcon, PlayIcon, Search01Icon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import ShinyText from '@/components/ShinyText';
 import { arrowFocus, useContextMenu, type MenuItem } from '@/components/ui/ContextMenu';
@@ -14,7 +14,9 @@ import { CourseDrawing, courseDrawing } from './drawings';
 import VideoList, { durationLabel, minutesLeft, VideoThumb, type Appearances } from './VideoList';
 import { readCoursePage } from './coursePage';
 import { preparationLabel, type IngestItem } from './ingestQueue';
-import { PageHead, SOURCE_DRAG, useSourceDrop, type FolderAction } from './Shell';
+import useKeybinds from '@/hooks/useKeybinds';
+import CourseSearch from './CourseSearch';
+import { courseMenu, PageHead, SOURCE_DRAG, useSourceDrop, type FolderAction } from './Shell';
 import Trail, { type MakeVideo } from './CourseTrail';
 import { buildTrail, countStops, splitTitle } from './chapters';
 import './views.css';
@@ -24,13 +26,15 @@ export type SourceSummary = {
   thumbnailUrl?: string; pageCount?: number;
 };
 /** Home, a course, or a folder inside a course. */
-export type LibraryScope = { kind: 'home' } | { kind: 'course'; id: string; name: string; emoji?: string } | { kind: 'folder'; id: string; name: string; course: { id: string; name: string; emoji?: string } };
+export type LibraryScope = { kind: 'home' } | { kind: 'course'; id: string; name: string; emoji?: string; pinned?: boolean; hidden?: boolean } | { kind: 'folder'; id: string; name: string; course: { id: string; name: string; emoji?: string } };
 export type MoveTarget = { id: string | null; name: string; indent?: boolean };
 type Mutation = void | Promise<void>;
 export type LibraryViewProps = {
   scope: LibraryScope;
   /** The folders of a course; on Home, the courses, last used first. */
-  folders?: { id: string; name: string; count: number; emoji?: string }[];
+  folders?: { id: string; name: string; count: number; emoji?: string; pinned?: boolean; hidden?: boolean }[];
+  /** On screen; the player covers it otherwise. */
+  active?: boolean;
   appearances?: Appearances;
   /** Everything here with its sections once read: the course's files, or the whole library on Home (for search). */
   studySources?: StudySource[];
@@ -61,6 +65,8 @@ export default function LibraryView(props: LibraryViewProps) {
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [view, setView] = useState<'main' | 'map' | 'sources'>('main');
+  const [finding, setFinding] = useState(false);
+  useKeybinds({ search: () => { if (scope.kind === 'home') document.querySelector<HTMLElement>('.tl-tools input')?.focus(); else setFinding(true); } }, props.active !== false);
   const { show, menu } = useContextMenu();
   const drop = useSourceDrop((id, target) => mutate(() => props.onMoveSource(id, target)));
   const scopeId = scope.kind === 'home' ? 'home' : scope.id;
@@ -82,12 +88,7 @@ export default function LibraryView(props: LibraryViewProps) {
     { label: 'Rename folder', onSelect: () => props.onFolderAction({ kind: 'rename', folderId: f.id }) }, 'separator',
     { label: 'Delete folder…', danger: true, onSelect: () => props.onFolderAction({ kind: 'delete', folderId: f.id }) },
   ];
-  const courseMenu = (id: string): MenuItem[] => [
-    { label: 'New folder', onSelect: () => props.onFolderAction({ kind: 'create', parentId: id }) },
-    { label: 'Rename course', onSelect: () => props.onFolderAction({ kind: 'rename', folderId: id }) }, 'separator',
-    { label: 'Delete course…', danger: true, onSelect: () => props.onFolderAction({ kind: 'delete', folderId: id }) },
-  ];
-  const scopeMenu = (): MenuItem[] => scope.kind === 'home' ? [] : scope.kind === 'folder' ? folderMenu(scope, false) : courseMenu(scope.id);
+  const scopeMenu = (): MenuItem[] => scope.kind === 'home' ? [] : scope.kind === 'folder' ? folderMenu(scope, false) : courseMenu(scope, props.onFolderAction);
   const fileRows = (files: SourceSummary[], label = 'Reading material') => <ul className="tl-rows" aria-label={label} onKeyDown={e => arrowFocus(e, '.tl-file-open')}>
     {files.map(s => { const upload = props.uploads?.find(item => item.path === s.pdfPath), count = props.videoCounts?.get(s.pdfPath) ?? 0, sections = props.studySources?.find(x => x.id === s.id)?.sections?.length;
       return <li key={s.id} draggable
@@ -115,9 +116,10 @@ export default function LibraryView(props: LibraryViewProps) {
   if (scope.kind === 'home') return <div className="tl-page">
     <HomePage {...props} alert={alert} loadingView={loading} fileRows={fileRows} actions={actions}
       courses={folders.length > 0 && <section className="tl-section"><h2>Recent courses</h2><ul className="tl-folders" aria-label="Recent courses" onKeyDown={e => arrowFocus(e, '.tl-folder')}>{folders.slice(0, 4).map(c => {
-        const made = videos.filter(v => props.appearances?.get(v.source.pdfPath)?.course?.id === c.id).length;
-        return <li key={c.id}><button className="tl-folder" onClick={() => props.onOpenFolder(c.id)} onContextMenu={e => show(e, `${c.name} actions`, courseMenu(c.id))} {...drop(c.id, c.id)}>
-          <CourseDrawing drawing={courseDrawing(c.name, c.emoji)} size={30} stroke={2.5} /><span className="tl-row-text"><strong>{c.name}</strong><small>{c.count} {c.count === 1 ? 'file' : 'files'}{made > 0 && `, ${made} ${made === 1 ? 'video' : 'videos'}`}</small></span></button></li>; })}</ul></section>} />
+        const inside = videos.filter(v => props.appearances?.get(v.source.pdfPath)?.course?.id === c.id), made = inside.length;
+        return <li key={c.id}><button className="tl-folder" onClick={() => props.onOpenFolder(c.id)} onContextMenu={e => show(e, `${c.name} actions`, courseMenu(c, props.onFolderAction))} {...drop(c.id, c.id)}>
+          <span className="tl-folder-back" />{inside.slice(0, 3).map(v => <span key={v.id} className="tl-folder-peek" aria-hidden><VideoThumb video={v} bar={false} drawing={courseDrawing(c.name, c.emoji)} /></span>)}
+          <span className="tl-folder-front"><CourseDrawing drawing={courseDrawing(c.name, c.emoji)} size={30} stroke={2.5} /><span className="tl-row-text"><strong>{c.name}</strong><small>{c.count} {c.count === 1 ? 'file' : 'files'}{made > 0 && `, ${made} ${made === 1 ? 'video' : 'videos'}`}</small></span>{c.pinned && <Icon icon={PinIcon} size={15} />}</span></button></li>; })}</ul></section>} />
     {menu}
   </div>;
 
@@ -135,7 +137,9 @@ export default function LibraryView(props: LibraryViewProps) {
       crumbs={scope.kind === 'folder' ? [{ label: scope.course.name, onClick: () => props.onOpenFolder(scope.course.id) }] : []}
       meta={props.loading ? '' : counts.all && showing !== 'sources' ? counts.made ? `${counts.made} of ${counts.all} sections made, ${counts.watched} watched` : `${counts.all} ${counts.all === 1 ? 'section' : 'sections'}, no videos yet. Tick a section to make the first one.` : files}>
       {page === 'playlist' && showing === 'playlist' && lesson >= 0 && <button className="tl-primary" onClick={() => props.onOpenVideo(playlist[lesson])}><Icon icon={PlayIcon} size={16} className="fill-current" />Resume lesson {lesson + 1}</button>}
+      <button className="tl-icon-button tl-filled" aria-label="Search this course" title="Search" onClick={() => setFinding(true)}><Icon icon={Search01Icon} size={18} /></button>
       <button className="tl-quiet" onClick={props.onAddFiles}><Icon icon={Add01Icon} size={17} />Add source</button>
+      {scope.kind === 'course' && <button className="tl-quiet" onClick={() => props.onFolderAction({ kind: 'edit', folderId: scope.id })}><Icon icon={PencilEdit02Icon} size={16} />Edit course</button>}
       <button className="tl-icon-button tl-filled" aria-haspopup="menu" aria-label={scope.kind === 'course' ? 'Course actions' : 'Folder actions'} onClick={e => show(e.currentTarget, `${scope.name} actions`, scopeMenu())}><Icon icon={MoreHorizontalIcon} size={19} /></button>
     </PageHead>
     <div className="tl-tabs" role="group" aria-label="Course view">
@@ -162,6 +166,8 @@ export default function LibraryView(props: LibraryViewProps) {
           {sources.length ? fileRows(sources) : folders.length ? <p className="tl-empty">Nothing outside folders. Drop files here to add them to {scope.name}.</p> : <DropHere name={scope.name} onAddFiles={props.onAddFiles} />}</section>
       </>}
     </>}
+    {finding && <CourseSearch name={scope.name} sources={props.studySources ?? []} videos={videos} groups={groups} drawing={drawing} onClose={() => setFinding(false)}
+      onVideo={props.onOpenVideo} onSource={props.onOpenSource} onSection={props.onChooseSections ?? props.onOpenSource} />}
     {menu}
   </div>;
 }

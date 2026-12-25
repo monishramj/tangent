@@ -6,6 +6,19 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 
 ## [Unreleased]
 
+### Added
+- Search inside a course, and one sheet to change its name and drawing, pin it or hide it.
+- A screen for when a video ends: every part at a glance, what to watch next, and a little confetti (can be turned off in Settings).
+- Video quality from 720p to 4K, in one settings menu with speed and subtitle size.
+- A size slider for the whole app and one for subtitles. Cmd + and Cmd - work too.
+- A PDF that did not load can be tried again, or found where it was moved to.
+
+### Changed
+- The window has no plain title bar any more: the app reaches the top edge on Mac, Windows and Linux.
+- The quiz has a new look, and can repeat only the questions you missed.
+- Sections in the player show their number beside the picture.
+- Course folders open when you point at them, and pages slide a little when you go in or back.
+
 ### Fixed
 - Captions have a reserved space below the picture at every caption size, even when the playback controls appear.
 

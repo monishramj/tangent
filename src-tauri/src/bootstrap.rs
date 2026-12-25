@@ -306,7 +306,17 @@ fn open_main(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     if app.get_webview_window("main").is_none() {
         // Label pinned to the one the `default` capability targets; a mismatch would leave the IPC-less page blank.
         let config = app.config().app.windows[0].clone();
-        let window = WebviewWindowBuilder::from_config(app, &config)?.build()?;
+        let builder = WebviewWindowBuilder::from_config(app, &config)?;
+        // The page reaches the window's top edge: the Mac keeps its three buttons, elsewhere the page draws them.
+        #[cfg(target_os = "macos")]
+        let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true)
+            .traffic_light_position(tauri::LogicalPosition::new(20.0, 28.0));
+        #[cfg(not(target_os = "macos"))]
+        let builder = builder.decorations(false);
+        let window = builder.build()?;
+        // Its shortcuts still work; a menu bar would bring the old top bar back.
+        #[cfg(not(target_os = "macos"))]
+        let _ = window.hide_menu();
         // The setup window closes right after this; without an explicit focus the new window can stay unpainted on macOS.
         let _ = window.set_focus();
     }

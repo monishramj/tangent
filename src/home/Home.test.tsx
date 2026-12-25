@@ -137,7 +137,7 @@ it('creates a course and a folder inside it, imports there, renames and deletes 
   fireEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Rename folder' }));
   fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'Midterm' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await screen.findByRole('heading', { name: 'Midterm' });
   fireEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Delete folder…' }));
@@ -581,7 +581,26 @@ it('lists pinned courses first on Home and in the sidebar and hides videos owned
   expect(recent.getAllByRole('listitem').map(li => li.querySelector('strong')?.textContent)).toEqual(['Zoology', 'Algebra']);
   const sidebar = within(screen.getByRole('navigation', { name: 'Library' }));
   expect(sidebar.getAllByRole('button').filter(b => ['Zoology', 'Algebra'].includes(b.textContent ?? '')).map(b => b.textContent)).toEqual(['Zoology', 'Algebra']);
-  expect(sidebar.queryByRole('button', { name: /Hidden/ })).toBeNull();
+  expect(within(sidebar.getByRole('list', { name: 'Pinned courses' })).getByRole('button', { name: 'Zoology' })).toBeTruthy();
+  expect(sidebar.queryByRole('button', { name: 'Hidden folder' })).toBeNull();
   expect(screen.queryByText('Saved heaps')).toBeNull();
   expect(store.bundles.has(video.id)).toBe(true);
+  fireEvent.click(sidebar.getByRole('button', { name: 'Hidden courses, 1' }));
+  fireEvent.click(sidebar.getByRole('button', { name: 'Hidden' }));
+  expect(await screen.findByRole('heading', { name: 'Hidden', level: 1 })).toBeTruthy();
+});
+
+it('edits a course in one sheet: name, drawing, pin and hide', async () => {
+  const jsonStore = memoryJsonStore({ library: { folders: [{ id: 'a', name: 'Algebra', emoji: 'curve', openedAt: 10 }], sources: [] } });
+  setup({ jsonStore });
+  fireEvent.click(await within(await screen.findByRole('navigation', { name: 'Library' })).findByRole('button', { name: 'Algebra' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit course' }));
+  const sheet = within(screen.getByRole('dialog', { name: 'Edit course' }));
+  expect((sheet.getByRole('radio', { name: 'Curve' }) as HTMLInputElement).checked).toBe(true);
+  fireEvent.change(sheet.getByLabelText('Course name'), { target: { value: 'Algebra II' } });
+  fireEvent.click(sheet.getByRole('radio', { name: 'Matrix' }));
+  fireEvent.click(sheet.getByRole('switch', { name: 'Pin to the top' }));
+  fireEvent.click(sheet.getByRole('button', { name: 'Save' }));
+  await screen.findByRole('heading', { name: 'Algebra II' });
+  expect((jsonStore.data.get('library') as { folders: unknown[] }).folders[0]).toMatchObject({ name: 'Algebra II', emoji: 'matrix', pinned: true, hidden: false });
 });

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { PdfRelinkContext, type FindPdf } from "./home/pdfRecovery";
 import { stepPreference, uiZoom, useStepPreference } from "./displayPreferences";
+import { useWindowFrame } from "./components/TitleBar";
 import useKeybinds from "./hooks/useKeybinds";
 import { startMenuBridge, syncMenu } from "./menu";
 import Home, { type CourseName, type CourseEndNavigation, type LibraryRoute } from "./home/Home";
@@ -42,6 +43,7 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
   const inLibrary = screen.s !== 'watch' && screen.s !== 'making';
   const libraryRoute = inLibrary ? screen : screen.back ?? { s: 'home' as const };
   const zoom = useStepPreference(uiZoom);
+  useWindowFrame(zoom);
   useEffect(() => {
     if ("__TAURI_INTERNALS__" in window) {
       void getCurrentWebview().setZoom(zoom / 100).catch(e => devlog(`zoom: ${String(e)}`));

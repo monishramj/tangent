@@ -18,6 +18,10 @@ import { getChoice, setChoice, type ProviderName } from "@/llm/registry";
 import { markChecksPassed, runLaunchChecks } from "@/firstLaunch/checks";
 import { devMode, setDevMode } from "@/devlog";
 
+import SizeSlider, { sizeLabel } from '@/components/SizeSlider';
+import { captionSize, uiZoom, useStepPreference } from '@/displayPreferences';
+import { displayBinding, getBinding } from '@/keybinds';
+import { CONFETTI_KEY } from '@/player/Confetti';
 import { COURSE_PAGE_KEY, readCoursePage, type CoursePage } from './coursePage';
 
 const sections = ["General", "Setup", "Playback", "Keyboard shortcuts", "Updates & About", "Developer"] as const;
@@ -30,6 +34,8 @@ export default function Settings({ onBack }: { onBack: () => void }) {
   const [section, setSection] = useState<typeof sections[number]>("General");
   const [speed, setSpeed] = useState(() => { const value = read('tangent.speed', '1'); return speeds.includes(Number(value)) ? value : '1'; });
   const [cc, setCc] = useState(() => read('tangent.cc', 'on') !== 'off');
+  const [confetti, setConfetti] = useState(() => read(CONFETTI_KEY, 'on') !== 'off');
+  const zoom = useStepPreference(uiZoom), captions = useStepPreference(captionSize);
   const [coursePage, setCoursePage] = useState(readCoursePage);
   const [error, setError] = useState('');
   const save = (key: string, value: string) => {
@@ -45,11 +51,16 @@ export default function Settings({ onBack }: { onBack: () => void }) {
         const value = e.target.value as CoursePage;
         if (save(COURSE_PAGE_KEY, value)) setCoursePage(value);
       }}><option value="map">Course map</option><option value="playlist">Playlist</option></Select></label></div>
+      <h2>Size</h2><div className="tl-box">
+        <div className="tl-setting-row"><span>Whole app<small>{sizeLabel(uiZoom, zoom)}. Also {displayBinding(getBinding('zoomIn')[0] ?? '')} and {displayBinding(getBinding('zoomOut')[0] ?? '')}.</small></span><SizeSlider label="Whole app" size={uiZoom} /></div>
+        <div className="tl-setting-row"><span>Subtitles<small>{sizeLabel(captionSize, captions)}</small></span><SizeSlider label="Subtitles" size={captionSize} /></div>
+      </div>
       <h2>AI</h2><ProviderSetting /><GiphySetting /></div>
     <div id="settings-1" hidden={section !== 'Setup'}>{section === 'Setup' && <FirstLaunch heading="h2" onContinue={() => { try { markChecksPassed(); } catch { /* already in the app */ } }} />}</div>
     <div id="settings-2" hidden={section !== 'Playback'}><section className="tl-box" aria-label="Playback">
       <label className="tl-setting-row" htmlFor="default-speed"><span>Speed<small>Used when a video opens.</small></span><Select id="default-speed" value={speed} onChange={e => { if (save('tangent.speed', e.target.value)) setSpeed(e.target.value); }}>{speeds.map(s => <option key={s} value={s}>{s === 1 ? 'Normal' : `${s}×`}</option>)}</Select></label>
       <label className="tl-setting-row" htmlFor="default-cc"><span>Captions<small>Show the narration while watching.</small></span><Switch id="default-cc" checked={cc} onChange={on => { if (save('tangent.cc', on ? 'on' : 'off')) setCc(on); }} /></label>
+      <label className="tl-setting-row" htmlFor="confetti"><span>Confetti<small>When you finish a video.</small></span><Switch id="confetti" checked={confetti} onChange={on => { if (save(CONFETTI_KEY, on ? 'on' : 'off')) setConfetti(on); }} /></label>
     </section></div>
     <div id="settings-3" hidden={section !== 'Keyboard shortcuts'}><ShortcutsSection /></div>
     <div id="settings-4" hidden={section !== 'Updates & About'}><Updates /></div>
