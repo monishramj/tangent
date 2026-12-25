@@ -312,7 +312,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   const depth = route.s === 'home' ? 0 : route.s === 'folder' ? folder?.parentId ? 2 : 1 : route.s === 'source' ? 3 : 4;
   const at = active ? JSON.stringify([route.s, folder?.id, sourceId]) : 'player';
   const moved = useRef({ at, depth, dir: undefined as 'in' | 'back' | undefined });
-  if (moved.current.at !== at) moved.current = { at, depth: active ? depth : 9, dir: depth < moved.current.depth ? 'back' : 'in' };
+  if (moved.current.at !== at) moved.current = { at, depth: active ? depth : 9, dir: moved.current.at === 'player' ? undefined : depth < moved.current.depth ? 'back' : 'in' }; // a video has its own way out
   const dropFiles = route.s !== 'settings';
   return <PdfRelinkContext.Provider value={findFile}><JobsShown value={making}><div className="tl-app" data-alone={route.s === 'settings' || undefined}>
     {photoImport && <PhotoConfirm count={photoImport.filter(isPhotoSource).length} onCancel={() => setPhotoImport(null)} onConfirm={() => { const paths = photoImport; setPhotoImport(null); void importPaths(paths, true); }} />}

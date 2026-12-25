@@ -134,3 +134,23 @@ it("loads its sound only when it is near, and lets it go again", async () => {
   clock.near(true); await Promise.resolve();
   expect([load.mock.calls.length, clock.readyState]).toEqual([2, 4]);
 });
+
+it("prepares another speed in slices while it waits, and finishes at once when it has to play", async () => {
+  vi.useFakeTimers();
+  try {
+    const { ctx, sources } = fakeCtx();
+    let copied = 0;
+    Object.assign(ctx, { createBuffer: () => ({ copyToChannel() { copied++; } }) });
+    const buf = { duration: 60, length: 60 * 24000, sampleRate: 24000, numberOfChannels: 1, getChannelData: () => new Float32Array(60 * 24000) } as unknown as AudioBuffer;
+    const waiting = new BufferClock(Promise.resolve(buf), ctx), soon = new BufferClock(Promise.resolve(buf), ctx);
+    waiting.playbackRate = soon.playbackRate = 2; // set before the sound is there, as SceneQueue does
+    await Promise.resolve();
+    expect(copied).toBe(0); // nothing big in the turn it loads in
+    void soon.play();
+    expect([copied, sources.length, sources[0].buffer !== buf]).toEqual([1, 1, true]);
+    await vi.runAllTimersAsync();
+    expect(copied).toBe(2);
+    void waiting.play(); // ready: no second copy
+    expect(copied).toBe(2);
+  } finally { vi.useRealTimers(); }
+});

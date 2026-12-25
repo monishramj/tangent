@@ -186,3 +186,21 @@ it("reads the current textbook PDF even when its saved outline is missing", asyn
   fireEvent.click(await screen.findByRole("button", { name: "Textbook" }));
   await waitFor(() => expect(invoke).toHaveBeenCalledWith("pdf_page", expect.objectContaining({ path: "/other.pdf", page: 1 })));
 });
+
+it("opens and leaves a video through the engine's own transition", async () => {
+  const calls: (() => void)[] = [];
+  const start = vi.fn((update: () => void) => { calls.push(update); return { ready: Promise.reject(new Error("skipped")) }; });
+  Object.assign(document, { startViewTransition: start });
+  try {
+    render(<App provider={provider} store={memoryJsonStore({})} videoStore={fakeVideoStore([vid])} />);
+    fireEvent.click(within(await screen.findByRole('list', { name: 'All videos' })).getByText('Heaps'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('slider')).toBeNull(); // not before the engine has its picture of the page
+    act(() => calls[0]());
+    await screen.findByRole('slider');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(start).toHaveBeenCalledTimes(2);
+    act(() => calls[1]());
+    expect(screen.queryByRole('slider')).toBeNull();
+  } finally { Reflect.deleteProperty(document, 'startViewTransition'); }
+});
