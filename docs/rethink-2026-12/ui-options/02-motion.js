@@ -1,0 +1,20 @@
+const fold = (c, o, i) => { const sheet = k => o === 3 ? `<i class="sh s${k}">${pic(i + k)}</i>` : `<i class="sh s${k}"></i>`;
+  return `<li><button class="fo fo-${L[o]}" data-act="into" data-v="${c[0]}"><span class="fo-back"></span>${sheet(0)}${sheet(1)}${sheet(2)}<span class="fo-front">${dr(c[2], 30, 2.5)}<span><strong>${c[1]}</strong><small>${c[3]}</small></span></span></button></li>`; };
+const coursePage = c => `<header class="tl-head">${dr(c[2], 44, 2.3)}<div><h1>${c[1]}</h1><p>9 of 14 sections made, 4 watched</p></div><button class="tl-quiet mv">${I('Add01Icon', 17)}Add source</button></header><div class="tl-tabs"><button aria-pressed="true">Course map</button><button>Sources</button></div><ul class="tl-videos" style="grid-template-columns:repeat(3,1fr)">${PARTS.map((p, i) => `<li class="mv-item" style="--i:${i}">${card(i, p[0], 'Oceanography')}</li>`).join('')}</ul>`;
+S.push({ id: 'motion', short: 'Motion', title: 'Folders and motion', ask: 'Each option is one full set. Hover a folder, press “Add a textbook”, open the ⋯ menu, click into a course, then click Home to go back. No text ever animates by itself.',
+  views: [['home', 'Start on Home'], ['ocean', 'Start in a course']], start: { menu: false, dir: '' }, mini: 'home',
+  opts: [['Paper peek', 'The front tips forward a little and one sheet rises. Pages fade and rise 8 px. The quietest set.'],
+    ['Lid opens', 'The front folds down like a real folder and shows the sheets. Clicking grows the folder into the course page, and Home shrinks back into it.', 'it feels like opening something, and you always see where you went.'],
+    ['Springy', 'The folder lifts and its sheets fan out like cards. Buttons squash a little. Pages slide sideways, forward and back.'],
+    ['Shows what’s inside', 'The folder opens on its last videos, so hovering tells you something. Pages cross-fade while the sidebar stays still.'],
+    ['Chalk redraws', 'The course’s drawing draws itself again and the sheet edges appear in chalk. New pages come in item by item, quickly.']],
+  render(o, s) { const c = COURSES.find(x => x[0] === s.view);
+    const menu = s.menu ? `<div class="ui-menu-content o-menu" style="right:0;top:46px"><button>New course</button><button>Import a folder</button><button>Show hidden courses</button></div>` : '';
+    const home = `<header class="tl-head"><div><h1>Home</h1></div><button class="tl-quiet mv">${I('Add01Icon', 17)}Add a textbook</button><span style="position:relative"><button class="tl-icon-button tl-filled mv" aria-label="More" data-act="menu">${I('MoreHorizontalIcon', 20)}</button>${menu}</span></header><section class="tl-section" style="margin-top:6px"><h2>Courses</h2><ul class="fos">${COURSES.slice(0, 3).map((x, i) => fold(x, o, i)).join('')}</ul></section><section class="tl-section"><h2>Your videos</h2><ul class="tl-videos" style="grid-template-columns:repeat(3,1fr)">${[2, 0, 4].map((i, k) => `<li class="mv-item" style="--i:${k}">${card(i, PARTS[i][0], 'Oceanography')}</li>`).join('')}</ul></section>`;
+    return sys(app(side(s.view === 'home' ? 'home' : s.view), `<div class="mv-page go-${s.dir}" style="${s.at ?? ''}">${c ? coursePage(c) : home}</div>`)).replace('class="win"', `class="win set-${L[o]} ${s.mini ? 'peek' : ''}"`); },
+  reset: () => ({ dir: '', menu: false }), away: true,
+  on(a, v, s, el, b) { if (a === 'menu') { s.menu = !s.menu; s.dir = ''; return; } if (a === 'into' || (a === 'go' && v !== s.view && v !== 'settings')) {
+      const box = b.classList.contains('fo') ? b.getBoundingClientRect() : null, page = $('.stage .tl-page', el).getBoundingClientRect(), k = page.width / $('.stage .tl-page', el).offsetWidth;
+      if (box) s.at = `--ox:${(box.x + box.width / 2 - page.x) / k - 28}px;--oy:${(box.y + box.height / 2 - page.y) / k - 34}px`;
+      s.dir = v === 'home' ? 'back' : 'in'; s.view = v; s.menu = false; $('.views', el).innerHTML = this.views.map(([x, t]) => `<button data-view="${x}" aria-pressed="${s.view === x}">${t}</button>`).join(''); return; }
+    if (!s.menu) return false; s.menu = false; s.dir = ''; } });
