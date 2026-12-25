@@ -37,7 +37,8 @@ import SourceFollow, { type FollowSource } from "./SourceFollow";
 import { isPhotoSource } from "@/gen/transcribe";
 import type { TextbookSource } from "@/follow/types";
 import { isOfficeSource } from "@/storage/library";
-import Captions, { captionCues } from "./Captions";
+import { captionSize, useStepPreference } from "@/displayPreferences";
+import Captions, { captionCues, captionLayout } from "./Captions";
 import Sections from "./Sections";
 import Checks, { type CheckStatus } from "./Checks";
 import CheckpointCard, { results, type CheckpointResult } from "./CheckpointCard";
@@ -48,7 +49,7 @@ import "./seek.css";
 type StreamedScene = Extract<PipelineEvent, { type: "scene" }>;
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-const iconBtn = "relative grid size-10 shrink-0 place-items-center rounded-full text-fg/80 transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent aria-pressed:text-fg aria-expanded:bg-surface-2";
+const iconBtn = "relative grid size-10 @max-[380px]:size-7 shrink-0 place-items-center rounded-full text-fg/80 transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent aria-pressed:text-fg aria-expanded:bg-surface-2";
 // Absolute filesystem paths (sidecar WAVs, saved bundles) go through the asset protocol; URLs pass through.
 const audioSrc = (p: string) => p.startsWith("/") && "__TAURI_INTERNALS__" in window ? convertFileSrc(p) : p;
 const CC_KEY = "tangent.cc";
@@ -102,6 +103,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const [activeThread, setActiveThread] = useState<string | null>(null);
   const [thinking, setThinking] = useState(false);
   const [cc, setCc] = useState(readCc);
+  const captionPx = useStepPreference(captionSize);
   const [speed, setSpeed] = useState(readSpeed);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [quiz, setQuiz] = useState<Checkpoint[] | null>(null);
@@ -520,9 +522,10 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
       onWheelCapture={poke} onTouchMoveCapture={poke} className={`relative flex h-screen overflow-clip bg-bg ${chrome ? "" : "cursor-none"}`}>
       {/* Video column: the 16:9 box letterboxed in it; header and controls pinned to the column's top/bottom (the window's),
           not the video's. The side panel docks beside the column at lg+, floats over it below. */}
-      <div className="relative grid min-w-0 flex-1 place-items-center [container-type:size]">
+      <div className="relative min-w-0 flex-1 [container-type:size] [--player-controls:4.5rem]" style={captionLayout(captionPx, cc)}>
+        <div className="absolute inset-x-0 top-0 bottom-[calc(var(--player-controls)+var(--caption-band))] grid place-items-center">
         <div data-testid="frame" data-chrome={chrome ? "shown" : "hidden"}
-          className="relative" style={{ width: "min(100cqw, calc(100cqh * 16 / 9))" }}>
+          className="relative" style={{ width: "min(100cqw, calc(max(0px, 100cqh - var(--player-controls) - var(--caption-band)) * 16 / 9))" }}>
           <div data-testid="video" onClick={canPlay && !activeCp ? toggle : undefined}
             className={`relative aspect-video w-full overflow-hidden bg-bg ${canPlay && !activeCp ? "cursor-pointer" : ""}`}>
             {isSkip(current) && <SkipCard />}
@@ -557,7 +560,8 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
 
         </div>
 
-        {cc && <Captions cues={activeCp ? [] : cues} time={time} raised={chrome} />}
+        </div>
+        {cc && <Captions cues={activeCp ? [] : cues} time={time} />}
 
       <header data-hidden={!chrome || undefined} {...chromeHover}
         className="chrome scrim-top pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start gap-1 px-2 pt-2 pb-8 sm:px-3">

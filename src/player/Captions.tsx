@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import type { Scene } from "@motion/dsl/schema";
 import type { Timeline } from "@motion/dsl/compile";
 
@@ -41,10 +41,16 @@ export function captionParts(cue: Cue, max = 110): Cue[] {
   return parts.map(p => { const start = t; t += (cue.end - cue.start) * p.length / total; return { start, end: t, text: p }; });
 }
 
+/** Two lines at 1.4em, vertical padding of 0.4em and the gap below. */
+export const captionLayout = (size: number, enabled: boolean): CSSProperties => ({
+  '--caption-size': `${size}px`,
+  '--caption-band': enabled ? `calc(${size}px * 3.2 + 0.75rem)` : '0px',
+} as CSSProperties);
+
 const HOLD = 0.8; // keep the last line up briefly after it ends (beat pauses, scene seams)
 
-/** The line being said, plain: no per-word highlight. Sits over the bottom of the video at the bottom of the video column, above the bottom bar while it shows (`raised`), else low in the strip films keep empty. */
-export default function Captions({ cues, time, raised = true }: { cues: Cue[]; time: number; raised?: boolean }) {
+/** The line being said, plain: no per-word highlight. Sits in a reserved strip above the bottom bar. */
+export default function Captions({ cues, time }: { cues: Cue[]; time: number }) {
   const idx = cues.reduce((k, c, i) => c.start <= time + .01 ? i : k, -1);
   const cue = idx >= 0 && time < cues[idx].end + HOLD ? cues[idx] : null;
   const parts = useMemo(() => cue ? captionParts(cue) : [], [cue]);
@@ -52,8 +58,8 @@ export default function Captions({ cues, time, raised = true }: { cues: Cue[]; t
   const part = parts[k];
   return (
     <div role="region" aria-label="Captions" aria-live="off"
-      className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-[6%] pb-3 transition-transform duration-200 motion-reduce:transition-none ${raised ? "-translate-y-[4.5rem]" : ""}`}>
-      {part && <p key={`${idx}-${k}`} className="captions-in line-clamp-2 max-w-[56ch] rounded-lg bg-black/70 px-[0.6em] py-[0.2em] text-center text-[clamp(14px,1.9cqw,22px)] leading-[1.4] font-medium text-balance text-fg [box-decoration-break:clone]">
+      className="pointer-events-none absolute inset-x-0 bottom-[var(--player-controls)] z-10 flex justify-center px-[6%] pb-3">
+      {part && <p key={`${idx}-${k}`} className="captions-in line-clamp-2 max-w-[56ch] rounded-lg bg-black/70 px-[0.6em] py-[0.2em] text-center text-[length:var(--caption-size,18px)] leading-[1.4] font-medium text-balance text-fg [box-decoration-break:clone]">
         {part.text}
       </p>}
     </div>

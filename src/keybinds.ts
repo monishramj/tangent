@@ -18,6 +18,9 @@ export const actions = {
   fullscreen: { label: 'Toggle fullscreen', group: 'App' },
   home: { label: 'Go Home / back', group: 'App' },
   settings: { label: 'Open Settings', group: 'App' },
+  zoomIn: { label: 'Zoom in', group: 'App' },
+  zoomOut: { label: 'Zoom out', group: 'App' },
+  zoomReset: { label: 'Reset zoom', group: 'App' },
   devPanel: { label: 'Developer panel (developer mode only)', group: 'App' },
 } as const;
 export type ActionId = keyof typeof actions;
@@ -25,6 +28,7 @@ export const defaultBindings: Record<ActionId, readonly string[]> = {
   playPause: ['Space', 'k'], seekBack: ['ArrowLeft'], seekForward: ['ArrowRight'],
   seekBack5: ['j'], seekForward5: ['l'], speedDown: ['<'], speedUp: ['>'], captions: ['c'],
   ask: ['a'], transcript: ['t'], textbook: ['b'], checks: ['q'], closePanel: ['Escape'],
+  zoomIn: ['Mod+=', 'Mod+Plus', 'Mod+Shift+Plus'], zoomOut: ['Mod+-'], zoomReset: ['Mod+0'],
   newFolder: ['Mod+Shift+n'], choosePdfs: ['Mod+o'], fullscreen: ['f'], home: ['Mod+['], settings: ['Mod+,'], devPanel: ['Mod+Shift+d'],
 };
 export const KEYBINDS_KEY = 'tangent.keybinds';
@@ -107,13 +111,15 @@ export function displayBinding(binding: string) {
 }
 export type KeybindHandlers = Partial<Record<ActionId, (event: KeyboardEvent) => void>>;
 export function dispatchKeybind(event: KeyboardEvent, handlers: KeybindHandlers) {
-  if (event.defaultPrevented || event.isComposing || isTyping(event.target)) return;
+  if (event.defaultPrevented || event.isComposing) return;
+  const typing = isTyping(event.target);
   const binding = bindingFromEvent(event);
   if (!binding) return;
   // Leave Space to focused buttons and links, and arrows to accessible widgets.
   if (event.target instanceof Element && ((binding === 'Space' && event.target.closest('button, a, [role="button"]'))
     || (binding.startsWith('Arrow') && event.target.closest('[role="tab"], [role="separator"], [role="slider"], [role="menuitem"], [role="menuitemradio"]')))) return;
   for (const id of ids) {
+    if (typing && !(id.startsWith('zoom') && /^(Mod|Ctrl|Meta)\+/.test(binding))) continue;
     const handler = handlers[id];
     if (handler && getBinding(id).some(b => signature(b) === signature(binding))) {
       event.preventDefault(); handler(event); return;
