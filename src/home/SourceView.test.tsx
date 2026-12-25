@@ -65,7 +65,7 @@ it('loads an unknown count on demand and retries the existing unavailable state 
   const { container } = setup({ source: { id: 'book', name: 'Book.pdf', pdfPath: '/book.pdf' } });
   expect(pdfInfo).not.toHaveBeenCalled();
   openPdf();
-  expect(await screen.findByText('PDF preview unavailable')).toBeTruthy();
+  expect(await screen.findByText("Couldn't read this PDF.")).toBeTruthy();
   expect(pdfInfo).toHaveBeenCalledWith('/book.pdf');
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await screen.findByAltText('Page 1');

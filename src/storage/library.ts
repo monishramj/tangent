@@ -7,7 +7,7 @@ export const isOfficeSource = (path: string) => /\.(pptx|docx)$/i.test(path);
 export const isSourceFile = (path: string) => /\.(pdf|pptx|docx)$/i.test(path);
 export type LibrarySource = Source & { folderId?: string | null; thumbnailUrl?: string; pageCount?: number; relinkedPath?: string };
 /** A folder without parentId is a course; a course holds folders one level deep (parentId = the course). */
-export type LibraryFolder = { id: string; name: string; emoji: string; openedAt: number; icon?: string; pinned?: boolean; hidden?: boolean; parentId?: string | null };
+export type LibraryFolder = { id: string; name: string; emoji: string; openedAt: number; pinned?: boolean; hidden?: boolean; parentId?: string | null };
 export type Library = { folders: LibraryFolder[]; sources: LibrarySource[] };
 export const emptyLibrary = (): Library => ({ folders: [], sources: [] });
 export const readLibrary = async (store: JsonStore): Promise<Library> => {

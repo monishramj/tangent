@@ -162,13 +162,13 @@ it("saves player position, resumes it, and keeps watched status after replay", a
   expect(readWatchProgress(vid.id)?.watched).toBe(true);
 });
 
-it("shows the course's name above the video's title", async () => {
+it("names the video and its course at the top of the player", async () => {
   const source = { ...sourceFor('/b.pdf'), folderId: 'f1' };
   const store = memoryJsonStore({ library: { folders: [{ id: 'f1', name: 'Algorithms', emoji: '', openedAt: 1 }], sources: [source] } });
   render(<App provider={provider} store={store} videoStore={fakeVideoStore([vid])} />);
   fireEvent.click(within(await screen.findByRole('list', { name: 'All videos' })).getByText('Heaps'));
   await screen.findByRole('slider');
-  expect(screen.getByRole('heading', { name: 'Heaps' }).parentElement!.textContent).toBe('AlgorithmsHeaps');
+  expect(screen.getByRole('heading', { name: 'Heaps' }).title).toBe('Algorithms, Heaps');
 });
 
 it("reads the current textbook PDF even when its saved outline is missing", async () => {
