@@ -6,6 +6,9 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 
 ## [Unreleased]
 
+### Fixed
+- Captions have a reserved space below the picture at every caption size, even when the playback controls appear.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

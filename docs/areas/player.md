@@ -43,6 +43,11 @@ Visuals are scheduled *to* the audio, never the reverse.
 - `Stage` keeps one Pixi app across scenes. `Player` smooths the coarse `currentTime` between updates (capped at 0.25 s) but ends scenes on the raw clock.
 
 ## Log
+- 2026-12-24 The player exposes a typed ended state after the audio boundary, completed stream and final checkpoint. Replay and seeking leave it. The state carries the quiz result, rewatch targets and course navigation. A short WAV still ends at the logical scene boundary.
+- 2026-12-24 The video click target is a native button, and a shared cursor rule covers enabled controls and keyboard-operable rows. The same rule covers the developer panel’s checkbox labels and excludes disabled controls.
+- 2026-12-24 The player exposes a typed ended state after the audio boundary, completed stream and final checkpoint. Replay and seeking leave it. The state carries the quiz result, rewatch targets and course navigation.
+- 2026-12-24 PDF page failures expose a plain reason and a retry action shared by Original PDF and Textbook. A retry reopens the PDF, bypasses the PNG cache and refreshes the image URL.
+- 2026-12-24 The player uses the shared caption size preference. The video reserves a stable band for two lines and the controls, so hover does not resize the canvas or move captions.
 - 2026-12-24 Header buttons are icons only: Quiz, Chat, Textbook, Sections. Sections (`Sections.tsx`) lists the parts of this video with a picture, title and start time, and replaces the course's video list; its pictures come from playback or are drawn while paused. No Ask button under the video. The panel takes at most 42% of the window, and the course's name sits above the title.
 - 2026-12-24 The player shows a video while it is made but no longer owns it: Back and the Videos list open anything without asking. A paused or waiting video says so where it would be loading, with Continue. A tutor answer that arrives late is added to the newest list of questions.
 - 2026-12-24 Captions rise above the bottom bar only while it shows; otherwise they sit in the bottom strip films keep empty, so they no longer cover labels.

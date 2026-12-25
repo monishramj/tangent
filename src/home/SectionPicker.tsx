@@ -74,7 +74,7 @@ export default function SectionPicker({ rows, selected, onChange, label = 'Secti
     const d = Math.min(6, Math.max(1, r.level - base + 1));
     return <div role="none" key={r.id} className="pk-node" data-d={d}>
       <div role="treeitem" ref={el => { refs.current[i] = el; }} data-i={i} data-state={st} data-ring={(kb && i === focus) || undefined}
-        className="pk-row" aria-level={Math.max(1, r.level)} aria-expanded={hasKids ? isOpen : undefined} aria-selected={st === 'full'} aria-description={st === 'some' ? 'Partly selected' : undefined}
+        className="pk-row" data-clickable aria-level={Math.max(1, r.level)} aria-expanded={hasKids ? isOpen : undefined} aria-selected={st === 'full'} aria-description={st === 'some' ? 'Partly selected' : undefined}
         tabIndex={i === tabStop ? 0 : -1} onFocus={() => setFocus(i)}
         onPointerDown={e => { if (e.button !== 0 || e.pointerType === 'touch') return; drag.current = { start: i, base: selected, add: st !== 'full', moved: false }; }}
         onPointerEnter={e => { const dr = drag.current; if (!dr) return; if (e.buttons !== 1) { drag.current = null; return; } dr.moved = true; onChange(paintSelection(dr.base, rows, m, dr.start, i, dr.add)); }}
@@ -82,7 +82,7 @@ export default function SectionPicker({ rows, selected, onChange, label = 'Secti
         {hasKids ? <button type="button" tabIndex={-1} aria-hidden className="pk-chev" data-open={isOpen || undefined} title={isOpen ? 'Collapse' : `Show ${m.kids[i].length} more`}
           onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); flip(r.id); }}><Icon icon={ArrowRight01Icon} size={14} /></button> : <span className="pk-chev" />}
         <span className="pk-tick" aria-hidden /><span className="pk-title">{r.title}</span>
-        {r.video && <button type="button" tabIndex={-1} className="pk-video" aria-label={`Play ${r.video.title}`} title={r.video.title} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); r.video!.onOpen(); }}><Icon icon={PlayIcon} size={12} className="fill-current" />{r.video.length}</button>}
+        {r.video && <button type="button" tabIndex={i === tabStop ? 0 : -1} className="pk-video" aria-label={`Play ${r.video.title}`} title={r.video.title} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); r.video!.onOpen(); }}><Icon icon={PlayIcon} size={12} className="fill-current" />{r.video.length}</button>}
         <span className="pk-pages">{r.pages}</span>
       </div>
       {isOpen && <div role="group" className="pk-kids">

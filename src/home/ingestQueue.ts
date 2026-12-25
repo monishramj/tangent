@@ -1,6 +1,7 @@
 import { isPhotoSource } from "../gen/transcribe";
 import { cachedIr, loadIr, type LoadProgress } from '../library';
 import { listSections, pdfPreview, type IR, type SectionRef } from './api';
+import { pdfFailure, type PdfFailure } from './pdfRecovery';
 import { sectionTitles } from './sectionTitles';
 import { isOfficeSource, OUTLINE_VERSION } from '../storage/library';
 import { sourceFor, type JsonStore } from '../storage/store';
@@ -9,13 +10,13 @@ import type { LibrarySource } from '../storage/library';
 
 export type IngestItem<T> = {
   path: string; status: 'queued' | 'reading' | 'tidying' | 'preview' | 'done' | 'failed';
-  value?: T; progress?: LoadProgress; error?: string; warning?: string; result: Promise<T>;
+  value?: T; progress?: LoadProgress; error?: string; warning?: string; failure?: PdfFailure; previewFailure?: PdfFailure; result: Promise<T>;
 };
 
 /** One worker, including reads requested by opening an existing source.
  * `warn` records a soft, non-blocking issue (e.g. missing preview, untidied titles): the
  * item still finishes `done` and shows a muted note. Only a thrown error marks it `failed`. */
-export function ingestQueue<T>(read: (path: string, report: (progress: LoadProgress) => void, stage: (status: 'tidying' | 'preview', value: T) => void, warn: (message: string) => void, signal: AbortSignal) => Promise<T>) {
+export function ingestQueue<T>(read: (path: string, report: (progress: LoadProgress) => void, stage: (status: 'tidying' | 'preview', value: T) => void, warn: (message: string, failure?: PdfFailure) => void, signal: AbortSignal) => Promise<T>) {
   let items: IngestItem<T>[] = [];
   let running = false, reading: { item: IngestItem<T>; controller: AbortController } | undefined;
   const listeners = new Set<() => void>();
@@ -31,11 +32,11 @@ export function ingestQueue<T>(read: (path: string, report: (progress: LoadProgr
         reading = { item, controller };
         item.status = 'reading'; publish();
         try {
-          const value = await read(item.path, progress => { item.progress = progress; publish(); }, (status, value) => { item.status = status; item.value = value; publish(); }, message => { item.warning = message; publish(); }, controller.signal);
+          const value = await read(item.path, progress => { item.progress = progress; publish(); }, (status, value) => { item.status = status; item.value = value; publish(); }, (message, failure) => { item.warning = message; item.previewFailure = failure; publish(); }, controller.signal);
           controller.signal.throwIfAborted();
           item.value = value; item.status = 'done'; resolve(value);
         } catch (error) {
-          item.status = 'failed'; item.error = String(error); reject(error);
+          item.status = 'failed'; item.error = String(error); item.failure = pdfFailure(error, "Couldn't read this file."); reject(error);
         }
         publish();
       }
@@ -86,15 +87,21 @@ export function sourceQueue(store: JsonStore, provider: LLMProvider, savePreview
     stage('preview', value);
     const source = sources.get(path);
     if (!isOfficeSource(path) && !isPhotoSource(path) && (!source?.thumbnailUrl || !source.pageCount)) {
-      const preview = await pdfPreview(path).catch(() => undefined);
-      if (!preview?.thumbnailUrl || !preview.pages) warn('No preview');
-      else { await savePreview(path, preview); sources.set(path, { ...sourceFor(path), ...source, thumbnailUrl: preview.thumbnailUrl, pageCount: preview.pages }); }
+      try {
+        const preview = await pdfPreview(path);
+        if (!preview.pages) throw new Error('No PDF pages');
+        if (!preview.thumbnailUrl) warn('No preview', pdfFailure(new Error('No thumbnail'), "Couldn't make the PDF preview."));
+        await savePreview(path, preview);
+        sources.set(path, { ...sourceFor(path), ...source, thumbnailUrl: preview.thumbnailUrl, pageCount: preview.pages });
+      } catch (error) {
+        warn('No preview', pdfFailure(error, "Couldn't make the PDF preview."));
+      }
     }
     if (cleaned.incomplete) warn('Some titles not tidied');
     return value;
   });
   const sources = new Map<string, LibrarySource>();
-  return { ...queue,
+  return { ...queue, retry: (path: string) => queue.enqueue(path, true),
     // Startup only reads caches here (no LLM, no preview fetch), so a source is Ready as
     // soon as its IR is cached; a missing preview or untidied titles are a quiet warning,
     // not a re-enqueue. Re-ingest only happens when the IR itself isn't cached.

@@ -1,3 +1,4 @@
+import { captionSize, stepPreference } from "@/displayPreferences";
 import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -35,7 +36,7 @@ const sceneEvent = (id = "s1"): Extract<PipelineEvent, { type: "scene" }> => ({ 
 const mcq: Checkpoint = { id: "cp1", afterScene: 0, kind: "mcq", prompt: "Which child swaps?", choices: ["The bigger", "The smaller"], answer: "The bigger", explanation: "Bigger keeps the heap valid.", source: "generated" };
 
 /** A stream the test drives by hand. */
-function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJsonStore>; passages?: PlayerProps["passages"]; textbook?: PlayerProps["textbook"]; progress?: Progress } = {}) {
+function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJsonStore>; passages?: PlayerProps["passages"]; textbook?: PlayerProps["textbook"]; progress?: Progress; renderEnded?: PlayerProps["renderEnded"]; getEndNavigation?: PlayerProps["getEndNavigation"]; renderQuality?: PlayerProps["renderQuality"] } = {}) {
   const audios: FakeAudio[] = [];
   vi.stubGlobal("Audio", class extends EventTarget {
     currentTime = 0; readyState = 4; preload = "";
@@ -56,7 +57,7 @@ function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJ
   const store = opts.store ?? memoryJsonStore();
   const complete = vi.fn().mockResolvedValue(JSON.stringify({ answer: "Because the bigger child keeps the heap valid.", annotations: [] }));
   const provider = opts.provider ?? { complete };
-  const props = { stream, passages: opts.passages, textbook: opts.textbook, progress: opts.progress, title: "Heapify", videoId: "vid1", store, provider, onBack: vi.fn() };
+  const props = { stream, passages: opts.passages, textbook: opts.textbook, progress: opts.progress, renderEnded: opts.renderEnded, getEndNavigation: opts.getEndNavigation, renderQuality: opts.renderQuality, title: "Heapify", videoId: "vid1", store, provider, onBack: vi.fn() };
   const view = render(<PlayerScreen {...props} />);
   return { ...props, complete, audios, push, end, view };
 }
@@ -819,4 +820,99 @@ it("a paused video says why where it would be loading, and Continue goes on", as
   expect(run).toHaveBeenCalledOnce();
   await s.push(sceneEvent()); // what is already made still plays
   expect(screen.queryByText("You've used up your limit.")).toBeNull();
+});
+
+it("uses the saved caption size in the reserved player layout", async () => {
+  const s = setup();
+  await startWithScene(s);
+  const frame = screen.getByTestId("frame");
+  const band = frame.parentElement!.parentElement!;
+  const before = frame.style.width;
+  act(() => stepPreference(captionSize, 1));
+  expect(localStorage.getItem("tangent.captionSize")).toBe("20");
+  expect(band.style.getPropertyValue("--caption-size")).toBe("20px");
+  expect(frame.style.width).toBe(before);
+  expect(band.style.getPropertyValue("--caption-band")).toContain("20px");
+});
+
+
+it("exposes ended playback only after true audio completion, stream completion and the final checkpoint", async () => {
+  const renderEnded = vi.fn<NonNullable<PlayerProps["renderEnded"]>>();
+  const next = { kind: "section" as const, title: "Next section", open: vi.fn() };
+  const backToCourse = vi.fn();
+  const s = setup({ renderEnded, getEndNavigation: () => ({ next, backToCourse }) });
+  await settle();
+  await startWithScene(s);
+  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  const finishAudio = () => act(async () => { s.audios[0].currentTime = timeline.totalSec; s.audios[0].dispatchEvent(new Event("ended")); });
+  await finishAudio();
+  expect(renderEnded).not.toHaveBeenCalled();
+  await s.push({ type: "checkpoints", items: [mcq] });
+  await s.end();
+  expect(renderEnded).not.toHaveBeenCalled();
+  const checkpoint = within(await screen.findByRole("region", { name: "Checkpoint" }));
+  fireEvent.click(checkpoint.getByRole("button", { name: /skip/i }));
+  const end = renderEnded.mock.lastCall![0];
+  expect(end).toMatchObject({ kind: "ended", next, backToCourse, quiz: { right: 0, answered: 0, total: 1 }, scenes: [{ index: 0, time: 0 }] });
+  act(() => end.quiz!.take());
+  expect(screen.getByRole("dialog", { name: "Quiz" })).toBeTruthy();
+  renderEnded.mockClear();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Quiz" })).getByRole("button", { name: /close/i }));
+  expect(renderEnded).toHaveBeenCalled();
+  renderEnded.mockClear();
+  act(() => end.replay());
+  expect(s.audios[0].currentTime).toBe(0);
+  expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+  expect(renderEnded).not.toHaveBeenCalled();
+  await finishAudio();
+  expect(renderEnded).toHaveBeenCalled();
+  renderEnded.mockClear();
+  fireEvent.change(screen.getByLabelText("Seek"), { target: { value: 1 } });
+  expect(renderEnded).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Seek"), { target: { value: timeline.totalSec } });
+  expect(renderEnded).not.toHaveBeenCalled();
+});
+
+it("uses a focusable native button for the picture's play and pause action", async () => {
+  const s = setup();
+  await startWithScene(s);
+  const video = within(screen.getByTestId("video"));
+  const play = video.getByRole("button", { name: "Play video" });
+  expect(play.tagName).toBe("BUTTON");
+  play.focus();
+  expect(document.activeElement).toBe(play);
+  fireEvent.click(play);
+  expect(s.audios[0].play).toHaveBeenCalled();
+  const pause = video.getByRole("button", { name: "Pause video" });
+  expect(pause).toBe(play);
+  fireEvent.click(pause);
+  expect(video.getByRole("button", { name: "Play video" })).toBe(play);
+});
+
+
+it("keeps the same playing audio and clock when film quality changes, and hides the option on Pixi", async () => {
+  const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 790 } as DOMRect);
+  const renderQuality = vi.fn<NonNullable<PlayerProps["renderQuality"]>>();
+  vi.mocked(mountFilm).mockImplementation(() => ({
+    ready: Promise.resolve(), draw: vi.fn(), destroy: vi.fn(), problems: [], audit: () => [], pose: () => undefined,
+    cameraAt: () => ({ x: 800, y: 450, z: 1 }), visible: () => [],
+  }));
+  try {
+    const s = setup({ renderQuality });
+    await startWithScene(s);
+    expect(renderQuality).not.toHaveBeenCalled();
+    await s.push({ ...sceneEvent("film"), film: { sheet: "", art: "", timing: { says: [], segs: [], t: [] }, tex: {} } });
+    seekTo(timeline.totalSec + DEFAULT_GAP_SEC + 0.5);
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    const audio = s.audios[1];
+    const playCalls = audio.play.mock.calls.length, pauseCalls = audio.pause.mock.calls.length;
+    const at = audio.currentTime;
+    await act(async () => renderQuality.mock.lastCall![0].setQuality("4K"));
+    expect(renderQuality.mock.lastCall![0]).toMatchObject({ value: "4K", status: { applied: "4K", width: 3840 } });
+    expect(s.audios).toHaveLength(2);
+    expect(audio.currentTime).toBe(at);
+    expect(audio.play).toHaveBeenCalledTimes(playCalls);
+    expect(audio.pause).toHaveBeenCalledTimes(pauseCalls);
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+  } finally { rect.mockRestore(); vi.mocked(mountFilm).mockReset(); }
 });
