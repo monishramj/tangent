@@ -196,11 +196,12 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
 .wb svg { width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1; }
 [data-os=linux] .wb { gap:8px;padding:8px 12px 0 0; } [data-os=linux] .wb button { width:24px;height:24px;border-radius:50%;background:var(--hover); } [data-os=linux] .wb button:hover { background:var(--line-hover); } [data-os=linux] .wb svg { width:9px;height:9px; }
 
-/* The player's top: two frosted pills over the picture. They are only drawn while the controls show. */
-.pl-top { position:absolute;inset:0 0 auto;z-index:20;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:max(4px,calc(28px / var(--zoom) - 22px)) 8px 14px; }
-.pl-top:not([data-panel]) { padding-right:calc(8px + var(--wbtn)); }
+/* The player's top: way out, title, tools, in frosted pills over the picture. They are only drawn while the controls show.
+   The title is in the middle of the picture; it moves, then shortens, when the sides need the room. */
+.pl-top { position:absolute;inset:0 0 auto;z-index:20;display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);justify-items:center;gap:12px;padding:max(4px,calc(28px / var(--zoom) - 22px)) 8px 14px; }
+.pl-top>:first-child { justify-self:start; } .pl-top>:last-child { justify-self:end; } .pl-top:not([data-panel])>:last-child { margin-right:var(--wbtn); }
 .pl-pill { display:flex;align-items:center;gap:2px;flex:none;height:44px;padding:0 2px;border-radius:22px; }
-.pl-pill-title { flex:0 1 auto;min-width:0;padding-left:max(2px,calc(var(--lights) - 8px));padding-right:18px; } .pl-pill h1 { font-size:14.5px;line-height:44px;font-weight:600;pointer-events:none; }
+.pl-pill-close { padding-left:calc(var(--lights) + 2px); } .pl-pill-title { min-width:0;max-width:100%;padding:0 20px; } .pl-pill h1 { font-size:14.5px;line-height:44px;font-weight:600;pointer-events:none; }
 .pl-window { position:absolute;top:0;right:0;z-index:25; } .pl-window .wb { overflow:hidden;border-radius:0 0 0 12px;background:var(--glass);-webkit-backdrop-filter:var(--frost);backdrop-filter:var(--frost); } :is(.pl-window[data-panel],[data-os=linux] .pl-window) .wb { background:none;-webkit-backdrop-filter:none;backdrop-filter:none; }
 
 /* Films leave their bottom tenth free for captions, so that part may sit behind them and the picture gets bigger. */
