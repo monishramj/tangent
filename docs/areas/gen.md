@@ -75,6 +75,7 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-24 The storyboard's sample layout had real numbers (900x350). GPT-6.2 Sol copied them, so every scene was one wide drawing, and drawings 700 or wider are only outlined. The sample now has letters, with sizes in words and one thing per drawing. Two live Codex runs of the same section: three solid drawings each (was one outline). Not run on Claude yet.
 
 - 2026-12-24 scene questions on time: a scene's checked questions are sent as soon as they are ready (`quizCame` in `streamVideo.ts`). Before, late ones waited for the next scene, and the last scene's waited for the end set.
 - 2026-12-24 Quizzes are planned with the scene. The script step first settles the question a viewer can answer after the scene, writes the narration to it, then the questions; `checkSceneQuiz` keeps only those the final narration answers (after the fact check; no verdict means dropped). They arrive with their scene (`s1q1`), the set that ties scenes together comes at the end (`end1`). Scenes also get a short title.
