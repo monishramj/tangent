@@ -18,6 +18,7 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - A PDF that did not load can be tried again, or found where it was moved to.
 
 ### Changed
+- Videos play smoother, up to 60 frames a second, and no longer stutter while the next part is prepared. Skipping around shows the picture almost at once.
 - In the player, the video's name is in the middle of the top edge with its course's drawing, and an x next to the window buttons closes the video.
 - New colours in the app and in every video: black, olive and cream, with red for what is picked or playing.
 - Menus, sheets and the bars that float over the page or the video are frosted glass, and box outlines are much quieter.

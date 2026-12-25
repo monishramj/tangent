@@ -6,7 +6,7 @@ import { syncMenu } from "@/menu";
 import Icon, { type IconName } from "@/components/Icon";
 import Stage from "@/Stage";
 import FilmStage from "@/film/FilmStage";
-import { useVideoQuality, type VideoQualityStatus } from "@/film/videoQuality";
+import { useVideoQuality, type VideoQuality, type VideoQualityStatus } from "@/film/videoQuality";
 import type { FilmScene } from "@/film/types";
 import { devOn, subscribeKnobs } from "@/devmode/knobs";
 import { offerScene } from "@/devmode/scene";
@@ -67,6 +67,9 @@ const readSpeed = () => { try { const v = Number(localStorage.getItem(SPEED_KEY)
 const statusOf = (r?: CheckpointResult): CheckStatus => !r ? "upcoming" : r.skipped ? "skipped" : r.correct ? "right" : "wrong";
 export const IDLE_MS = 2500; // playing + no pointer/key activity this long → the chrome fades out
 const THUMB_W = 480;
+const DRAG_REST_MS = 120;
+/** Scenes kept drawn behind the one on screen. Bigger pictures take too much memory for that. */
+const KEPT: Partial<Record<VideoQuality, number>> = { Auto: 2, "720p": 2, "1080p": 1 };
 
 export type PlayerProps = {
   stream: AsyncIterable<PipelineEvent>;
@@ -97,6 +100,10 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const drawnFilms = useRef(new Set<string>()); // films with a picture to show; narration waits for its own
   const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
+  const [settledFilm, setSettledFilm] = useState<StreamedScene | null>(null); // the scene whose pictures are all done
+  const recentFilms = useRef<StreamedScene[]>([]); // kept drawn, so going back is instant
+  const dragging = useRef(false);
+  const [stopped, setStopped] = useState<StreamedScene | null>(null); // the scene a drag along the seek bar stopped on
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -254,7 +261,7 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
     void Promise.resolve().then(async () => { // deferred so StrictMode's discarded effect can't abort the live stream
       if (!live) return;
       it = stream[Symbol.asyncIterator]();
-      setScenes([]); setPresentedFilm(null); rawCps.current = []; skippedAt.current = []; setDone(false); setError(null); // a re-run (Fast Refresh, new stream) starts from an empty queue
+      setScenes([]); setPresentedFilm(null); recentFilms.current = []; rawCps.current = []; skippedAt.current = []; setDone(false); setError(null); // a re-run (Fast Refresh, new stream) starts from an empty queue
       if (autoPlay && !waitingToResume) queue.play();
       try {
         while (live) {
@@ -447,11 +454,16 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
   const nextScene = sceneIndex >= 0 ? scenes[sceneIndex + 1] : undefined;
   const outgoingFilm = current?.film && presentedFilm !== current && presentedFilm && scenes.includes(presentedFilm)
     ? presentedFilm : null;
-  const filmStages = [
-    outgoingFilm,
-    current?.film ? current : null,
-    (!current?.film || presentedFilm === current) && nextScene?.film ? nextScene : null, // one at a time: the scene on screen comes first
-  ];
+  // Dragging across the video passes many scenes: one is only drawn where the drag stops (or if it still is from before).
+  const drawCurrent = !!current?.film && (!dragging.current || stopped === current || drawnFilms.current.has(current.sceneId));
+  useEffect(() => {
+    if (!dragging.current) return;
+    const timer = setTimeout(() => setStopped(current), DRAG_REST_MS);
+    return () => clearTimeout(timer);
+  }, [current]);
+  // One at a time: the scene on screen comes first, then the one after it.
+  const nextFilm = (!current?.film || settledFilm === current) && nextScene?.film ? nextScene : null;
+  const filmStages = scenes.filter(s => s.film && (s === outgoingFilm || (s === current && drawCurrent) || s === nextFilm || recentFilms.current.includes(s)));
   useEffect(() => {
     if (!current?.film) setPresentedFilm(null);
   }, [current]);
@@ -566,13 +578,17 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
           <div data-testid="video" className="relative aspect-video w-full overflow-hidden bg-bg">
             {isSkip(current) && <SkipCard />}
             {current && !current.film && !isSkip(current) && <Stage previous={previousScene?.film ? undefined : previousScene} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotateRef={annotateRef} timeRef={localTime} snapshotRef={snapshotRef} />}
-            {filmStages.map(s => s?.film && <FilmStage key={s.sceneId} film={filmEdits[s.sceneId] ?? s.film}
-              quality={quality} hidden={s !== current && s !== outgoingFilm} onReady={ready => filmReady(s.sceneId, ready)}
+            {filmStages.map(s => s.film && <FilmStage key={s.sceneId} film={filmEdits[s.sceneId] ?? s.film}
+              quality={quality} hidden={s !== current && s !== outgoingFilm} keep={s !== current && s !== nextFilm} isPlaying={() => queue.playing && !queue.buffering} onReady={ready => filmReady(s.sceneId, ready)}
               {...(s === current ? {
                 drawRef: filmDrawRef, annotateRef: filmAnnotateRef, timeRef: localTime,
-                snapshotRef: filmSnapshotRef, visibleRef: filmVisibleRef, isPlaying: () => queue.playing,
+                snapshotRef: filmSnapshotRef, visibleRef: filmVisibleRef,
                 onQuality: status => setQualityStatus({ sceneId: s.sceneId, status }),
-                onPresented: () => { setPresentedFilm(s); captureThumb(sceneIndex); },
+                onPresented: () => {
+                  recentFilms.current = [s, ...recentFilms.current.filter(x => x !== s)].slice(0, 1 + (KEPT[quality] ?? 0));
+                  setPresentedFilm(s); captureThumb(sceneIndex);
+                },
+                onSettled: () => setSettledFilm(s),
                 onError: (err: unknown) => { queue.pause(); setError(plainError(err)); filmReady(s.sceneId, true); }, // Resume still plays the narration
               } : {})} />)}
             {hold && (waiting || (buffering && !activeCp)) && <div role="status" className="absolute inset-0 z-[4] grid place-items-center bg-black/60 p-6 text-center">
@@ -625,8 +641,8 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
           <span aria-hidden className="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-pick" style={{ left: `${p}%` }} />
           <input type="range" aria-label="Seek" aria-valuetext={`${clock(time)} of ${clock(duration)}`} min={0} max={duration || 0} step="any" value={time}
             // Drag = pause once, seek silently, play once on release. play/pause/seek per input event deadlocks WebKit's AVFoundation media stack.
-            onPointerDown={() => { scrubResume.current = queue.playing; queue.pause(); }}
-            onPointerUp={() => { if (scrubResume.current) { scrubResume.current = false; queue.play(); } }}
+            onPointerDown={() => { dragging.current = true; scrubResume.current = queue.playing; queue.pause(); }}
+            onPointerUp={() => { dragging.current = false; setStopped(queue.current ?? null); if (scrubResume.current) { scrubResume.current = false; queue.play(); } }}
             onChange={e => seek(Number(e.target.value))} className="scrubber relative block h-6" style={{ width: `${playable * 100}%` }} />
           {duration > 0 && threads.map(th => <button key={th.id} type="button" aria-label={`Question at ${clock(th.t)}: ${th.title}`} title={th.title}
             onClick={() => { setActiveThread(th.id); setTab("ask"); seek(th.t); }}

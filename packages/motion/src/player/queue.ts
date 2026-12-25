@@ -11,7 +11,7 @@ export const beatStarts = (tl: Timeline) => tl.events.filter(e => e.verb === "sa
 import { Player, type Clock } from "./player";
 
 export type QueuedScene = { sceneId: string; timeline: Timeline; wavPath: string };
-type AudioClock = Clock & EventTarget & { readyState: number; preload: string; playbackRate?: number; preservesPitch?: boolean };
+type AudioClock = Clock & EventTarget & { readyState: number; preload: string; playbackRate?: number; preservesPitch?: boolean; near?: (on: boolean) => void };
 type Options<T> = Pick<ConstructorParameters<typeof Player>[0], "raf" | "caf"> & {
   render: (scene: T, localTime: number) => void;
   createAudio?: (wavPath: string) => AudioClock;
@@ -178,6 +178,8 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
   };
 
   private sync() {
+    // The narration of this scene and the next is loaded; what lies further away is let go. Not while someone drags past it.
+    if (this.wanted || !this.index) this.entries.forEach((e, i) => { const far = Math.abs(i - this.index); if (far < 2) e.audio.near?.(true); else if (far > 3) e.audio.near?.(false); });
     let entry = this.entry;
     if (this.wanted && entry && atEnd(entry)) {
       entry.player.pause();
@@ -186,7 +188,7 @@ export class SceneQueue<T extends QueuedScene = QueuedScene> {
       else {
         if (this.gapAt === null) { this.gapAt = 0; this.options.render(entry.scene, entry.scene.timeline.totalSec); } // hold the last frame
         if (this.gapElapsed() >= this.gap) {
-          if (hasNext) { this.leaveGap(); entry = this.entries[++this.index]; entry.player.seek(0); }
+          if (hasNext) { this.leaveGap(); entry = this.entries[++this.index]; entry.player.seek(0); this.entries[this.index + 1]?.audio.near?.(true); }
         } else if (this.gapSince === null) {
           this.gapSince = this.now();
           this.gapFrame = this.raf(this.gapTick);

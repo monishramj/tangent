@@ -24,7 +24,7 @@ const ctx = {
 function instance() {
   let resolve!: () => void;
   const ready = new Promise<void>(r => { resolve = r; });
-  return { resolve, ready, draw: vi.fn(), destroy: vi.fn(), visible: vi.fn((_t: number) => [item]), problems: [], audit: () => [],
+  return { resolve, ready, usable: ready, moving: () => true, draw: vi.fn(), destroy: vi.fn(), visible: vi.fn((_t: number) => [item]), problems: [], audit: () => [],
     pose: () => undefined, cameraAt: () => ({ x: 800, y: 450, z: 1 }) };
 }
 let width: number;
@@ -50,7 +50,7 @@ afterEach(() => {
   vi.mocked(mountFilm).mockReset();
 });
 
-it("keeps the latest time through readiness and throttles only until the trailing frame", async () => {
+it("keeps the latest time through readiness and draws at most 60 frames a second", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   const engine = instance();
   vi.mocked(mountFilm).mockReturnValue(engine);
@@ -68,9 +68,9 @@ it("keeps the latest time through readiness and throttles only until the trailin
   expect(parseFilmArt).toHaveBeenCalledWith(film.art + MASCOT_ART);
   expect(view.container.querySelector("canvas")).toMatchObject({ width: 1424, height: 801 });
   drawRef.current?.(4.01);
-  drawRef.current?.(4.02);
   expect(engine.draw.mock.calls).toEqual([[4]]);
-  await vi.advanceTimersByTimeAsync(30);
+  await vi.advanceTimersByTimeAsync(16);
+  drawRef.current?.(4.02);
   expect(engine.draw.mock.calls).toEqual([[4], [4.02]]);
   playing = false;
   drawRef.current?.(1.123);
