@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import PdfProblem from "@/components/PdfProblem";
 import LoadingCircle from "@/components/LoadingCircle";
 import { newId } from "@/storage/store";
-import { pdfFailure, useFindPdf, type PdfFailure } from "@/home/pdfRecovery";
+import { pdfFailure, useFindPdf, useRetryPdf, type PdfFailure } from "@/home/pdfRecovery";
 import { renderBucket } from "@/follow/follow";
 import type { PageImage, PassageBox, RenderPage } from "@/follow/types";
 
@@ -30,7 +31,8 @@ export function usePdfPage({ path, page, first, width, onAspect, root, renderPag
     setAttempt(n => n + 1);
   };
   const imageRetried = useRef(false);
-  const findFile = useFindPdf(path, retry);
+  useRetryPdf(path, !!failure, retry);
+  const findFile = useFindPdf(path);
   useEffect(() => {
     const node = wrapper.current!;
     const observer = new IntersectionObserver(entries => {
@@ -77,12 +79,12 @@ export function usePdfPage({ path, page, first, width, onAspect, root, renderPag
 }
 
 export default function Page({ aspect, page, boxes = [], ...options }: PageOptions) {
-  const { wrapper, image, url, failure, imageFailed } = usePdfPage({ ...options, page, aspect });
+  const { wrapper, image, url, failure, findFile, imageFailed } = usePdfPage({ ...options, page, aspect });
   return <div ref={wrapper} data-page={page} className="relative mb-[var(--page-gap,12px)] w-full overflow-hidden rounded-sm border border-line bg-fg/5"
     style={{ width: "var(--page-w)", aspectRatio: image ? image.width / image.height : aspect }}>
     {image && <img alt={`Page ${page}`} src={url} className="block size-full" onError={imageFailed} />}
     {!image && !failure && <LoadingCircle label={`Loading page ${page}`} />}
-    {failure && <p role="status" className="absolute inset-x-0 bottom-0 bg-bg/90 p-4 text-center text-sm text-muted">{failure.reason}</p>}
+    {failure && <PdfProblem path={options.path} failure={failure} findFile={findFile} />}
     {boxes.map((box, i) => <div key={i} data-testid="passage-highlight" className="passage-highlight pointer-events-none absolute rounded-sm bg-black/[.07] ring-2 ring-black/75 transition-[left,top,right,bottom,opacity] duration-200 motion-reduce:transition-none"
       style={{ left: `max(0px, calc(${box.bbox[0] * 100}% - 4px))`, top: `max(0px, calc(${box.bbox[1] * 100}% - 4px))`,
         right: `max(0px, calc(${(1 - box.bbox[2]) * 100}% - 4px))`, bottom: `max(0px, calc(${(1 - box.bbox[3]) * 100}% - 4px))` }} />)}

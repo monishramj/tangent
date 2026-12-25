@@ -1,14 +1,13 @@
 import { readWatchProgress, saveWatchProgress, WATCHED_FRACTION } from "../storage/watchProgress";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { ArrowLeft02Icon, BookOpen01Icon, BubbleChatIcon, CheckListIcon, ClosedCaptionIcon, FullScreenIcon, GoBackward10SecIcon, GoForward10SecIcon, PauseIcon, PlayIcon, PlayListIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { ArrowLeft02Icon, BookOpen01Icon, BubbleChatIcon, CheckListIcon, ClosedCaptionIcon, FullScreenIcon, GoBackward10SecIcon, GoForward10SecIcon, PauseIcon, PlayIcon, PlayListIcon } from "@hugeicons/core-free-icons";
 import useKeybinds from "@/hooks/useKeybinds";
 import { syncMenu } from "@/menu";
-import Menu from "@/components/ui/Menu";
 import Icon from "@/components/Icon";
 import Stage from "@/Stage";
 import FilmStage from "@/film/FilmStage";
-import { setVideoQuality, useVideoQuality, videoQualities, type VideoQualityControl, type VideoQualityStatus } from "@/film/videoQuality";
+import { useVideoQuality, type VideoQualityStatus } from "@/film/videoQuality";
 import type { FilmScene } from "@/film/types";
 import { devOn, subscribeKnobs } from "@/devmode/knobs";
 import { offerScene } from "@/devmode/scene";
@@ -41,10 +40,14 @@ import { isOfficeSource } from "@/storage/library";
 import { captionSize, useStepPreference } from "@/displayPreferences";
 import Captions, { captionCues, captionLayout } from "./Captions";
 import Sections, { sceneTitle } from "./Sections";
-import type { EndedPlayback, EndNavigation } from "./endedPlayback";
+import type { EndedPlayback, EndNavigation, VideoPart } from "./endedPlayback";
 import Checks, { type CheckStatus } from "./Checks";
 import CheckpointCard, { results, type CheckpointResult } from "./CheckpointCard";
 import Quiz from "./Quiz";
+import EndScreen from "./EndScreen";
+import Confetti from "./Confetti";
+import PlayerSettings, { SPEEDS } from "./PlayerSettings";
+import { WindowButtons } from "@/components/TitleBar";
 import SkipCard, { isSkip, skipScene } from "./skipCard";
 import "./seek.css";
 
@@ -58,7 +61,6 @@ const CC_KEY = "tangent.cc";
 // The Home "Make video" click (same document) is the gesture that lets the shared AudioContext run later.
 if (typeof window !== "undefined" && typeof AudioContext !== "undefined") unlockAudioOnGesture();
 const readCc = () => { try { return localStorage.getItem(CC_KEY) !== "off"; } catch { return true; } };
-export const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 const SPEED_KEY = "tangent.speed";
 const readSpeed = () => { try { const v = Number(localStorage.getItem(SPEED_KEY)); return SPEEDS.includes(v) ? v : 1; } catch { return 1; } };
 const statusOf = (r?: CheckpointResult): CheckStatus => !r ? "upcoming" : r.skipped ? "skipped" : r.correct ? "right" : "wrong";
@@ -82,14 +84,12 @@ export type PlayerProps = {
   autoPlay?: boolean;
   trackWatch?: boolean;
   getEndNavigation?: () => EndNavigation;
-  renderEnded?: (state: EndedPlayback) => React.ReactNode;
-  renderQuality?: (control: VideoQualityControl) => React.ReactNode;
   textbook?: TextbookSource;
   /** More than one source: the textbook panel follows the beat's source. */
   followSources?: FollowSource[];
 };
 
-export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, getEndNavigation, renderEnded, renderQuality }: PlayerProps) {
+export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, getEndNavigation }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
@@ -113,7 +113,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const quality = useVideoQuality();
   const [qualityStatus, setQualityStatus] = useState<{ sceneId: string; status: VideoQualityStatus }>();
   const [speed, setSpeed] = useState(readSpeed);
-  const [speedOpen, setSpeedOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [quiz, setQuiz] = useState<Checkpoint[] | null>(null);
   const [thumbs, setThumbs] = useState<Record<number, string>>({});
   const [idle, setIdle] = useState(false);
@@ -366,8 +366,8 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     if (next) queue.seek(next.offset); // the card was the pause between scenes
     queue.play(); setPlaying(true);
   };
-  const openQuiz = () => { pause(); setActiveCp(null); setSpeedOpen(false); setQuiz(checkpoints.filter(isReady)); };
-  const jumpToScene = (i: number) => { setQuiz(null); const b = queue.sceneBeats[i]; if (!b) return; seek(b.offset); queue.play(); setPlaying(true); };
+  const openQuiz = () => { pause(); setActiveCp(null); setSettingsOpen(false); setQuiz(checkpoints.filter(isReady)); };
+  const jumpToScene = (i: number) => { setQuiz(null); setActiveCp(null); const b = queue.sceneBeats[i]; if (!b) return; seek(b.offset); queue.play(); setPlaying(true); };
 
   const send = async (question: string, threadId: string | null) => {
     pause();
@@ -483,20 +483,26 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     window.addEventListener("keydown", poke, true);
     return () => { window.removeEventListener("keydown", poke, true); window.clearTimeout(idleTimer.current); };
   }, [poke]);
-  const chrome = !playing || !idle || overChrome || speedOpen || !!activeCp || buffering || !canPlay;
   const chromeHover = { onPointerEnter: () => setOverChrome(true), onPointerLeave: () => setOverChrome(false) };
 
+  const parts: VideoPart[] = scenes.flatMap((s, i) => isSkip(s) ? [] : [{
+    index: i, title: sceneTitle(s), time: offsets[i] ?? 0, thumbnail: thumbs[i], rewatch: () => jumpToScene(i),
+  }]);
   const ended: EndedPlayback | undefined = reachedEnd && done && !pendingFinalCheck && !activeCp && !quiz && !hold && !error ? {
     kind: "ended",
     ...getEndNavigation?.(),
     replay: play,
-    scenes: scenes.flatMap((s, i) => isSkip(s) ? [] : [{
-      index: i, title: sceneTitle(s), time: offsets[i] ?? 0, thumbnail: thumbs[i], rewatch: () => jumpToScene(i),
-    }]),
-    ...(checkpoints.length ? { quiz: { right: checkpoints.filter(cp => status[cp.id] === "right").length, answered, total: checkpoints.length, take: openQuiz } } : {}),
+    scenes: parts,
+    ...(checkpoints.length ? { quiz: { right: checkpoints.filter(cp => status[cp.id] === "right").length, answered, total: checkpoints.length,
+      missed: checkpoints.filter(cp => status[cp.id] === "wrong").map(cp => cp.afterScene), take: openQuiz } } : {}),
   } : undefined;
-  const endView = ended && renderEnded?.(ended);
-  const blocked = !!activeCp || !!quiz;
+  // One burst when the video finishes; closing the quiz afterwards is not finishing again.
+  const [celebrated, setCelebrated] = useState(false);
+  useEffect(() => { if (!reachedEnd) setCelebrated(false); }, [reachedEnd]);
+  const finished = !!ended;
+  useEffect(() => { if (finished) setCelebrated(true); }, [finished]);
+  const blocked = !!activeCp || !!quiz, covered = blocked || !!ended;
+  const chrome = !playing || !idle || overChrome || settingsOpen || covered || buffering || !canPlay;
   useKeybinds({
     playPause: blocked ? undefined : () => { poke(); toggle(); },
     seekBack: blocked ? undefined : () => { poke(); seek(time - 10); },
@@ -512,7 +518,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     checks: !blocked && checkpoints.length ? () => openTab("checks") : undefined,
     closePanel: e => {
       if (quiz) { e.stopImmediatePropagation(); setQuiz(null); }
-      else { setSpeedOpen(false); setTab(null); }
+      else { setSettingsOpen(false); setTab(null); }
     },
     fullscreen: () => { void fullscreen(); },
     home: back,
@@ -530,7 +536,6 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     ["sections", "Sections", "Sections of this video", PlayListIcon],
   ];
   const cpIndex = activeCp ? checkpoints.findIndex(c => c.id === activeCp.id) : -1;
-  const fmtSpeed = (r: number) => `${r}×`;
 
   return (
     // overflow-clip, not hidden: a hidden box can still be scrolled by focus(), and the Ask box autofocusing while the panel
@@ -541,13 +546,13 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
       // Content moving under a stationary cursor must not count as user activity.
       if (!previous || previous.x !== e.clientX || previous.y !== e.clientY) poke();
     }} onPointerDown={e => { lastPointer.current = { x: e.clientX, y: e.clientY }; poke(); }}
-      onWheelCapture={poke} onTouchMoveCapture={poke} className={`relative flex h-screen overflow-clip bg-bg ${chrome ? "" : "cursor-none"}`}>
+      onWheelCapture={poke} onTouchMoveCapture={poke} className={`page-in relative flex h-screen overflow-clip bg-bg ${chrome ? "" : "cursor-none"}`}>
       {/* Video column: the 16:9 box letterboxed in it; header and controls pinned to the column's top/bottom (the window's),
           not the video's. The side panel docks beside the column at lg+, floats over it below. */}
       <div className="relative min-w-0 flex-1 [container-type:size] [--player-controls:4.5rem]" style={captionLayout(captionPx, cc)}>
         <div className="absolute inset-x-0 top-0 bottom-[calc(var(--player-controls)+var(--caption-band))] grid place-items-center">
         <div data-testid="frame" data-chrome={chrome ? "shown" : "hidden"}
-          className="relative" style={{ width: "min(100cqw, calc(max(0px, 100cqh - var(--player-controls) - var(--caption-band)) * 16 / 9))" }}>
+          className="player-frame relative" data-film={!!current?.film || undefined}>
           <div data-testid="video" className="relative aspect-video w-full overflow-hidden bg-bg">
             {isSkip(current) && <SkipCard />}
             {current && !current.film && !isSkip(current) && <Stage previous={previousScene?.film ? undefined : previousScene} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotateRef={annotateRef} timeRef={localTime} snapshotRef={snapshotRef} />}
@@ -570,36 +575,35 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
               <div><p role="alert" className="text-muted">{error}</p>
                 {current && <button type="button" onClick={() => { setError(null); play(); }} className="mt-3 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">Resume</button>}</div>
             </div>}
-            {canPlay && !activeCp && !endView && !(hold && buffering) && <button type="button"
+            {canPlay && !covered && !(hold && buffering) && <button type="button"
               aria-label={playing ? "Pause video" : "Play video"} onClick={toggle}
               className="absolute inset-0 z-[3] grid place-items-center focus-visible:-outline-offset-4">
               {!playing && !buffering && <span className="play-glass grid size-[72px] place-items-center rounded-full text-fg">
                 <Icon icon={PlayIcon} size={30} className="translate-x-0.5 fill-current" /></span>}
             </button>}
-            {activeCp && <CheckpointCard key={activeCp.id} checkpoint={activeCp} index={cpIndex} total={checkpoints.length} provider={provider} thumb={thumbs[activeCp.afterScene]}
-              onResult={r => saveResult(activeCp.id, r)} onContinue={continueCp}
-              onAskAbout={q => { setActiveCp(null); autoScene.current = null; setTab("ask"); setActiveThread(null); void send(q, null); }} />}
-            {endView}
           </div>
 
         </div>
 
         </div>
-        {cc && <Captions cues={activeCp ? [] : cues} time={time} />}
+        {cc && <Captions cues={covered ? [] : cues} time={time} />}
+        {activeCp && <CheckpointCard key={activeCp.id} checkpoint={activeCp} index={cpIndex} total={checkpoints.length} provider={provider}
+          onResult={r => saveResult(activeCp.id, r)} onContinue={continueCp} onWatchAgain={() => { autoScene.current = null; jumpToScene(activeCp.afterScene); }}
+          onAskAbout={q => { setActiveCp(null); autoScene.current = null; setTab("ask"); setActiveThread(null); void send(q, null); }} />}
+        {quiz && <Quiz checkpoints={quiz} provider={provider} parts={parts} onResult={saveResult} onClose={() => setQuiz(null)} />}
+        {ended && <EndScreen title={title} state={ended} />}
+        {celebrated && <Confetti />}
 
-      <header data-hidden={!chrome || undefined} {...chromeHover}
-        className="chrome scrim-top pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start gap-1 px-2 pt-2 pb-8 sm:px-3">
-        <button type="button" aria-label="Back" title="Back" onClick={back} className={`${iconBtn} pointer-events-auto`}><Icon icon={ArrowLeft02Icon} /></button>
-        <div className="min-w-0 flex-1 pt-0.5 [text-shadow:0_1px_8px_rgba(0,0,0,.6)]">
-          <p className="truncate text-[13px] text-subtle">{kicker}</p>
-          <h1 className="round truncate text-lg leading-tight font-bold">{title}</h1>
+      <header data-hidden={!chrome || undefined} data-tauri-drag-region data-panel={!!tab || undefined} className="chrome pl-top">
+        <div {...chromeHover} className="pl-pill pl-pill-title">
+          <button type="button" aria-label="Back" title="Back" onClick={back} className={iconBtn}><Icon icon={ArrowLeft02Icon} /></button>
+          <div data-tauri-drag-region className="min-w-0"><h1 className="round truncate" title={`${kicker}, ${title}`}>{title}</h1></div>
         </div>
-        <div className={`pointer-events-auto flex items-center gap-0.5`}>
-          {tools.map(([id, label, title, icon]) => <button key={id} type="button" aria-label={label} aria-pressed={tab === id} title={title} onClick={() => openTab(id)} className={iconBtn}><Icon icon={icon} size={22} /></button>)}
+        <div {...chromeHover} className="pl-pill">
+          {tools.map(([id, label, title, icon]) => <button key={id} type="button" aria-label={label} aria-pressed={tab === id} title={title} onClick={() => openTab(id)} className={iconBtn}><Icon icon={icon} size={21} /></button>)}
         </div>
       </header>
-
-      <div data-hidden={!chrome || undefined} {...chromeHover} className="chrome scrim-bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 px-2 pt-10 pb-1.5 sm:px-3">
+      <div data-hidden={!chrome || covered || undefined} inert={covered} {...chromeHover} className="chrome scrim-bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 px-2 pt-10 pb-1.5 sm:px-3">
         <div className="group pointer-events-auto relative" onPointerMove={hoverMove} onPointerLeave={() => setHover(null)}>
           {hover && <span role="tooltip" data-testid="scrub-preview" className="pointer-events-none absolute bottom-full left-0 z-10 mb-1 max-w-[20rem] truncate whitespace-nowrap rounded-md bg-black/80 px-2 py-1 text-xs text-fg"
             style={{ transform: `translateX(${hover.x}px) translateX(-50%)` }}>{clock(hover.t)}{(hover.label || generationHint) && `, ${hover.label || generationHint}`}</span>}
@@ -639,13 +643,9 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
           <button type="button" aria-label="Forward 10 seconds" title="Forward 10 seconds" disabled={!canPlay} onClick={() => seek(time + 10)} className={iconBtn}><Icon icon={GoForward10SecIcon} /></button>
           <span title={generationHint || undefined} className="ml-1 whitespace-nowrap">{clock(time)} <span className="text-fg/50">/ {clock(duration)}</span></span>
           <div className="ml-auto flex items-center gap-0.5">
-            <Menu label="Playback speed" menuLabel="Speed" trigger={fmtSpeed(speed)} open={speedOpen} onOpenChange={setSpeedOpen} above triggerClassName={`${iconBtn} w-auto min-w-10 px-2 text-[13px] font-semibold`}>
-              {SPEEDS.map(r => <button key={r} type="button" role="menuitemradio" tabIndex={-1} aria-checked={r === speed} onClick={() => changeSpeed(r)}>
-                {r === 1 ? "Normal" : fmtSpeed(r)}{r === speed && <Icon icon={Tick02Icon} size={16} />}</button>)}
-            </Menu>
             <button type="button" aria-label="Captions" aria-pressed={cc} title="Captions" onClick={toggleCc} className={iconBtn}><Icon icon={ClosedCaptionIcon} /></button>
-            {current?.film && renderQuality?.({ value: quality, options: videoQualities, setQuality: setVideoQuality,
-              status: qualityStatus?.sceneId === current.sceneId && qualityStatus.status.requested === quality ? qualityStatus.status : undefined })}
+            <PlayerSettings open={settingsOpen} onOpenChange={setSettingsOpen} speed={speed} onSpeed={changeSpeed} className={iconBtn}
+              quality={current?.film && { status: qualityStatus?.sceneId === current.sceneId && qualityStatus.status.requested === quality ? qualityStatus.status : undefined }} />
             <button type="button" aria-label="Toggle fullscreen" title="Fullscreen" onClick={fullscreen} className={iconBtn}><Icon icon={FullScreenIcon} size={20} /></button>
           </div>
         </div>
@@ -660,8 +660,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
           ? <TextSource passages={passages} scenes={scenes} time={time} transcribed={isPhotoSource(textbook.pdfPath)} />
           : <Textbook source={textbook} scenes={scenes} time={time} />) : undefined}
         checks={checkpoints.length ? <Checks checkpoints={checkpoints} status={status} active={activeCp?.id} onOpen={openCp} isReady={isReady} onQuiz={openQuiz} complete={done} /> : undefined} />}
-
-      {quiz && <Quiz checkpoints={quiz} provider={provider} thumbs={thumbs} onResult={saveResult} onClose={() => setQuiz(null)} onJump={jumpToScene} />}
+      <div className="chrome pl-window" data-hidden={(!chrome && !tab) || undefined}><WindowButtons /></div>
     </main>
   );
 }

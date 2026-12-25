@@ -12,8 +12,11 @@ function read(p: StepPreference) {
   return p.initial;
 }
 
-export function stepPreference(p: StepPreference, direction: -1 | 0 | 1) {
-  const value = direction ? Math.max(p.min, Math.min(p.max, read(p) + direction * p.step)) : p.initial;
+export const stepPreference = (p: StepPreference, direction: -1 | 0 | 1) =>
+  setStepPreference(p, direction ? read(p) + direction * p.step : p.initial);
+
+export function setStepPreference(p: StepPreference, to: number) {
+  const value = Math.max(p.min, Math.min(p.max, to));
   localStorage.setItem(p.key, String(value));
   window.dispatchEvent(new Event(p.key));
 }

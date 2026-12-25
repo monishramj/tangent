@@ -12,9 +12,10 @@ import { sourceOf, videoJobs, type VideoJobs } from '../pipeline/jobs';
 import type { EndNavigation } from '@/player/endedPlayback';
 import { courseMap, nextCourseItem } from './course';
 import { PdfRelinkContext, pdfRelinkActions, type FindPdf } from './pdfRecovery';
-import { courseActions, hiddenSourcePaths, pinnedFirst } from './courseControls';
+import { editCourse, hiddenSourcePaths, pinnedFirst } from './courseControls';
 import { courseDrawing } from './drawings';
 import { forgetThumb, prepareThumbs } from '../media/thumbs';
+import TitleBar from '@/components/TitleBar';
 import Settings from './Settings';
 import SourceView from './SourceView';
 import { cachedSectionText, multiTitle, pdfScan, sectionsPassages, type IR } from './api';
@@ -171,7 +172,11 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     if (!isTauri()) { fileInput.current?.click(); return; }
     void open({ multiple: true, filters: [{ name: 'Documents and photos', extensions: ['pdf', 'pptx', 'docx', 'jpg', 'jpeg', 'png', 'heic', 'webp'] }] }).then(path => { if (path) return importPaths(typeof path === 'string' ? [path] : path); }).catch(e => setError(plainError(e)));
   };
-  const [dialog, setDialog] = useState<FolderAction | null>(null);
+  const [dialog, setDialog] = useState<Exclude<FolderAction, { on: boolean }> | null>(null);
+  const onFolderAction = (action: FolderAction) => {
+    if (!('on' in action)) { setDialog(action); return; }
+    void update(current => editCourse(current, action.folderId, action.kind === 'pin' ? { pinned: action.on } : { hidden: action.on })).catch(e => setError(plainError(e)));
+  };
   const course = courseOf(library, folderId);
   /** Up one level: source -> its folder, folder -> its course, course -> Home. */
   const up = () => { setError(''); navigate(route.s === 'settings' ? beforeSettings.current : route.s === 'source' && folder ? { s: 'folder', folderId: folder.id } : route.s === 'folder' && folder?.parentId ? { s: 'folder', folderId: folder.parentId } : { s: 'home' }); };
@@ -262,7 +267,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   const readingSource = reading && library.sources.find(s => s.pdfPath === reading.path);
   const scope: LibraryScope = !folder ? { kind: 'home' } : folder.parentId && course
     ? { kind: 'folder', id: folder.id, name: folder.name, course: { id: course.id, name: course.name, emoji: course.emoji } }
-    : { kind: 'course', id: folder.id, name: folder.name, emoji: folder.emoji };
+    : { kind: 'course', id: folder.id, name: folder.name, emoji: folder.emoji, pinned: folder.pinned, hidden: folder.hidden };
   const dialogFolder = dialog && dialog.kind !== 'create' ? library.folders.find(f => f.id === dialog.folderId) : undefined;
   const deleteSource = async (id: string) => {
     const gone = library.sources.find(s => s.id === id);
@@ -287,7 +292,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       onOpenVideo={v => void openVideo(v)} onDeleteVideo={removeVideo}
       passages={content && (isOfficeSource(source.pdfPath) || isPhotoSource(source.pdfPath)) ? sectionsPassages(content.ir, content.sections.map(s => s.id)) : undefined}
       onGenerate={(ids, detail) => { void (async () => { await startPicks([{ sourceId: source.id, sectionIds: ids }], detail); })().catch(e => setError(`Couldn't make the video. ${plainError(e)}`)); }} />
-    : <LibraryView scope={scope}
+    : <LibraryView key={folder?.id ?? 'home'} scope={scope}
       folders={scope.kind === 'course' ? courses.find(c => c.id === scope.id)?.folders : scope.kind === 'home' ? recentCourses() : undefined}
       appearances={appearances} pendingSources={pendingSources} studySources={folder ? inFolder : inFolder.filter(s => !hiddenPaths.has(s.pdfPath))}
       sources={library.sources.filter(s => folder ? s.folderId === folder.id : inScope(s))}
@@ -295,32 +300,38 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       videos={folder ? folderVideos : folderVideos.filter(v => !hiddenPaths.has(v.source.pdfPath))} videoCounts={videoCounts} moveTargets={moveTargets}
       onOpenFolder={openFolder} onOpenSource={id => { setError(''); navigate({ s: 'source', sourceId: id, folderId: folder?.id }); }}
       onOpenVideo={v => void openVideo(v)} onDeleteVideo={removeVideo}
-      onAddFiles={choose} onFolderAction={setDialog}
+      onAddFiles={choose} onFolderAction={onFolderAction} active={active}
       make={folder ? { detail, onDetailChange: setDetailSaved, onGenerate: startPicks,
         sectionMarkdown: (sourceId, id) => { const ir = contentOf(sourceId)?.ir; return ir ? cachedSectionText(ir, id) : ""; } } : undefined}
       uploads={uploads} onRetryUpload={path => { queue.retry(path); }}
       heldPhotos={held} onTranscribe={path => { setHeld(h => h.filter(p => p !== path)); queue.enqueue(path, true); }}
       onMoveSource={(id, target) => update(current => moveSource(current, id, target))} onDeleteSource={deleteSource}
       loading={!shown && !error ? 'Opening your library…' : ''} error={error} onRetry={error ? () => { setError(''); if (!ready) setLoadAttempt(n => n + 1); } : undefined} />;
+  // Pages slide a little the way you went: deeper from the right, back from the left.
+  const depth = route.s === 'home' ? 0 : route.s === 'folder' ? folder?.parentId ? 2 : 1 : route.s === 'source' ? 3 : 4;
+  const at = active ? JSON.stringify([route.s, folder?.id, sourceId]) : 'player';
+  const moved = useRef({ at, depth, dir: undefined as 'in' | 'back' | undefined });
+  if (moved.current.at !== at) moved.current = { at, depth: active ? depth : 9, dir: depth < moved.current.depth ? 'back' : 'in' };
   const dropFiles = route.s !== 'settings';
   return <PdfRelinkContext.Provider value={findFile}><JobsShown value={making}><div className="tl-app" data-alone={route.s === 'settings' || undefined}>
     {photoImport && <PhotoConfirm count={photoImport.filter(isPhotoSource).length} onCancel={() => setPhotoImport(null)} onConfirm={() => { const paths = photoImport; setPhotoImport(null); void importPaths(paths, true); }} />}
-    {dialog && (dialog.kind === 'create' || dialogFolder) && <FolderDialog key={JSON.stringify(dialog)} action={dialog} name={dialogFolder?.name} isCourse={dialog.kind === 'create' ? !dialog.parentId : !dialogFolder?.parentId} onClose={() => setDialog(null)}
+    {dialog && (dialog.kind === 'create' || dialogFolder) && <FolderDialog key={JSON.stringify(dialog)} action={dialog} folder={dialogFolder} isCourse={dialog.kind === 'create' ? !dialog.parentId : !dialogFolder?.parentId} onClose={() => setDialog(null)}
       onCreate={async (name, emoji) => {
         let id = '';
         await update(current => { const next = addFolder(current, name, emoji, dialog.kind === 'create' ? dialog.parentId : null); id = next.folders[next.folders.length - 1].id; return next; });
         openFolder(id);
       }}
-      onRename={name => dialogFolder && !dialogFolder.parentId ? courseActions(update).rename(dialogFolder.id, name) : update(current => ({ ...current, folders: current.folders.map(f => f.id === dialogFolder?.id ? { ...f, name } : f) }))}
+      onEdit={edit => update(current => dialog.kind === 'edit' ? editCourse(current, dialog.folderId, edit) : { ...current, folders: current.folders.map(f => f.id === dialogFolder?.id ? { ...f, name: edit.name } : f) })}
       onDelete={async () => {
         const gone = dialogFolder!;
         await update(current => deleteFolder(current, gone.id));
         if (folder && (folder.id === gone.id || folder.parentId === gone.id)) { if (gone.parentId) openFolder(gone.parentId); else home(); }
       }} />}
-    {route.s !== 'settings' && <Sidebar courses={shownCourses} loading={!shown} active={folder ? folder.id : 'home'}
+    {route.s !== 'settings' && <Sidebar courses={courses} loading={!shown} active={folder ? folder.id : 'home'}
       reading={reading && readingSource && !hiddenPaths.has(readingSource.pdfPath) ? { name: readingSource.name, label: reading.progress?.label ?? preparationLabel(reading), onOpen: () => navigate({ s: 'source', sourceId: readingSource.id }) } : undefined} jobs={making.filter(j => !hiddenPaths.has(j.parts[0].pdfPath))} onJob={onJob}
-      onHome={home} onOpenFolder={openFolder} onSettings={() => navigate({ s: 'settings' })} onFolderAction={setDialog} onDropSource={moveTo} />}
-    <main className="tl-main" data-testid={dropFiles ? 'dropzone' : undefined}
+      onHome={home} onOpenFolder={openFolder} onSettings={() => navigate({ s: 'settings' })} onFolderAction={onFolderAction} onDropSource={moveTo} />}
+    <TitleBar />
+    <main className="tl-main" data-dir={moved.current.dir} data-testid={dropFiles ? 'dropzone' : undefined}
       onDragOver={dropFiles ? e => { if (isSourceDrag(e)) return; e.preventDefault(); setFileOver(true); } : undefined}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFileOver(false); }}
       onDrop={dropFiles ? e => { e.preventDefault(); setFileOver(false); if (isSourceDrag(e) || !shown) return; const files = Array.from(e.dataTransfer?.files ?? []); if (files.length) void importPaths(files.map(file => (file as File & { path?: string }).path ?? file.name)); } : undefined}>

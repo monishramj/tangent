@@ -15,6 +15,7 @@ export const actions = {
   closePanel: { label: 'Close panel / menu / quiz', group: 'Panels' },
   newFolder: { label: 'New folder', group: 'Library' },
   choosePdfs: { label: 'Choose files', group: 'Library' },
+  search: { label: 'Search', group: 'Library' },
   fullscreen: { label: 'Toggle fullscreen', group: 'App' },
   home: { label: 'Go Home / back', group: 'App' },
   settings: { label: 'Open Settings', group: 'App' },
@@ -29,7 +30,7 @@ export const defaultBindings: Record<ActionId, readonly string[]> = {
   seekBack5: ['j'], seekForward5: ['l'], speedDown: ['<'], speedUp: ['>'], captions: ['c'],
   ask: ['a'], transcript: ['t'], textbook: ['b'], checks: ['q'], closePanel: ['Escape'],
   zoomIn: ['Mod+=', 'Mod+Plus', 'Mod+Shift+Plus'], zoomOut: ['Mod+-'], zoomReset: ['Mod+0'],
-  newFolder: ['Mod+Shift+n'], choosePdfs: ['Mod+o'], fullscreen: ['f'], home: ['Mod+['], settings: ['Mod+,'], devPanel: ['Mod+Shift+d'],
+  newFolder: ['Mod+Shift+n'], choosePdfs: ['Mod+o'], search: ['Mod+f'], fullscreen: ['f'], home: ['Mod+['], settings: ['Mod+,'], devPanel: ['Mod+Shift+d'],
 };
 export const KEYBINDS_KEY = 'tangent.keybinds';
 export const KEYBINDS_CHANGED = 'tangent:keybinds-changed';
@@ -106,7 +107,7 @@ export function isTyping(target: EventTarget | null) {
   return target instanceof Element && !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]');
 }
 export function displayBinding(binding: string) {
-  const names: Record<string, string> = { Mod: isMac() ? 'Cmd' : 'Ctrl', Meta: 'Cmd', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', Plus: '+' };
+  const names: Record<string, string> = { '=': '+', '-': '−', Mod: isMac() ? 'Cmd' : 'Ctrl', Meta: 'Cmd', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'Esc', Plus: '+' };
   return binding.split('+').map(part => names[part] ?? (part.length === 1 ? part.toUpperCase() : part)).join(' + ');
 }
 export type KeybindHandlers = Partial<Record<ActionId, (event: KeyboardEvent) => void>>;

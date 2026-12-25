@@ -13,32 +13,29 @@ const base = { onOpen: vi.fn(), onQuiz: vi.fn(), isReady: () => true, complete: 
 
 it("says when there are no checks yet", () => {
   render(<Checks {...base} checkpoints={[]} status={{}} />);
-  expect(screen.getByText(/once the video's questions are ready/)).toBeTruthy();
+  expect(screen.getByText(/once they are ready/)).toBeTruthy();
 });
 
-it("groups checkpoints by scene in order with status and score; ready ones open, others are disabled", () => {
+it("lists every question in order with its status; ready ones open, others are disabled", () => {
   const onOpen = vi.fn();
   render(<Checks {...base} checkpoints={all} status={{ c1: "right", c2: "wrong", c3: "skipped" }} active="c2" onOpen={onOpen} isReady={c => c.afterScene < 2} />);
-  expect(screen.getAllByRole("heading").map(h => h.textContent)).toEqual(["After scene 1", "After scene 2", "After scene 3"]);
-  const first = within(screen.getByRole("region", { name: "After scene 1" })).getAllByRole("button");
-  expect(first.map(c => c.getAttribute("aria-label"))).toEqual(["Checkpoint 1: One? (right)", "Checkpoint 2: Two? (wrong)"]);
-  expect(first[1].getAttribute("aria-current")).toBe("true");
-  const later = screen.getByRole("button", { name: "Checkpoint 4: Four? (upcoming)" }) as HTMLButtonElement;
-  expect(later.disabled).toBe(true);
-  expect(later.textContent).toContain("Not generated yet");
-  expect(screen.getByLabelText("1 of 4 right")).toBeTruthy();
-  expect(screen.getByText("2 answered")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Checkpoint 3: Three? (skipped)" }));
+  const rows = within(screen.getByRole("list", { name: "Quiz questions" })).getAllByRole("button") as HTMLButtonElement[];
+  expect(rows.map(c => c.getAttribute("aria-label"))).toEqual(["Question 1: One? (right)", "Question 2: Two? (wrong)", "Question 3: Three? (skipped)", "Question 4: Four? (upcoming)"]);
+  expect(rows[1].getAttribute("aria-current")).toBe("true");
+  expect(rows[3].disabled).toBe(true);
+  expect(rows[3].textContent).toContain("Not ready yet");
+  fireEvent.click(rows[2]);
   expect(onOpen).toHaveBeenCalledWith(all[2]);
 });
 
-it("Take the quiz counts what is ready, and is disabled when nothing is", () => {
+it("counts what is ready, then what is right, and offers no quiz when nothing is ready", () => {
   const onQuiz = vi.fn();
   const { rerender } = render(<Checks {...base} onQuiz={onQuiz} checkpoints={all} status={{}} isReady={c => c.afterScene < 1} />);
-  const btn = screen.getByRole("button", { name: /Take the quiz/ });
-  expect(btn.textContent).toContain("2 of 4 ready");
-  fireEvent.click(btn);
+  expect(screen.getByText("2 of 4 ready")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Take the quiz" }));
   expect(onQuiz).toHaveBeenCalledTimes(1);
   rerender(<Checks {...base} onQuiz={onQuiz} checkpoints={all} status={{}} isReady={() => false} />);
-  expect((screen.getByRole("button", { name: /Take the quiz/ }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Take the quiz" }) as HTMLButtonElement).disabled).toBe(true);
+  rerender(<Checks {...base} checkpoints={all} status={{ c1: "right" }} complete />);
+  expect(screen.getByText("1 of 4 right")).toBeTruthy();
 });

@@ -1,3 +1,4 @@
+import TitleBar from "@/components/TitleBar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getChoice, setChoice, type ProviderName } from "@/llm/registry";
 import ProviderSelect from "./ProviderSelect";
@@ -48,6 +49,7 @@ export default function FirstLaunch({ check = runLaunchChecks, onContinue, headi
   const Title = heading, Page = heading === "h1" ? "main" : "div";
   return (
     <Page className={heading === "h1" ? "fixed inset-0 overflow-auto bg-bg" : "min-w-0"}>
+      {heading === "h1" && <TitleBar />}
       <div className={heading === "h1" ? "mx-auto flex max-w-xl flex-col gap-6 px-6 py-16" : "flex flex-col gap-4"}>
         <div>
           <Title className={heading === "h1" ? "round text-3xl font-bold" : "round text-base font-semibold"}>Before you start</Title>

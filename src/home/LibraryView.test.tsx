@@ -101,11 +101,11 @@ it('arrow keys inside a sidebar menu stay in the menu', () => {
   render(<Sidebar courses={[{ id: 'stat', name: 'STAT 350', emoji: '', folders: [] }]} active="home" onHome={vi.fn()} onOpenFolder={vi.fn()} onSettings={vi.fn()} onFolderAction={onFolderAction} onDropSource={vi.fn()} />);
   fireEvent.contextMenu(screen.getByRole('button', { name: /STAT 350/ }), { clientX: 10, clientY: 10 });
   const menu = screen.getByRole('menu');
-  expect(document.activeElement?.textContent).toBe('New folder');
+  expect(document.activeElement?.textContent).toBe('Edit course');
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
   expect(menu.contains(document.activeElement)).toBe(true);
   fireEvent.click(document.activeElement!);
-  expect(onFolderAction).toHaveBeenCalledWith({ kind: 'rename', folderId: 'stat' });
+  expect(onFolderAction).toHaveBeenCalledWith({ kind: 'create', parentId: 'stat' });
 });
 
 const video = (id: string, title: string, pdfPath: string, sectionId = id): VideoBundle =>

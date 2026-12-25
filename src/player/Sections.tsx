@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { PlayIcon } from "@hugeicons/core-free-icons";
+import Icon from "@/components/Icon";
+import ChalkCircle from "@/components/ChalkCircle";
 import { filmPicture } from "@/media/thumbs";
 import type { SceneEvent } from "@/pipeline/streamVideo";
 import { isSkip } from "./skipCard";
@@ -22,10 +25,12 @@ export default function Sections({ scenes, offsets, current, pictures, playing, 
       .then(url => { if (live) onPicture(next, url); }, () => { if (live) setFailed(f => [...f, next]); }), 120);
     return () => { live = false; clearTimeout(timer); };
   }, [next, scenes, onPicture]);
-  return <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-4">
-    <ol aria-label="Sections of this video">{scenes.map((s, i) => !isSkip(s) && <li key={s.sceneId}>
+  let n = 0;
+  return <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-4">
+    <ol aria-label="Sections of this video">{scenes.map((s, i) => !isSkip(s) && ++n && <li key={s.sceneId}>
       <button type="button" className="tl-lesson" aria-current={i === current || undefined} onClick={() => onOpen(i)}>
-        <span aria-hidden className="tl-thumb">{pictures[i] ? <img src={pictures[i]} alt="" draggable={false} /> : <span className="round text-lg font-semibold">{i + 1}</span>}</span>
+        <span aria-hidden className="tl-number">{i === current ? <ChalkCircle turn={i} tone="now" size={30}>{n}</ChalkCircle> : n}</span>
+        <span aria-hidden className="tl-thumb">{pictures[i] ? <img src={pictures[i]} alt="" draggable={false} /> : <Icon icon={PlayIcon} size={18} />}</span>
         <span><b>{sceneTitle(s)}</b><small>{clock(offsets[i] ?? 0)}</small></span></button></li>)}</ol>
     {making && <p className="px-2 pt-2 text-[13px] text-subtle">{making}</p>}
   </div>;

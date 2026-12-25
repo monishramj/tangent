@@ -66,6 +66,7 @@ Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-
 - Merged (2026-11-10, via `review/merge-all`): the audio fix, the Settings side panel + file-based secrets, PocketTTS replacing Kokoro, and the homepage dev design pages (`src/dev/home-design*`).
 
 ## Log
+- 2026-12-24 The system title bar is gone from the main window. The Mac keeps its three buttons over the page (`title_bar_style(Overlay)`); Windows and Linux have no frame and use the buttons in `components/TitleBar.tsx`, with the menu bar hidden there. CSS `--lights`, `--wbtn` and `--bar` keep room for them. The setup window keeps the system bar.
 - 2026-12-24 PDF page retry bypasses both native caches. Page rendering and the sidecar resolve a relinked source from the library, and ingest progress keeps the original identity.
 - 2026-12-24 App zoom is saved and applied with native webview zoom on the main window. Display preference actions and the App keybindings expose steps from 80% to 150%. The dock remains adjustable at the zoomed minimum window width.
 - 2026-12-24 Processes and files that survive trouble (`src-tauri/src/life.rs`). Quitting ends every child process group (AI calls, sidecars) before the app goes, waits for a running write, and refuses new ones. A second copy of the app closes itself and brings the first forward (`running.lock`, `running.port` in the app data).

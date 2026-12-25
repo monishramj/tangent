@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { Add01Icon, Home01Icon, PreferenceHorizontalIcon } from '@hugeicons/core-free-icons';
+import { Add01Icon, ArrowDown01Icon, Home01Icon, PreferenceHorizontalIcon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import TextField from '@/components/ui/TextField';
-import { arrowFocus, useContextMenu } from '@/components/ui/ContextMenu';
+import { arrowFocus, useContextMenu, type MenuItem } from '@/components/ui/ContextMenu';
 import { plainError } from '../plainError';
 import logo from '../../assets/tangent-icon.png';
 import type { Job } from '../pipeline/jobs';
 import { jobLabel } from './VideoList';
+import type { CourseEdit } from './courseControls';
 import { CourseDrawing, courseDrawing, drawingLabel, drawings, Stickman, type Drawing } from './drawings';
 
 /** dataTransfer type for a PDF row dragged onto a course or folder. */
@@ -14,12 +15,20 @@ export const SOURCE_DRAG = 'application/x-tangent-source';
 export const isSourceDrag = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes(SOURCE_DRAG);
 
 /** `emoji` holds the chosen drawing; courses made before drawings still have an emoji there. */
-export type CourseNode = { id: string; name: string; emoji: string; folders: { id: string; name: string }[] };
+export type CourseNode = { id: string; name: string; emoji: string; pinned?: boolean; hidden?: boolean; folders: { id: string; name: string }[] };
 /** The book being read right now, for the stickman in the sidebar. */
 export type ReadingNow = { name: string; label: string; onOpen: () => void };
 /** What the user can do with a video that is being made, waiting or paused. */
 export type JobAction = 'open' | 'stop' | 'resume' | 'startAgain' | 'remove';
-export type FolderAction = { kind: 'create'; parentId: string | null } | { kind: 'rename' | 'delete'; folderId: string };
+export type FolderAction = { kind: 'create'; parentId: string | null } | { kind: 'edit' | 'rename' | 'delete'; folderId: string } | { kind: 'pin' | 'hide'; folderId: string; on: boolean };
+/** What can be done with a course, wherever it is shown. */
+export const courseMenu = (c: { id: string; pinned?: boolean; hidden?: boolean }, act: (action: FolderAction) => void): MenuItem[] => [
+  { label: 'Edit course', onSelect: () => act({ kind: 'edit', folderId: c.id }) },
+  { label: 'New folder', onSelect: () => act({ kind: 'create', parentId: c.id }) },
+  { label: c.pinned ? 'Unpin' : 'Pin to the top', onSelect: () => act({ kind: 'pin', folderId: c.id, on: !c.pinned }) },
+  { label: c.hidden ? 'Show again' : 'Hide', onSelect: () => act({ kind: 'hide', folderId: c.id, on: !c.hidden }) }, 'separator',
+  { label: 'Delete course…', danger: true, onSelect: () => act({ kind: 'delete', folderId: c.id }) },
+];
 type Mutation = void | Promise<void>;
 
 /** Drop-target props for anything a PDF row can be dragged onto. */
@@ -42,28 +51,34 @@ export function Sidebar({ courses, active, reading, jobs = [], loading, onJob = 
   const drop = useSourceDrop(onDropSource);
   const current = (key: string) => active === key ? 'page' as const : undefined;
   const making = jobs.find(j => j.state === 'making');
-  return <nav className="tl-sidebar" aria-label="Library" onKeyDown={e => arrowFocus(e, '.tl-side-item')}>
+  const [open, setOpen] = useState(false);
+  const holds = (c: CourseNode) => active === c.id || c.folders.some(f => f.id === active);
+  const pinned = courses.filter(c => c.pinned && !c.hidden), plain = courses.filter(c => !c.pinned && !c.hidden), hidden = courses.filter(c => c.hidden);
+  const showHidden = open || hidden.some(holds);
+  const course = (c: CourseNode) => ({ 'aria-current': current(c.id), onClick: () => onOpenFolder(c.id), ...drop(c.id, c.id),
+    onContextMenu: (e: React.MouseEvent) => show(e, `${c.name} actions`, courseMenu(c, onFolderAction)) });
+  const folders = (c: CourseNode) => c.folders.length > 0 && <ul>{c.folders.map(f => <li key={f.id}>
+    <button className="tl-side-item tl-side-sub" aria-current={current(f.id)} onClick={() => onOpenFolder(f.id)} {...drop(f.id, f.id)}
+      onContextMenu={e => show(e, `${f.name} actions`, [
+        { label: 'Rename folder', onSelect: () => onFolderAction({ kind: 'rename', folderId: f.id }) }, 'separator',
+        { label: 'Delete folder…', danger: true, onSelect: () => onFolderAction({ kind: 'delete', folderId: f.id }) },
+      ])}>
+      <span className="tl-side-name">{f.name}</span>
+    </button></li>)}</ul>;
+  const list = (some: CourseNode[]) => <ul className="tl-side-tree">{some.map(c => <li key={c.id}>
+    <button className="tl-side-item" {...course(c)}><CourseDrawing drawing={courseDrawing(c.name, c.emoji)} /><span className="tl-side-name">{c.name}</span></button>
+    {folders(c)}</li>)}</ul>;
+  const openPin = pinned.find(holds);
+  return <nav className="tl-sidebar" aria-label="Library" onKeyDown={e => arrowFocus(e, '.tl-side-item, .tl-pin')}>
     <div className="tl-side-brand"><img src={logo} alt="" />tangent</div>
     <button className="tl-side-item" aria-current={current('home')} onClick={onHome} {...drop('home', null)}><Icon icon={Home01Icon} size={19} /><span className="tl-side-name">Home</span></button>
+    {pinned.length > 0 && <ul className="tl-pins" aria-label="Pinned courses">{pinned.map(c => <li key={c.id}>
+      <button className="tl-pin" title={c.name} {...course(c)}><CourseDrawing drawing={courseDrawing(c.name, c.emoji)} size={25} stroke={2.5} /><span>{c.name}</span></button></li>)}</ul>}
+    {openPin && folders(openPin)}
     <div className="tl-side-label"><h2>Courses</h2><button className="tl-side-add" aria-label="New course" title="New course" onClick={() => onFolderAction({ kind: 'create', parentId: null })}><Icon icon={Add01Icon} size={18} /></button></div>
-    {courses.length ? <ul className="tl-side-tree">{courses.map(c => <li key={c.id}>
-      <button className="tl-side-item" aria-current={current(c.id)} onClick={() => onOpenFolder(c.id)} {...drop(c.id, c.id)}
-        onContextMenu={e => show(e, `${c.name} actions`, [
-          { label: 'New folder', onSelect: () => onFolderAction({ kind: 'create', parentId: c.id }) },
-          { label: 'Rename course', onSelect: () => onFolderAction({ kind: 'rename', folderId: c.id }) }, 'separator',
-          { label: 'Delete course…', danger: true, onSelect: () => onFolderAction({ kind: 'delete', folderId: c.id }) },
-        ])}>
-        <CourseDrawing drawing={courseDrawing(c.name, c.emoji)} /><span className="tl-side-name">{c.name}</span>
-      </button>
-      {c.folders.length > 0 && <ul>{c.folders.map(f => <li key={f.id}>
-        <button className="tl-side-item tl-side-sub" aria-current={current(f.id)} onClick={() => onOpenFolder(f.id)} {...drop(f.id, f.id)}
-          onContextMenu={e => show(e, `${f.name} actions`, [
-            { label: 'Rename folder', onSelect: () => onFolderAction({ kind: 'rename', folderId: f.id }) }, 'separator',
-            { label: 'Delete folder…', danger: true, onSelect: () => onFolderAction({ kind: 'delete', folderId: f.id }) },
-          ])}>
-          <span className="tl-side-name">{f.name}</span>
-        </button></li>)}</ul>}
-    </li>)}</ul> : !loading && <p className="tl-side-empty">No courses yet. Add one for each class.</p>}
+    {plain.length ? list(plain) : !loading && !courses.length && <p className="tl-side-empty">No courses yet. Add one for each class.</p>}
+    {hidden.length > 0 && <><button className="tl-side-item tl-side-hidden" aria-label={`Hidden courses, ${hidden.length}`} aria-expanded={showHidden} onClick={() => setOpen(!showHidden)}><Icon icon={ArrowDown01Icon} size={17} /><span className="tl-side-name">Hidden</span><span>{hidden.length}</span></button>
+      {showHidden && list(hidden)}</>}
     <div className="tl-side-foot">
       {jobs.length > 0 && <ul className="tl-side-jobs" aria-label="Videos being made">{[...(making ? [making] : []), ...jobs.filter(j => j !== making)].map(j => <li key={j.id}>
         <button className="tl-side-reading" onClick={() => onJob('open', j.id)}>{j === making && <Stickman height={44} view="load" />}<span><b>{j.title}</b>{j.state === 'paused' && j.reason || jobLabel(j)}</span></button>
@@ -86,19 +101,22 @@ export function PageHead({ icon, crumbs = [], title, meta, children }: { icon?: 
     <h1>{title}</h1>{meta && <p>{meta}</p>}</div>{children}</header>;
 }
 
-/** New / rename / delete for courses and folders, as one modal sheet. */
-export function FolderDialog({ action, name: current = '', isCourse, onCreate, onRename, onDelete, onClose }: {
-  action: FolderAction; name?: string; isCourse: boolean;
-  onCreate: (name: string, emoji: string) => Mutation; onRename: (name: string) => Mutation; onDelete: () => Mutation; onClose: () => void;
+/** New, edit, rename and delete for courses and folders, as one modal sheet. */
+export function FolderDialog({ action, folder, isCourse, onCreate, onEdit, onDelete, onClose }: {
+  action: Extract<FolderAction, { kind: 'create' | 'edit' | 'rename' | 'delete' }>; folder?: { name: string; emoji: string; pinned?: boolean; hidden?: boolean }; isCourse: boolean;
+  onCreate: (name: string, emoji: string) => Mutation; onEdit: (edit: CourseEdit & { name: string }) => Mutation; onDelete: () => Mutation; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [name, setName] = useState(action.kind === 'rename' ? current : '');
-  const [drawing, setDrawing] = useState<Drawing | null>(null); // null follows the name
+  const create = action.kind === 'create', edit = action.kind === 'edit', current = folder?.name ?? '';
+  const [name, setName] = useState(create ? '' : current);
+  const [picked, setPicked] = useState<Drawing | null>(edit ? courseDrawing(current, folder?.emoji) : null); // null follows the name
+  const [pinned, setPinned] = useState(!!folder?.pinned), [hidden, setHidden] = useState(!!folder?.hidden);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { const d = dialog.current!; if (typeof d.showModal === 'function') { if (!d.open) d.showModal(); } else d.setAttribute('open', ''); }, []);
   const noun = isCourse ? 'course' : 'folder', Noun = isCourse ? 'Course' : 'Folder';
-  const title = action.kind === 'create' ? `Create ${noun}` : action.kind === 'rename' ? `Rename ${noun}` : `Delete ${noun}`;
+  const title = `${{ create: 'Create', edit: 'Edit', rename: 'Rename', delete: 'Delete' }[action.kind]} ${noun}`;
+  const drawing = picked ?? courseDrawing(name);
   const run = async (work: () => Mutation) => {
     setBusy(true); setError('');
     try { await work(); onClose(); } catch (e) { setError(plainError(e)); } finally { setBusy(false); }
@@ -108,12 +126,15 @@ export function FolderDialog({ action, name: current = '', isCourse, onCreate, o
     {action.kind === 'delete' ? <><p>Delete “{current}”? {isCourse ? 'Its folders go too. Every PDF in it moves to Home.' : 'Its PDFs move up to the course.'} Videos stay with their PDFs.</p>
       {error && <p className="tl-error" role="alert">{error}</p>}
       <div className="tl-form-actions"><button className="tl-primary" disabled={busy} onClick={() => void run(onDelete)}>{title}</button><button className="tl-text-button" disabled={busy} onClick={onClose}>Cancel</button></div></>
-      : <form onSubmit={e => { e.preventDefault(); if (name.trim()) void run(() => action.kind === 'create' ? onCreate(name.trim(), drawing ?? courseDrawing(name)) : onRename(name.trim())); }}>
+      : <form onSubmit={e => { e.preventDefault(); if (name.trim()) void run(() => create ? onCreate(name.trim(), drawing) : onEdit({ name: name.trim(), ...(edit && { emoji: drawing, pinned, hidden }) })); }}>
         <label>{Noun} name<TextField autoFocus required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder={isCourse ? 'e.g. STAT 350' : 'e.g. Exam 2'} /></label>
-        {action.kind === 'create' && isCourse && <fieldset className="tl-draw-pick"><legend>Drawing</legend>{drawings.map(d => <label key={d} title={drawingLabel(d)}>
-          <input type="radio" name="course-drawing" aria-label={drawingLabel(d)} checked={(drawing ?? courseDrawing(name)) === d} onChange={() => setDrawing(d)} /><CourseDrawing drawing={d} size={24} stroke={2.4} /></label>)}</fieldset>}
+        {(create || edit) && isCourse && <fieldset className="tl-draw-pick"><legend>Drawing</legend>{drawings.map(d => <label key={d} title={drawingLabel(d)}>
+          <input type="radio" name="course-drawing" aria-label={drawingLabel(d)} checked={drawing === d} onChange={() => setPicked(d)} /><CourseDrawing drawing={d} size={24} stroke={2.4} /></label>)}</fieldset>}
+        {edit && <div>
+          <label className="tl-setting-row"><span>Pin to the top</span><input type="checkbox" role="switch" className="tl-switch" checked={pinned} onChange={e => setPinned(e.target.checked)} /></label>
+          <label className="tl-setting-row"><span>Hide this course<small>It moves to “Hidden” in the sidebar. Nothing is deleted.</small></span><input type="checkbox" role="switch" aria-label="Hide this course" className="tl-switch" checked={hidden} onChange={e => setHidden(e.target.checked)} /></label></div>}
         {error && <p className="tl-error" role="alert">{error}</p>}
-        <div className="tl-form-actions"><button className="tl-primary" disabled={busy || !name.trim()}>{action.kind === 'create' ? title : 'Save name'}</button><button type="button" className="tl-text-button" disabled={busy} onClick={onClose}>Cancel</button></div>
+        <div className="tl-form-actions"><button className="tl-primary" disabled={busy || !name.trim()}>{create ? title : 'Save'}</button><button type="button" className="tl-text-button" disabled={busy} onClick={onClose}>Cancel</button></div>
       </form>}
   </dialog>;
 }

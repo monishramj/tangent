@@ -22,7 +22,7 @@ export default function Menu({ label, menuLabel = label, trigger, children, open
   }, [open, change, form]);
   return <div ref={root} className="ui-menu" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) change(false); }} onKeyDown={e => {
     if (e.key === 'Escape' && open) { e.preventDefault(); change(false); button.current?.focus(); }
-    if ((e.target as HTMLElement).tagName === 'SELECT') return;
+    if ((e.target as HTMLElement).matches('select, input')) return;
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
       e.preventDefault(); change(true);
       requestAnimationFrame(() => {
@@ -38,7 +38,7 @@ export default function Menu({ label, menuLabel = label, trigger, children, open
   }}>
     <button ref={button} type="button" aria-label={label} aria-haspopup={form ? "dialog" : "menu"} aria-expanded={open} aria-controls={id} className={`ui-menu-trigger ${triggerClassName}`} onClick={() => change(!open)}>{trigger}</button>
     {open && <div id={id} role={form ? "dialog" : "menu"} aria-label={menuLabel} className={`ui-menu-content ${above ? 'ui-menu-above' : ''}`} onClick={e => {
-      if ((e.target as HTMLElement).closest('[role="menuitem"], [role="menuitemradio"]')) { change(false); button.current?.focus(); }
+      if ((e.target as HTMLElement).closest('[role="menuitem"]:not([data-keep]), [role="menuitemradio"]:not([data-keep])')) { change(false); button.current?.focus(); }
     }}>{children}</div>}
   </div>;
 }
