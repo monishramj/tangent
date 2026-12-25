@@ -479,7 +479,9 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         // Only the board and its buttons are seen; the page leaves the rest of the window clear.
         WebviewWindowBuilder::new(app, "bootstrap", WebviewUrl::App("setup.html".into())).title("Set up Tangent")
             .inner_size(BOARD.width, BOARD.height).center().resizable(false).maximizable(false)
-            .decorations(false).transparent(true).shadow(false).accept_first_mouse(true).build()?;
+            .decorations(false).transparent(true).shadow(false).accept_first_mouse(true)
+            // It has to notice the end of the download under other windows too.
+            .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled).build()?;
     } else {
         open_main(app)?;
     }
