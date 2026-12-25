@@ -1,5 +1,5 @@
 // Dev check: the real app on made-up books and videos, without Tauri, models or network.
-// ?route=home|empty|course|long|new|folder|source|settings|watch, and &reading for a file being read.
+// ?route=home|empty|course|long|new|folder|source|settings|watch|ending, &reading for a file being read, &os=mac|win|linux for the window buttons.
 import { createRoot } from 'react-dom/client';
 import App from '../App';
 import { markChecksPassed } from '../firstLaunch/checks';
@@ -21,7 +21,9 @@ import derivTiming from '../../packages/motion/src/film/fixtures/deriv-timing.js
 import derivTex from '../../packages/motion/src/film/fixtures/deriv-tex.json';
 import '../index.css';
 
-const query = new URLSearchParams(location.search), at = query.get('route') ?? 'home', reading = query.has('reading');
+const query = new URLSearchParams(location.search), os = query.get('os');
+if (os) Object.defineProperty(navigator, 'platform', { value: { mac: 'MacIntel', win: 'Win32', linux: 'Linux x86_64' }[os] });
+const at = query.get('route') ?? 'home', reading = query.has('reading');
 const films = {
   cache: { sheet: cacheSheet, art: cacheArt, timing: cacheTiming, tex: {} }, vax: { sheet: vaxSheet, art: vaxArt, timing: vaxTiming, tex: {} },
   deriv: { sheet: derivSheet, art: derivArt, timing: derivTiming, tex: derivTex },
@@ -64,12 +66,19 @@ const videos = [
   { ...makeVideo('b4', 'Cell structure', 'biology', 'c4', 'vax', 9, 5, 0, 30), scenes: [{ ...stored(films.vax, 300), film: undefined }], complete: false },
 ];
 
+// A short video with five parts and a quiz, for the player's own screens.
+const ask = (i: number, prompt: string, choices: string[] | undefined, answer: string) => ({ id: `q${i}`, afterScene: i, kind: choices ? 'mcq' as const : 'short' as const, prompt, choices, answer, explanation: 'The slope between two points settles on one number as they move together.', source: 'generated' as const });
+const tour = { ...makeVideo('tour', 'Slopes in five parts', 'calculus', 'c3s4', 'deriv', 34, 1), scenes: ['A ball rolls down a hill', 'Average speed', 'Closer and closer', 'The slope at one point', 'Why it matters'].map((title, i) => ({ ...stored({ ...films.deriv, title }, 12), sceneId: `scene-${i + 1}` })),
+  checkpoints: [ask(0, 'What does the steepness of the curve tell you?', ['How fast the ball moves', 'How heavy the ball is', 'How long the hill is'], 'How fast the ball moves'), ask(2, 'In your own words, why do we move the two points closer together?', undefined, 'So the average becomes the slope at one point.'),
+    ask(3, 'Which of these is the slope at a point?', ['The limit of the average slopes as the gap shrinks to zero', 'The average of every slope on the curve, from the first point to the last', 'The height of the curve at that point', 'The length of the curve between the two points'], 'The limit of the average slopes as the gap shrinks to zero')] };
+videos.push(tour as VideoBundle);
+
 const none = at === 'empty';
 const flat = (items: SectionIR[]): SectionIR[] => items.flatMap(s => [s, ...flat(s.children)]);
 const store = memoryJsonStore(none ? {} : {
   library: { folders: [
-    { id: 'calc', name: 'Calculus I', emoji: '', openedAt: 1 }, { id: 'calc-hw', name: 'Homework', emoji: '', openedAt: 1, parentId: 'calc' }, { id: 'arch', name: 'Computer Architecture', emoji: '', openedAt: 1 },
-    { id: 'bio', name: 'Immunology', emoji: '', openedAt: 1 }, { id: 'lin', name: 'Linear Algebra', emoji: '', openedAt: 1 },
+    { id: 'calc', name: 'Calculus I', emoji: '', openedAt: 1 }, { id: 'calc-hw', name: 'Homework', emoji: '', openedAt: 1, parentId: 'calc' }, { id: 'arch', name: 'Computer Architecture', emoji: '', openedAt: 1, pinned: true },
+    { id: 'bio', name: 'Immunology', emoji: '', openedAt: 1, pinned: true }, { id: 'lin', name: 'Linear Algebra', emoji: '', openedAt: 1 }, { id: 'old', name: 'Chemistry 101', emoji: 'flask', openedAt: 0, hidden: true },
   ], sources },
   ...Object.fromEntries(Object.entries(books).flatMap(([k, ir]) => {
     const id = sourceFor(path(k as keyof typeof names)).id, sections = flat(ir!.sections);
@@ -100,5 +109,5 @@ markChecksPassed();
 const source = (k: keyof typeof names) => sourceFor(path(k)).id;
 const routes: Record<string, LibraryRoute> = { course: { s: 'folder', folderId: 'calc' }, short: { s: 'folder', folderId: 'arch' }, long: { s: 'folder', folderId: 'bio' }, new: { s: 'folder', folderId: 'lin' }, folder: { s: 'folder', folderId: 'calc-hw' }, source: { s: 'source', sourceId: source('calculus') }, settings: { s: 'settings' } };
 createRoot(document.getElementById('root')!).render(<App store={store} videoStore={fakeVideoStore(none ? [] : videos)} provider={{ complete: async () => '{}' }}
-  initial={routes[at === 'watch' ? 'course' : at] ?? { s: 'home' }} />);
+  initial={at === 'ending' ? { s: 'watch', video: tour as VideoBundle, back: { s: 'folder', folderId: 'calc' } } : routes[at === 'watch' ? 'course' : at] ?? { s: 'home' }} />);
 if (at === 'watch') setTimeout(() => document.querySelector<HTMLElement>('[title="The derivative as a function"]')?.click(), 1500);

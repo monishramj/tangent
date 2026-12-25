@@ -25,6 +25,7 @@ Step 21 addresses the ledger below. Windows CI on that PR is the confirmation; t
 - Fixture setup uses macOS paths that Windows cannot convert to file URIs: `test_real_fixture.py::{test_glyphs_stripped, test_unnumbered_headings_nest_under_numbered, test_solution_folds_into_exercise, test_section_text_includes_descendants, test_section_text_rpc}` (5 errors).
 
 ## Log
+- 2026-12-24 `src/dev/home-ui-check.html` can show the window buttons of each system (`?os=mac|win|linux`) and a short video with a quiz and an end (`?route=ending`).
 - 2026-12-24 Two tests that depended on timing now wait: "opening a queued PDF shares the background job" (`Home.test.tsx`) and the second-copy test in `life.rs`.
 
 ### 2026-11-16 — PR #33: Windows secret ACE count

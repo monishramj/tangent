@@ -155,15 +155,16 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
 .ui-menu-content select { display:block;width:100%;margin-top:8px; }
 
 }
+.ui-menu-content button:focus-visible { outline:0; }
 .ui-field:focus-visible { outline:none;border-color:var(--focus); }
 .ui-menu-heading { display:block;font-size:11px;color:var(--fg-subtle);padding:6px 12px 2px; }
 .ui-menu-rule { display:block;height:1px;background:var(--line);margin:6px 4px; }
 
 /* The window's top edge. The app reaches it: room is kept for the Mac's own buttons (left) or ours (right). */
-:root { --zoom:1;--lights:0px;--wbtn:0px;--bar:44px; }
-:root[data-os=mac]:not([data-fullscreen]) { --lights:calc(84px / var(--zoom)); }
-:root[data-os=windows]:not([data-fullscreen]) { --wbtn:138px; }
-:root[data-os=linux]:not([data-fullscreen]) { --wbtn:112px; }
+:root { --zoom:1;--lights:0px;--wbtn:0px;--wtop:0px;--bar:44px; }
+:root[data-os=mac]:not([data-fullscreen]) { --lights:calc(78px / var(--zoom)); }
+:root[data-os=windows]:not([data-fullscreen]) { --wbtn:138px;--wtop:34px; }
+:root[data-os=linux]:not([data-fullscreen]) { --wbtn:112px;--wtop:34px; }
 :root[data-fullscreen] .wb { display:none; }
 .wb { display:flex;height:100%;color:var(--fg-muted); }
 .wb button { display:grid;place-items:center;width:46px;height:40px;transition:background-color .12s; } .wb button:hover { background:#ffffff1f;color:#fff; } .wb button:active { background:#ffffff14; }
@@ -176,7 +177,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
 .pl-top:not([data-panel]) { padding-right:calc(8px + var(--wbtn)); }
 .pl-pill { display:flex;align-items:center;gap:2px;flex:none;height:44px;padding:0 4px;border-radius:22px;background:#1f2023d9;box-shadow:inset 0 0 0 1px #ffffff14; }
 .pl-pill-title { flex:0 1 auto;min-width:0;padding-left:max(4px,calc(var(--lights) - 8px));padding-right:18px; } .pl-pill h1 { font-size:14.5px;line-height:44px;font-weight:600;pointer-events:none; }
-.pl-window { position:absolute;top:0;right:0;z-index:25; } .pl-window .wb { overflow:hidden;border-radius:0 0 0 12px;background:#1f2023d9; } [data-os=linux] .pl-window .wb { background:none; }
+.pl-window { position:absolute;top:0;right:0;z-index:25; } .pl-window .wb { overflow:hidden;border-radius:0 0 0 12px;background:#1f2023d9; } :is(.pl-window[data-panel],[data-os=linux] .pl-window) .wb { background:none; }
 
 /* Films leave their bottom tenth free for captions, so that part may sit behind them and the picture gets bigger. */
 .player-frame { --h:max(0px, 100cqh - var(--player-controls) - var(--caption-band));width:min(100cqw, var(--h) * 16 / 9); }
@@ -204,8 +205,8 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
 
 /* Numbers in a chalk circle. */
 .chalk-circle { position:relative;flex:none;display:grid;place-items:center;font-size:14px;font-weight:650;line-height:1; } .chalk-circle>span { position:relative;display:grid;place-items:center; }
-.chalk-circle svg { position:absolute;inset:0;width:100%;height:100%;overflow:visible;stroke:#a3a29d;stroke-width:2.6;stroke-linecap:round; }
-.chalk-circle[data-tone=full] { color:var(--bg); } .chalk-circle[data-tone=full] svg { stroke:var(--fg);fill:var(--fg); } .chalk-circle[data-tone=now] { color:#fff; } .chalk-circle[data-tone=now] svg { stroke:var(--orange);stroke-width:3; }
+.chalk-circle>svg { position:absolute;inset:0;width:100%;height:100%;overflow:visible;stroke:#a3a29d;stroke-width:2.6;stroke-linecap:round; }
+.chalk-circle[data-tone=full] { color:var(--bg); } .chalk-circle[data-tone=full]>svg { stroke:var(--fg);fill:var(--fg); } .chalk-circle[data-tone=now] { color:#fff; } .chalk-circle[data-tone=now]>svg { stroke:var(--orange);stroke-width:3; }
 .pl-question { display:flex;gap:13px;width:100%;padding:10px 10px 12px 8px;border-radius:14px;text-align:left;color:var(--fg-muted);font-size:14.5px;line-height:1.42; } .pl-question>span:last-child { min-width:0;padding-top:5px;overflow-wrap:anywhere; } .pl-question small { display:block;color:var(--fg-subtle);font-size:13px; }
 .pl-question:hover:not(:disabled) { background:var(--surface-2);color:#fff; } .pl-question[aria-current] { color:#fff;font-weight:600; } .pl-question:disabled { opacity:.55; }
 
@@ -221,3 +222,5 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
 .ui-menu-content { animation:rise .14s ease-out; } dialog[open] { animation:rise .18s cubic-bezier(.2,.8,.2,1); } dialog[open]::backdrop { animation:fade-in .18s ease-out; }
 @layer base { button { transition:background-color .12s,color .12s,border-color .12s,scale .12s; } }
 button:active:not(:disabled,.tl-cover,.tl-file-open,[role=menuitem],[role=menuitemradio],.ui-size *) { scale:.97; }
+.pl-actions .tl-primary:focus-visible { outline-color:#ffffff80;outline-offset:2px; }
+@container (max-width:560px) { .pl-choices { grid-template-columns:1fr;gap:9px; } .pl-choices button { flex-direction:row;align-items:center;min-height:54px;padding:10px 16px;font-size:15.5px; } }
