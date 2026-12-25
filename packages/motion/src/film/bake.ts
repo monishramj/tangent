@@ -154,7 +154,7 @@ export function createBaker(
       reservedPixels + pixels > 100_000_000 ||
       jobs.length >= 1800
     ) {
-      problems.push("chalk raster limit: " + key.slice(0, 100));
+      problems.push(`chalk raster limit: ${key.slice(0, 100)} (${width}×${height}, ${reservedPixels + pixels} pixels)`);
       return raster;
     }
     reservedPixels += pixels;
@@ -177,6 +177,7 @@ export function createBaker(
         };
         image.onload = async () => {
           const scratch = document.createElement("canvas");
+          let keepCanvas = false;
           try {
             scratch.width = width;
             scratch.height = height;
@@ -187,13 +188,15 @@ export function createBaker(
               ?.createImageBitmap?.(scratch)
               .catch(() => undefined);
             if (destroyed) bitmap?.close();
-            else
-              (highlight ? raster.highlighted : raster.normal)[variant] =
-                bitmap ?? scratch;
+            else {
+              keepCanvas = !bitmap;
+              (highlight ? raster.highlighted : raster.normal)[variant] = bitmap ?? scratch;
+            }
           } catch {
             if (!destroyed)
               problems.push("could not draw " + key.slice(0, 100));
           } finally {
+            if (!keepCanvas) scratch.width = scratch.height = 0;
             stop();
           }
         };
@@ -283,8 +286,11 @@ export function createBaker(
     measuringSvg.remove();
     for (const stop of cancel) stop();
     for (const raster of bank.values()) {
-      for (const image of [...raster.normal, ...raster.highlighted])
-        if (image && "close" in image) image.close();
+      for (const image of [...raster.normal, ...raster.highlighted]) {
+        if (!image) continue;
+        if ("close" in image) image.close();
+        else if ("width" in image) image.width = image.height = 0;
+      }
       raster.normal.length = raster.highlighted.length = 0;
     }
     bank.clear();
