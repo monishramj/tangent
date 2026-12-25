@@ -20,7 +20,10 @@ export default function Menu({ label, menuLabel = label, trigger, children, open
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [open, change, form]);
-  return <div ref={root} className="ui-menu" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) change(false); }} onKeyDown={e => {
+  return <div ref={root} className="ui-menu" onBlur={e => {
+    // Safari's engine gives a clicked button no focus, so "focus went nowhere" is not leaving. A click outside is caught above.
+    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) change(false);
+  }} onKeyDown={e => {
     if (e.key === 'Escape' && open) { e.preventDefault(); change(false); button.current?.focus(); }
     if ((e.target as HTMLElement).matches('select, input')) return;
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {

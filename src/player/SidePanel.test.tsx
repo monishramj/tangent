@@ -72,7 +72,7 @@ it("hides Resume on earlier tutor messages", () => {
   expect(screen.getAllByRole("button", { name: /Resume/ })).toHaveLength(1);
 });
 
-const tabNames = () => screen.getAllByRole("tab").map(t => t.textContent);
+const tabNames = () => screen.getAllByRole("tab").map(t => t.getAttribute("aria-label"));
 it("shows only the tabs it has content for; tabs switch; close button closes", () => {
   setup();
   expect(tabNames()).toEqual(["Chat"]);
@@ -80,6 +80,7 @@ it("shows only the tabs it has content for; tabs switch; close button closes", (
   const p = setup({ sections: <p>the parts</p>, checks: <p>checks list</p>, textbook: <div>PDF pages</div>, tab: "sections" });
   expect(tabNames()).toEqual(["Quiz", "Chat", "Textbook", "Sections"]);
   expect(screen.getByText("the parts")).toBeTruthy();
+  expect(screen.getAllByRole("tab").map(t => t.textContent)).toEqual(["", "", "", "Sections"]); // only the open one says its name
   fireEvent.click(screen.getByRole("tab", { name: "Textbook" }));
   expect(p.onTab).toHaveBeenCalledWith("textbook");
   fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
