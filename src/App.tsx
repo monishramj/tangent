@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
+import { flushSync } from "react-dom";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { PdfRelinkContext, type FindPdf } from "./home/pdfRecovery";
 import { stepPreference, uiZoom, useStepPreference } from "./displayPreferences";
@@ -27,9 +28,20 @@ type Screen =
   | { s: "making"; id: string; back?: LibraryRoute }
   | { s: "watch"; video: VideoBundle; /** Seconds: open at one of its parts. */ at?: number; back?: LibraryRoute };
 
+const inPlayer = (screen: Screen) => screen.s === "watch" || screen.s === "making";
+
 export default function App({ provider, store = tauriJsonStore, videoStore = tauriVideoStore, initial = { s: "home" } }: { provider?: LLMProvider; store?: JsonStore; videoStore?: VideoStore; initial?: Screen }) {
   const [ready, setReady] = useState(checksPassed);
-  const [screen, setScreen] = useState<Screen>(initial);
+  const [screen, show] = useState<Screen>(initial);
+  const at = useRef(screen);
+  /** Into and out of a video the lights go down and up (::view-transition in index.css); an engine without that just switches. */
+  const setScreen = useCallback((next: SetStateAction<Screen>) => {
+    const from = at.current;
+    at.current = typeof next === "function" ? next(from) : next;
+    if (inPlayer(from) === inPlayer(at.current) || !document.startViewTransition) return show(at.current);
+    // The engine calls this a moment later: show what is wanted by then. It rejects when it skips the animation (hidden window), after switching anyway.
+    document.startViewTransition(() => flushSync(() => show(at.current))).ready.catch(() => {});
+  }, []);
   const courseName = useRef<CourseName>(null);
   const pdfRelink = useRef<FindPdf>(null);
   const findPdf: FindPdf = (path, retry) => pdfRelink.current?.(path, retry) ??
@@ -40,7 +52,7 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
   // Videos are made by the app: no screen owns them, and closing one stops nothing.
   const [jobs] = useState(() => videoJobs({ store, videoStore, provider }));
   useEffect(() => { void jobs.load().catch(e => devlog(`jobs: not loaded: ${String(e)}`)); }, [jobs]);
-  const inLibrary = screen.s !== 'watch' && screen.s !== 'making';
+  const inLibrary = !inPlayer(screen);
   const libraryRoute = inLibrary ? screen : screen.back ?? { s: 'home' as const };
   const zoom = useStepPreference(uiZoom);
   useWindowFrame(zoom);

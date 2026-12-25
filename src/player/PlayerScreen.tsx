@@ -569,7 +569,7 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
       // Content moving under a stationary cursor must not count as user activity.
       if (!previous || previous.x !== e.clientX || previous.y !== e.clientY) poke();
     }} onPointerDown={e => { lastPointer.current = { x: e.clientX, y: e.clientY }; poke(); }}
-      onWheelCapture={poke} onTouchMoveCapture={poke} className={`page-in relative flex h-screen overflow-clip bg-bg ${chrome ? "" : "cursor-none"}`}>
+      onWheelCapture={poke} onTouchMoveCapture={poke} className={`relative flex h-screen overflow-clip bg-bg ${chrome ? "" : "cursor-none"}`}>
       {/* Video column: the 16:9 box letterboxed in it; header and controls pinned to the column's top/bottom (the window's),
           not the video's. The side panel docks beside the column at lg+, floats over it below. */}
       <div className="relative min-w-0 flex-1 [container-type:size] [--player-controls:4.5rem]" style={captionLayout(captionPx, cc)}>
