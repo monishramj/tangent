@@ -119,10 +119,11 @@ export default function LibraryView(props: LibraryViewProps) {
   if (scope.kind === 'home') return <div className="tl-page">
     <HomePage {...props} alert={alert} loadingView={loading} fileRows={fileRows} actions={actions}
       courses={folders.length > 0 && <section className="tl-section"><h2>Recent courses</h2><ul className="tl-folders" aria-label="Recent courses" onKeyDown={e => arrowFocus(e, '.tl-folder')}>{folders.slice(0, 4).map(c => {
-        const inside = videos.filter(v => props.appearances?.get(v.source.pdfPath)?.course?.id === c.id), made = inside.length;
-        return <li key={c.id}><button className="tl-folder tl-tint" style={colorStyle(c.color)} onClick={() => props.onOpenFolder(c.id)} onContextMenu={e => show(e, `${c.name} actions`, courseMenu(c, props.onFolderAction))} {...drop(c.id, c.id)}>
-          <span className="tl-folder-back" />{inside.slice(0, 3).map(v => <span key={v.id} className="tl-folder-peek" aria-hidden><VideoThumb video={v} bar={false} drawing={courseDrawing(c.name, c.emoji)} /></span>)}
-          <span className="tl-folder-front"><CourseDrawing drawing={courseDrawing(c.name, c.emoji)} size={30} stroke={2.5} /><span className="tl-row-text"><strong>{c.name}</strong><small>{c.count} {c.count === 1 ? 'file' : 'files'}{made > 0 && `, ${made} ${made === 1 ? 'video' : 'videos'}`}</small></span>{c.pinned && <Icon icon="pin" size={15} />}</span></button></li>; })}</ul></section>} />
+        const made = videos.filter(v => props.appearances?.get(v.source.pdfPath)?.course?.id === c.id).length;
+        return <li key={c.id}><button className="tl-folder tl-tint" title={c.name} style={colorStyle(c.color)} onClick={() => props.onOpenFolder(c.id)} onContextMenu={e => show(e, `${c.name} actions`, courseMenu(c, props.onFolderAction))} {...drop(c.id, c.id)}>
+          <span className="tl-folder-back"><svg viewBox="0 0 112 15" fill="currentColor" aria-hidden="true"><path d="M0 15V13Q0 0 13 0H76C92 0 92 14 108 14H112V15Z" /></svg></span>
+          <span className="tl-folder-card"><CourseDrawing drawing={courseDrawing(c.name, c.emoji)} size={40} stroke={2.4} /></span>
+          <span className="tl-folder-front"><span className="tl-row-text"><strong>{c.name}</strong><small>{c.count} {c.count === 1 ? 'file' : 'files'}{made > 0 && `, ${made} ${made === 1 ? 'video' : 'videos'}`}</small></span>{c.pinned && <Icon icon="pin" size={15} />}</span></button></li>; })}</ul></section>} />
     {menu}
   </div>;
 

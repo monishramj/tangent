@@ -73,7 +73,7 @@ export function Sidebar({ courses, active, reading, jobs = [], loading, onJob = 
     <div className="tl-side-brand"><img src={logo} alt="" />tangent</div>
     <button className="tl-side-item" aria-current={current('home')} onClick={onHome} {...drop('home', null)}><Icon icon="home" size={19} /><span className="tl-side-name">Home</span></button>
     {pinned.length > 0 && <ul className="tl-pins" aria-label="Pinned courses">{pinned.map(c => <li key={c.id}>
-      <button className="tl-pin tl-tint" title={c.name} {...course(c)}><CourseDrawing drawing={courseDrawing(c.name, c.emoji)} size={25} stroke={2.5} /><span>{c.name}</span></button></li>)}</ul>}
+      <button className="tl-pin tl-tint" title={c.name} {...course(c)}><CourseDrawing drawing={courseDrawing(c.name, c.emoji)} size={20} stroke={3} /><span>{c.name}</span></button></li>)}</ul>}
     {openPin && folders(openPin)}
     <div className="tl-side-label"><h2>Courses</h2><button className="tl-side-add" aria-label="New course" title="New course" onClick={() => onFolderAction({ kind: 'create', parentId: null })}><Icon icon="plus" size={18} /></button></div>
     {plain.length ? list(plain) : !loading && !courses.length && <p className="tl-side-empty">No courses yet. Add one for each class.</p>}

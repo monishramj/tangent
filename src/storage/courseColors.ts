@@ -16,9 +16,9 @@ export function colorCourses<T extends { parentId?: string | null; color?: strin
   });
 }
 const onBlack = (hex: string, part: number) => `rgb(${[1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * part)).join(' ')})`;
-/** Sets --c, the course's colour, and its dark shades (used by .tl-tint) for everything inside. */
+/** Sets --c, the course's colour, its dark shades and its see-through one for glass (used by .tl-tint) for everything inside. */
 export const colorStyle = (color?: string) => {
   if (!known(color)) return;
   const c = COURSE_COLORS[color][1];
-  return { '--c': c, '--c1': onBlack(c, .19), '--c2': onBlack(c, .29), '--c3': onBlack(c, .44) } as React.CSSProperties;
+  return { '--c': c, '--c1': onBlack(c, .19), '--c2': onBlack(c, .29), '--c3': onBlack(c, .44), '--cg': onBlack(c, .24).replace(')', ' / .5)') } as React.CSSProperties;
 };
