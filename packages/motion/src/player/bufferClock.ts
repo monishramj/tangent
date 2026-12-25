@@ -44,10 +44,21 @@ export class BufferClock extends EventTarget {
   private startedAt = 0; // ctx time when the current source started
   private pos = 0; // buffer position at startedAt (or while stopped)
 
-  constructor(load: Promise<AudioBuffer>, private ctx: Ctx) {
+  private loading = false;
+
+  /** A function loads the sound only once it is `near`: decoded narration is big, and a long video has a hundred scenes. */
+  constructor(private load: Promise<AudioBuffer> | (() => Promise<AudioBuffer>), private ctx: Ctx) {
     super();
-    load.then(b => { this.buffer = b; this.readyState = 4; this.dispatchEvent(new Event("canplay")); },
-      e => { this.error = e instanceof Error ? e : new Error(String(e)); this.dispatchEvent(new Event("error")); });
+    if (typeof load !== "function") this.near(true);
+  }
+  near(on: boolean) {
+    if (on && !this.buffer && !this.loading) {
+      this.loading = true;
+      (typeof this.load === "function" ? this.load() : this.load).then(b => { this.loading = false; this.buffer = b; this.readyState = 4; this.dispatchEvent(new Event("canplay")); },
+        e => { this.loading = false; this.error = e instanceof Error ? e : new Error(String(e)); this.dispatchEvent(new Event("error")); });
+    } else if (!on && this.buffer && !this.src && typeof this.load === "function") {
+      this.buffer = null; this.readyState = 0; this.stretched.clear();
+    }
   }
 
   /** Like <audio>: stopped at the end. Setting currentTime to/past the end keeps it ended, or SceneQueue's boundary() would replay the scene. */
@@ -118,6 +129,6 @@ export class BufferClock extends EventTarget {
 }
 
 export function bufferClock(url: string, ctx: Ctx = sharedCtx()) {
-  const load = fetch(url).then(r => { if (!r.ok) throw new Error(`audio ${r.status}`); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b));
+  const load = () => fetch(url).then(r => { if (!r.ok) throw new Error(`audio ${r.status}`); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b));
   return new BufferClock(load, ctx);
 }

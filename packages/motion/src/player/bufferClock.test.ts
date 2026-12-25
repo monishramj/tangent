@@ -120,3 +120,17 @@ it("a retired context is closed and replaced on the next gesture", () => {
     expect(made[0].close).toHaveBeenCalledTimes(1);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it("loads its sound only when it is near, and lets it go again", async () => {
+  const { ctx } = fakeCtx(), load = vi.fn(() => Promise.resolve({ duration: 10 } as AudioBuffer)), clock = new BufferClock(load, ctx);
+  expect(load).not.toHaveBeenCalled();
+  clock.near(true); clock.near(true);
+  await Promise.resolve();
+  expect([load.mock.calls.length, clock.readyState]).toEqual([1, 4]);
+  clock.currentTime = 3; clock.play(); clock.near(false);
+  expect(clock.readyState).toBe(4); // playing: kept
+  clock.pause(); clock.near(false);
+  expect([clock.readyState, clock.currentTime]).toEqual([0, 3]);
+  clock.near(true); await Promise.resolve();
+  expect([load.mock.calls.length, clock.readyState]).toEqual([2, 4]);
+});

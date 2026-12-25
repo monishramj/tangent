@@ -47,20 +47,28 @@ export function createDraw(
   accent: string,
 ) {
   let variant = 0;
+  const missing = new Set<Raster>();
+  /** The chalk variant of this moment; the first one stands in for those still to be made. */
+  const picture = (raster: Raster): Raster["normal"][number] | undefined => {
+    if (!raster.normal[0]) missing.add(raster);
+    return raster.normal[variant] ?? raster.normal[0];
+  };
   const drawRaster = (raster: Raster, highlight: number) => {
-    const alpha = ctx.globalAlpha;
-    if (raster.normal[variant])
+    const alpha = ctx.globalAlpha,
+      image = picture(raster),
+      lit = raster.highlighted[variant] ?? raster.highlighted[0];
+    if (image)
       ctx.drawImage(
-        raster.normal[variant],
+        image,
         raster.x,
         raster.y,
         raster.w,
         raster.h,
       );
-    if (highlight > 0 && raster.highlighted[variant]) {
+    if (highlight > 0 && lit) {
       ctx.globalAlpha = alpha * highlight;
       ctx.drawImage(
-        raster.highlighted[variant],
+        lit,
         raster.x,
         raster.y,
         raster.w,
@@ -289,7 +297,7 @@ export function createDraw(
   ) {
     ctx.font = `700 ${size}px ${FONT}`;
     const letters = Array.from(text),
-      ready = letters.every((letter) => !letter.trim() || chars[letter + size]?.normal[0]),
+      ready = letters.filter((letter) => letter.trim() && !(chars[letter + size] && picture(chars[letter + size]))).length === 0,
       { at, width, drop } = ready ? layout(text, size) : { at: [], width: 0, drop: 0 };
     ctx.textAlign = alignment;
     ctx.textBaseline = "middle";
@@ -387,7 +395,7 @@ export function createDraw(
         ctx.globalAlpha *= cl(w * 2 - 1);
         ctx.setLineDash([]);
       }
-      if (g.raster?.normal[variant]) drawRaster(g.raster, k);
+      if (g.raster && picture(g.raster)) drawRaster(g.raster, k);
       else if (g.c === "bar") {
         // A fraction bar is far wider than high, so it is drawn as a chalk stroke at its real size.
         ctx.restore();
@@ -748,7 +756,7 @@ export function createDraw(
       if (state.reveal >= 0.999) drawRaster(item.raster, highlight);
       else {
         const raster = item.raster,
-          image = raster.normal[variant];
+          image = picture(raster);
         if (image) {
           maskCanvas.width = image.width;
           maskCanvas.height = image.height;
@@ -788,8 +796,8 @@ export function createDraw(
         drawRaster(raster, highlight);
       } else
         for (const [image, alpha] of [
-          [raster.normal[variant], 1],
-          [raster.highlighted[variant], highlight],
+          [picture(raster), 1],
+          [raster.highlighted[variant] ?? raster.highlighted[0], highlight],
         ] as const) {
           if (!image || alpha <= 0) continue;
           ctx.globalAlpha = cl(state.opacity) * alpha;
@@ -917,6 +925,13 @@ export function createDraw(
   }
   return {
     draw,
+    /** What a frame asked for before it had a picture. */
+    missing,
+    /** Find out what the frame at this time needs. */
+    probe(time: number) {
+      missing.clear();
+      draw(time);
+    },
     destroy() {
       maskCanvas.width = maskCanvas.height = 0;
     },

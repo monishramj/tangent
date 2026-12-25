@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from "react";
-import { MASCOT_ART, mountFilm, parseFilm, parseFilmArt, type MountedFilm, type VisibleFilmItem } from "@motion/film";
+import { MASCOT_ART, mountFilm, parseFilm, parseFilmArt, type MountedFilm, type Pace, type VisibleFilmItem } from "@motion/film";
 import type { Annotation } from "@motion/annotations";
 import { parseTarget } from "@motion/dsl/schema";
 import { subscribeKnobs } from "../devmode/knobs";
@@ -8,6 +8,10 @@ import { autoVideoWidth, videoQualityAttempts, type VideoQuality, type VideoQual
 import type { FilmScene } from "./types";
 
 const RESIZE_MS = 180;
+/** Every second refresh of a usual screen: enough for the camera's slow drift, and all that a slow computer can keep up with evenly. */
+const HALF_MS = 28;
+/** Average time between the player's frames, and until when this computer counts as too slow for every one of them. */
+let lag = 16, lastCall = 0, slowUntil = 0;
 const PNG_PREFIX = "data:image/png;base64,";
 
 type Props = {
@@ -19,11 +23,15 @@ type Props = {
   visibleRef?: RefObject<((t: number) => VisibleFilmItem[]) | null>;
   isPlaying?: () => boolean;
   hidden?: boolean;
+  /** Seen before and kept for going back: nothing more is drawn for it. */
+  keep?: boolean;
   quality?: VideoQuality;
   onQuality?: (status: VideoQualityStatus) => void;
   onPresented?: () => void;
   /** True once there is a picture to show, also while hidden; false when it is taken down. */
   onReady?: (ready: boolean) => void;
+  /** Every picture of the current scene is done, so the next one may be prepared. */
+  onSettled?: () => void;
   onError?: (error: unknown) => void;
 };
 
@@ -105,14 +113,14 @@ export default function FilmStage(props: Props) {
     let request: { width: number; quality: VideoQuality } | undefined;
     let disposed = false;
     let failedWhileHidden = false;
+    let settled = false;
     let lastDraw = -Infinity;
     let drawnTime: number | undefined;
     let requested = latest.current.drawRef ? latest.current.timeRef?.current ?? 0 : 0;
     let annotations: Annotation[] = [];
-    let trailing: ReturnType<typeof setTimeout> | undefined;
+    let sharper: ReturnType<typeof setInterval> | undefined;
     let resize: ReturnType<typeof setTimeout> | undefined;
 
-    const cancelTrailing = () => { clearTimeout(trailing); trailing = undefined; };
     const paintFrame = ({ canvas, mounted }: Frame) => {
       mounted.draw(requested);
       if (annotations.length) drawAnnotations(canvas, annotations, mounted.visible(requested));
@@ -120,15 +128,21 @@ export default function FilmStage(props: Props) {
       lastDraw = performance.now();
     };
     const paint = (force = false) => {
-      cancelTrailing();
       if (!front || (!force && drawnTime === requested)) return;
       paintFrame(front);
     };
     const draw = (t: number) => {
       requested = t;
-      const remaining = frameMs() - (performance.now() - lastDraw);
-      if (!front || !latest.current.isPlaying?.() || remaining <= 0) paint();
-      else trailing ??= setTimeout(() => paint(), remaining);
+      if (!front) return;
+      if (latest.current.isPlaying?.()) {
+        // In step with the screen, never on a timer in between: uneven frames look worse than fewer.
+        const now = performance.now();
+        lag = lag * .9 + Math.min(100, now - lastCall) * .1;
+        lastCall = now;
+        if (lag > 24 && now > slowUntil) { slowUntil = now + 60_000; lag = 16; }
+        if (now - lastDraw < (now < slowUntil || !front.mounted.moving(t) ? Math.max(HALF_MS, frameMs()) : frameMs())) return;
+      }
+      paint();
     };
     const snapshot = async (maxW = 1280) => {
       if (!front) return null;
@@ -154,12 +168,15 @@ export default function FilmStage(props: Props) {
     const activate = () => {
       requested = latest.current.timeRef?.current ?? requested;
       paint();
-      if (front) present(front);
+      if (front) { present(front); if (settled) latest.current.onSettled?.(); }
       else if (failedWhileHidden) { request = undefined; void fit(); }
     };
     const release = (canvas?: HTMLCanvasElement) => {
       if (canvas) canvas.width = canvas.height = 0;
     };
+    /** The scene on screen first; beside a playing film only as much as fits between its frames. */
+    const pace = (): Pace => latest.current.keep ? "wait"
+      : latest.current.isPlaying?.() && (front || !latest.current.drawRef) ? "gentle" : "full";
     const fit = async () => {
       const quality = latest.current.quality ?? "Auto";
       const cssWidth = box.getBoundingClientRect().width;
@@ -169,8 +186,9 @@ export default function FilmStage(props: Props) {
       if (cssWidth <= 0 || width < 1 || (request?.quality === quality &&
         (quality !== "Auto" || Math.abs(width / request.width - 1) <= 0.15))) return;
       const thisRequest = request = { quality, width };
+      settled = false;
       // Keep just the last screen image while freeing its raster bank before the new bake.
-      cancelTrailing();
+      clearInterval(sharper);
       pending?.mounted.destroy();
       release(pending?.canvas);
       front?.mounted.destroy();
@@ -192,13 +210,12 @@ export default function FilmStage(props: Props) {
               ...(quality !== attempt.quality ? { notice: `Using ${attempt.quality === "Auto" ? "a lower quality" : attempt.quality}. This video could not draw at ${quality}.` } : {}),
             },
             mounted: mountFilm(canvas, sheet, art, film.timing, film.tex, {
-              ...JSON.parse(look), ...(quality !== "Auto" ? { strictRasters: true } : {}),
+              ...JSON.parse(look), live: { pace, at: () => requested }, ...(quality !== "Auto" ? { strictRasters: true } : {}),
             }),
           };
           pending = candidate;
-          await candidate.mounted.ready;
+          await candidate.mounted.usable;
           if (disposed || request !== thisRequest) return;
-          cancelTrailing();
           paintFrame(candidate);
           release(box.querySelector("canvas") ?? undefined);
           box.replaceChildren(canvas);
@@ -206,12 +223,21 @@ export default function FilmStage(props: Props) {
           pending = undefined;
           latest.current.onReady?.(true);
           if (latest.current.drawRef) present(candidate);
+          // Paused, nothing else would show what is drawn later.
+          sharper = setInterval(() => { if (latest.current.drawRef && !latest.current.isPlaying?.()) paint(true); }, 200);
+          await candidate.mounted.ready;
+          if (disposed || request !== thisRequest) return;
+          clearInterval(sharper);
+          settled = true;
+          if (latest.current.drawRef) { if (!latest.current.isPlaying?.()) paint(true); latest.current.onSettled?.(); }
           return;
         } catch (failure) {
           if (disposed || request !== thisRequest) return;
+          clearInterval(sharper);
           pending?.mounted.destroy();
+          if (front) { front.mounted.destroy(); front = undefined; } // its picture stays until the next try is there
+          else release(canvas);
           pending = undefined;
-          release(canvas);
           error = failure;
         }
       }
@@ -221,7 +247,6 @@ export default function FilmStage(props: Props) {
     controls.current = {
       draw, snapshot, activate, fit,
       deactivate() {
-        cancelTrailing();
         if (annotations.length) drawnTime = undefined;
         annotations = [];
       },
@@ -240,7 +265,7 @@ export default function FilmStage(props: Props) {
       latest.current.onReady?.(false);
       observer.disconnect();
       clearTimeout(resize);
-      cancelTrailing();
+      clearInterval(sharper);
       pending?.mounted.destroy();
       front?.mounted.destroy();
       release(pending?.canvas);

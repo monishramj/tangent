@@ -22,6 +22,18 @@ describe("Player", () => {
     audio.currentTime = 1.6; frame();
     expect(render.mock.calls.map((c) => c[0])).toEqual([1.5, 1.6]);
   });
+  it("runs evenly over an audio clock that moves in steps, and follows a jump at once", () => {
+    let now = 0; const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { audio, frame, render, p } = setup(100);
+    p.play();
+    for (let i = 0; i < 240; i++) { now += 1000 / 60; audio.currentTime = Math.floor(now / 21.3) * .0213; frame(); }
+    const steps = render.mock.calls.slice(60).map(([t], i, all) => i ? t - all[i - 1][0] : 1 / 60);
+    expect(Math.max(...steps) - Math.min(...steps)).toBeLessThan(.005);
+    expect(render.mock.lastCall?.[0]).toBeCloseTo(audio.currentTime, 1);
+    audio.currentTime = 50; now += 16; frame();
+    expect(render.mock.lastCall?.[0]).toBe(50);
+    clock.mockRestore();
+  });
   it("pause stops the loop and the audio", () => {
     const { audio, cbs, p } = setup();
     p.play(); p.pause();

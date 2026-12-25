@@ -22,12 +22,19 @@ export class Player {
   get time() { return this.o.audio.currentTime; }
   get playing() { return this.h !== null; }
 
-  private sample = { audio: -1, at: 0 };
-  /** WKWebView updates currentTime coarsely; between updates, extrapolate (capped) so motion doesn't judder. Audio stays the clock. */
+  private last: { t: number; at: number; audio: number; heard: number } | null = null;
+  /** The audio clock moves in uneven steps (20 ms in Chromium, more in WKWebView), which shows as judder. Time runs evenly here and
+   *  is pulled a tenth of the way to the audio every frame; a real jump is followed at once. Audio stays the clock. */
   private smooth() {
-    const audio = this.time, now = performance.now();
-    if (audio !== this.sample.audio) { this.sample = { audio, at: now }; return audio; }
-    return Math.min(this.o.timeline.totalSec, audio + Math.min(.25 * this.rate, (now - this.sample.at) / 1000 * this.rate));
+    const audio = this.time, now = performance.now(), last = this.last;
+    let t = audio, heard = now;
+    if (last) {
+      if (audio === last.audio) heard = last.heard;
+      const even = last.t + (now - heard > 250 ? 0 : (now - last.at) / 1000 * this.rate), off = audio - even;
+      if (off < .08 && off > -.3) t = Math.max(last.t, even + off * .1);
+    }
+    this.last = { t, at: now, audio, heard };
+    return audio >= this.o.timeline.totalSec ? audio : Math.min(t, this.o.timeline.totalSec);
   }
   private tick = () => {
     const t = this.smooth();
@@ -42,8 +49,9 @@ export class Player {
     this.o.audio.play();
     this.h = this.raf(this.tick);
   }
-  pause() { this.cancel(); this.o.audio.pause(); this.sample.audio = -1; }
+  pause() { this.cancel(); this.o.audio.pause(); this.last = null; }
   seek(t: number) {
+    this.last = null;
     this.o.audio.currentTime = Math.min(Math.max(t, 0), this.o.timeline.totalSec);
     if (this.h === null) this.o.render(this.time); // paused: draw once; playing: next frame does
   }

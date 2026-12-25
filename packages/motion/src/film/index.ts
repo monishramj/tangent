@@ -7,7 +7,7 @@ import {
   type FilmArt,
 } from "./art";
 import { activeMorph, auditFilm, boundsAt, hold, type Bounds } from "./audit";
-import { ACCENT, createBaker, emptyRaster } from "./bake";
+import { ACCENT, afterFrame, createBaker, emptyRaster, type Pace } from "./bake";
 import { createDraw, FONT, SMALL_WORDS } from "./draw";
 import { fillNumbers } from "./math";
 import { mathFn } from "./mathExpr";
@@ -24,7 +24,7 @@ import type {
 } from "./state";
 import { prepareFilmTex, type FilmEquation, type FilmTex } from "./tex";
 
-export { ACCENT } from "./bake";
+export { ACCENT, type Pace } from "./bake";
 export { default as MASCOT_ART } from "./mascot.svg.txt?raw";
 export { parseFilm, type Film, type FilmItem, type FilmStep } from "./parse";
 export { parseFilmArt, type FilmArt } from "./art";
@@ -47,11 +47,18 @@ export interface FilmMountOptions {
   shimmer?: number;
   /** The one colour that marks what to watch. */
   accent?: string;
+  /** For a film on screen: what is seen at `at` is drawn first (`usable`), the rest follows at this pace. */
+  live?: { pace: () => Pace; at: () => number };
 }
 export type VisibleFilmItem = { id: string; type: string; state?: string; box: Bounds };
 
 export interface MountedFilm {
+  /** Every picture is there. */
   ready: Promise<void>;
+  /** The frame that is asked for can be drawn. */
+  usable: Promise<void>;
+  /** Something moves at this time; otherwise there is only the slow drift of the camera. */
+  moving(time: number): boolean;
   draw(time: number): void;
   destroy(): void;
   audit(step?: number): string[];
@@ -257,6 +264,7 @@ export function mountFilm(
   function setUp(item: LiveItem, outlines: FilmTex): void {
     const group = document.createElementNS(SVG_NS, "g");
     baker.measuringSvg.append(group);
+    baker.forItem(item);
     const highlight = lit.has(item.id);
     const suffix = highlight ? "+" : "";
     try {
@@ -412,6 +420,8 @@ export function mountFilm(
     }
   }
 
+  let nowUsable!: () => void;
+  const drawn = new Promise<void>((resolve) => { nowUsable = resolve; });
   const ready = (async () => {
     try {
       const outlines =
@@ -433,8 +443,11 @@ export function mountFilm(
       };
       for (const item of [...items].sort(
         (a, b) => (dependencies[a.kind] ?? 0) - (dependencies[b.kind] ?? 0),
-      ))
+      )) {
+        if (options.live?.pace() === "gentle") await afterFrame();
+        if (destroyed) return;
         setUp(item, outlines);
+      }
       const rasterLimit = options.strictRasters && problems.find(p => p.startsWith("chalk raster limit:"));
       if (rasterLimit) throw new Error(rasterLimit);
       for (const layer of Object.values(layers))
@@ -461,7 +474,9 @@ export function mountFilm(
         reducedMotion ? 0 : (options.shimmer ?? 4),
         options.accent ?? ACCENT,
       );
-      if (!options.measureOnly) await baker.finish();
+      if (!options.measureOnly) await baker.finish(options.live && { ...options.live, missing: renderer.missing, probe: renderer.probe }, () => {
+        if (!options.strictRasters || !problems.some(p => p.startsWith("could not draw "))) nowUsable();
+      });
       if (options.strictRasters && problems.some(p => p.startsWith("could not draw "))) {
         throw new Error("A film image could not be drawn at this size.");
       }
@@ -470,8 +485,18 @@ export function mountFilm(
     }
   })();
 
+  const usable = Promise.race([drawn, ready]);
+  usable.catch(() => {}); // whoever waits for `ready` hears about it
+
   return {
     ready,
+    usable,
+    moving(time) {
+      if (!motion) return false;
+      const since = (at: number, lasts: number) => time >= at && time - at < lasts;
+      return motion.cam.some((cue) => since(cue.at, 1.25)) || items.some((item) =>
+        item.events.some((event) => since(event.at, event.verb === "slide" || event.verb === "move" ? 4 : 1.6)));
+    },
     problems,
     draw(time) {
       if (!destroyed && Number.isFinite(time))

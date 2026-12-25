@@ -771,7 +771,7 @@ it("keeps the generating remainder static and dim under reduced motion", async (
 }`);
 });
 
-it("preloads the next film, holds the old canvas through a cut, and sends the new frame to the tutor", async () => {
+it("preloads the next film, holds the old canvas through a cut, keeps it for going back, and sends the new frame to the tutor", async () => {
   const width = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 800 } as DOMRect);
   const ctx = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as never);
   const image = vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,FILMFRAME");
@@ -781,7 +781,7 @@ it("preloads the next film, holds the old canvas through a cut, and sends the ne
     const ready = new Promise<void>(r => { resolve = r; });
     const engine = { resolve, draw: vi.fn(), destroy: vi.fn() };
     engines.push(engine);
-    return { ...engine, ready, problems: [], audit: () => [], pose: () => undefined,
+    return { ...engine, ready, usable: ready, moving: () => true, problems: [], audit: () => [], pose: () => undefined,
       cameraAt: () => ({ x: 800, y: 450, z: 1 }),
       visible: () => [{ id: "dot", type: "dot", state: "lit", box: [500, 300, 540, 340] }],
     };
@@ -805,16 +805,19 @@ it("preloads the next film, holds the old canvas through a cut, and sends the ne
     seekTo(next + 0.5);
     expect(outgoing?.isConnected).toBe(true);
     expect(outgoing?.parentElement?.style.visibility).toBe("");
-    expect(engines[0].draw.mock.calls).toEqual([[0]]);
+    expect(engines[0].draw.mock.calls.every(([t]) => t === 0)).toBe(true);
     await act(async () => engines[1].resolve());
-    expect(outgoing?.isConnected).toBe(false);
-    expect(engines[0].destroy).toHaveBeenCalledOnce();
+    expect(outgoing?.parentElement?.style.visibility).toBe("hidden");
     expect(engines[1].draw).toHaveBeenLastCalledWith(expect.closeTo(0.5, 1));
     expect(stage).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Chat" }));
     await ask("What is that?");
     expect(s.complete.mock.calls[0][0]).toContain("dot (dot): lit");
     expect(s.complete.mock.calls[0][1]).toEqual({ images: ["FILMFRAME"] });
+    seekTo(0.5); // back to a scene that was seen: still drawn, no waiting
+    expect(outgoing?.parentElement?.style.visibility).toBe("");
+    expect(engines[0].draw).toHaveBeenLastCalledWith(expect.closeTo(0.5, 1));
+    expect(engines).toHaveLength(2);
     seekTo(2 * next + 0.5);
     expect(stage).toHaveBeenLastCalledWith(expect.objectContaining({ previous: undefined }));
   } finally {
@@ -899,7 +902,7 @@ it("the narration waits until the film has a picture to show", async () => {
   const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 790 } as DOMRect);
   let drawn = () => {};
   vi.mocked(mountFilm).mockImplementation(() => ({
-    ready: new Promise<void>(r => { drawn = r; }), draw: vi.fn(), destroy: vi.fn(), problems: [], audit: () => [], pose: () => undefined,
+    ready: Promise.resolve(), usable: new Promise<void>(r => { drawn = r; }), moving: () => true, draw: vi.fn(), destroy: vi.fn(), problems: [], audit: () => [], pose: () => undefined,
     cameraAt: () => ({ x: 800, y: 450, z: 1 }), visible: () => [],
   }));
   try {
@@ -918,7 +921,7 @@ it("the narration waits until the film has a picture to show", async () => {
 it("keeps the same playing audio and clock when film quality changes, and hides the option on Pixi", async () => {
   const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 790 } as DOMRect);
   vi.mocked(mountFilm).mockImplementation(() => ({
-    ready: Promise.resolve(), draw: vi.fn(), destroy: vi.fn(), problems: [], audit: () => [], pose: () => undefined,
+    ready: Promise.resolve(), usable: Promise.resolve(), moving: () => true, draw: vi.fn(), destroy: vi.fn(), problems: [], audit: () => [], pose: () => undefined,
     cameraAt: () => ({ x: 800, y: 450, z: 1 }), visible: () => [],
   }));
   try {
