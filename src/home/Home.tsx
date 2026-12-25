@@ -9,6 +9,7 @@ import LibraryView, { type LibraryScope, type MoveTarget } from './LibraryView';
 import { FolderDialog, Sidebar, isSourceDrag, type CourseNode, type FolderAction, type JobAction } from './Shell';
 import { JobsShown } from './VideoList';
 import { sourceOf, videoJobs, type VideoJobs } from '../pipeline/jobs';
+import { courseActions, hiddenSourcePaths, pinnedFirst } from './courseControls';
 import { courseDrawing } from './drawings';
 import { forgetThumb, prepareThumbs } from '../media/thumbs';
 import Settings from './Settings';
@@ -191,11 +192,13 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   };
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { numeric: true });
   const countIn = (ids: Set<string>) => library.sources.filter(s => s.folderId && ids.has(s.folderId)).length;
-  const courses = library.folders.filter(f => !f.parentId).sort(byName).map(c => ({
-    id: c.id, name: c.name, emoji: c.emoji,
+  const courses = library.folders.filter(f => !f.parentId).sort((a, b) => pinnedFirst(a, b) || byName(a, b)).map(c => ({
+    ...c,
     folders: library.folders.filter(f => f.parentId === c.id).sort(byName).map(f => ({ id: f.id, name: f.name, count: countIn(new Set([f.id])) })),
   })) satisfies CourseNode[];
-  const moveTargets: MoveTarget[] = [{ id: null, name: 'Home (no course)' }, ...courses.flatMap(c => [{ id: c.id, name: c.name }, ...c.folders.map(f => ({ id: f.id, name: f.name, indent: true }))])];
+  const shownCourses = courses.filter(c => !c.hidden);
+  const hiddenPaths = useMemo(() => hiddenSourcePaths(library), [library]);
+  const moveTargets: MoveTarget[] = [{ id: null, name: 'Home (no course)' }, ...shownCourses.flatMap(c => [{ id: c.id, name: c.name }, ...c.folders.map(f => ({ id: f.id, name: f.name, indent: true }))])];
   const videoCounts = videos.reduce((m, v) => m.set(v.source.pdfPath, (m.get(v.source.pdfPath) ?? 0) + 1), new Map<string, number>());
   const known = new Set(library.folders.map(f => f.id));
   const contentOf = (sourceId: string) => uploads.find(u => u.path === library.sources.find(s => s.id === sourceId)?.pdfPath)?.value;
@@ -218,6 +221,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   const scopeIds = folder ? scopeOf(library, folder.id) : null;
   const inScope = (s: { folderId?: string | null }) => scopeIds ? !!s.folderId && scopeIds.has(s.folderId) : !s.folderId || !known.has(s.folderId);
   const pendingSources = library.sources.filter(s => {
+    if (!folder && hiddenPaths.has(s.pdfPath)) return false;
     const item = uploads.find(u => u.path === s.pdfPath);
     return item ? isPreparing(item) || item.status === 'failed' : !held.includes(s.pdfPath); // a new file is queued a moment after it is added
   });
@@ -229,7 +233,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       const id = appearances.get(v.source.pdfPath)?.course?.id;
       if (id) used.set(id, Math.max(used.get(id) ?? 0, v.createdAt, readWatchProgress(v.id)?.updatedAt ?? 0));
     }
-    return courses.map(c => ({ id: c.id, name: c.name, emoji: c.emoji, count: countIn(scopeOf(library, c.id)) })).sort((x, y) => used.get(y.id)! - used.get(x.id)!);
+    return shownCourses.map(c => ({ ...c, count: countIn(scopeOf(library, c.id)) })).sort((x, y) => pinnedFirst(x, y) || used.get(y.id)! - used.get(x.id)!);
   };
   const inFolder = useMemo(() => folder ? allStudy.filter(inScope) : allStudy, [allStudy, folder?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const folderVideos = useMemo(() => recentVideos(videos, folder ? new Set(inFolder.map(s => s.pdfPath)) : undefined), [videos, inFolder]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -265,10 +269,10 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       onGenerate={(ids, detail) => { void (async () => { await startPicks([{ sourceId: source.id, sectionIds: ids }], detail); })().catch(e => setError(`Couldn't make the video. ${plainError(e)}`)); }} />
     : <LibraryView scope={scope}
       folders={scope.kind === 'course' ? courses.find(c => c.id === scope.id)?.folders : scope.kind === 'home' ? recentCourses() : undefined}
-      appearances={appearances} pendingSources={pendingSources} studySources={inFolder}
+      appearances={appearances} pendingSources={pendingSources} studySources={folder ? inFolder : inFolder.filter(s => !hiddenPaths.has(s.pdfPath))}
       sources={library.sources.filter(s => folder ? s.folderId === folder.id : inScope(s))}
       onChooseSections={(id, sectionId) => { setError(''); navigate({ s: 'source', sourceId: id, folderId: folder?.id, seedSelection: sectionId ? [sectionId] : [] }); }}
-      videos={folderVideos} videoCounts={videoCounts} moveTargets={moveTargets}
+      videos={folder ? folderVideos : folderVideos.filter(v => !hiddenPaths.has(v.source.pdfPath))} videoCounts={videoCounts} moveTargets={moveTargets}
       onOpenFolder={openFolder} onOpenSource={id => { setError(''); navigate({ s: 'source', sourceId: id, folderId: folder?.id }); }}
       onOpenVideo={v => void openVideo(v)} onDeleteVideo={removeVideo}
       onAddFiles={choose} onFolderAction={setDialog}
@@ -287,14 +291,14 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
         await update(current => { const next = addFolder(current, name, emoji, dialog.kind === 'create' ? dialog.parentId : null); id = next.folders[next.folders.length - 1].id; return next; });
         openFolder(id);
       }}
-      onRename={name => update(current => ({ ...current, folders: current.folders.map(f => f.id === dialogFolder?.id ? { ...f, name } : f) }))}
+      onRename={name => dialogFolder && !dialogFolder.parentId ? courseActions(update).rename(dialogFolder.id, name) : update(current => ({ ...current, folders: current.folders.map(f => f.id === dialogFolder?.id ? { ...f, name } : f) }))}
       onDelete={async () => {
         const gone = dialogFolder!;
         await update(current => deleteFolder(current, gone.id));
         if (folder && (folder.id === gone.id || folder.parentId === gone.id)) { if (gone.parentId) openFolder(gone.parentId); else home(); }
       }} />}
-    {route.s !== 'settings' && <Sidebar courses={courses} loading={!shown} active={folder ? folder.id : 'home'}
-      reading={reading && readingSource ? { name: readingSource.name, label: reading.progress?.label ?? preparationLabel(reading), onOpen: () => navigate({ s: 'source', sourceId: readingSource.id }) } : undefined} jobs={making} onJob={onJob}
+    {route.s !== 'settings' && <Sidebar courses={shownCourses} loading={!shown} active={folder ? folder.id : 'home'}
+      reading={reading && readingSource && !hiddenPaths.has(readingSource.pdfPath) ? { name: readingSource.name, label: reading.progress?.label ?? preparationLabel(reading), onOpen: () => navigate({ s: 'source', sourceId: readingSource.id }) } : undefined} jobs={making.filter(j => !hiddenPaths.has(j.parts[0].pdfPath))} onJob={onJob}
       onHome={home} onOpenFolder={openFolder} onSettings={() => navigate({ s: 'settings' })} onFolderAction={setDialog} onDropSource={moveTo} />}
     <main className="tl-main" data-testid={dropFiles ? 'dropzone' : undefined}
       onDragOver={dropFiles ? e => { if (isSourceDrag(e)) return; e.preventDefault(); setFileOver(true); } : undefined}

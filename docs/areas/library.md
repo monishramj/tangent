@@ -23,6 +23,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Scrollbars hidden app-wide (`src/index.css`); scrolling still works.
 
 ## Log
+- 2026-12-24 Saved courses can have an icon, be pinned, or be hidden. The course actions share the library’s serialized writer. Home and the sidebar put pinned courses first and omit hidden courses and their videos, including when a visible pinned course has no files.
 - 2026-12-24 Course search matches source names, section titles and saved video titles. The pure search function accepts the course’s already-scoped sources and videos.
 - 2026-12-24 The stickman uses the films' drawing (`Stickman` in `drawings.tsx`): his face is the loading sign in the sidebar, he sits on the card you are at and stands on an unmade stop. Canvas, 12-24 pictures a second, none while scrolled away or with reduced motion.
 - 2026-12-24 Right-click and "…" menus are drawn on the page itself (`createPortal` in `ContextMenu.tsx`), so later stops on the trail no longer cover them. Delete items are red (`danger`).

@@ -566,3 +566,22 @@ it('deleting a file while its video is made ends the making and leaves nothing b
   expect(jobs.snapshot()).toEqual([]);
   expect([...given.jsonStore.data.keys()].filter(k => /^(job|ir)-/.test(k))).toEqual([]);
 });
+
+it('lists pinned courses first on Home and in the sidebar and hides videos owned by hidden folders', async () => {
+  const hiddenSource = { ...sourceFor('/book.pdf'), folderId: 'hidden-folder' };
+  const folders = [
+    { id: 'a', name: 'Algebra', emoji: '', openedAt: 10 },
+    { id: 'z', name: 'Zoology', emoji: '', openedAt: 1, pinned: true },
+    { id: 'h', name: 'Hidden', emoji: '', openedAt: 11, hidden: true },
+    { id: 'hidden-folder', name: 'Hidden folder', emoji: '', openedAt: 11, parentId: 'h' },
+  ];
+  const store = fakeVideoStore([video]);
+  setup({ jsonStore: memoryJsonStore({ library: { folders, sources: [hiddenSource] } }), store });
+  const recent = within(await screen.findByRole('list', { name: 'Recent courses' }));
+  expect(recent.getAllByRole('listitem').map(li => li.querySelector('strong')?.textContent)).toEqual(['Zoology', 'Algebra']);
+  const sidebar = within(screen.getByRole('navigation', { name: 'Library' }));
+  expect(sidebar.getAllByRole('button').filter(b => ['Zoology', 'Algebra'].includes(b.textContent ?? '')).map(b => b.textContent)).toEqual(['Zoology', 'Algebra']);
+  expect(sidebar.queryByRole('button', { name: /Hidden/ })).toBeNull();
+  expect(screen.queryByText('Saved heaps')).toBeNull();
+  expect(store.bundles.has(video.id)).toBe(true);
+});
