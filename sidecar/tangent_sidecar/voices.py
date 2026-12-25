@@ -1,7 +1,7 @@
 """The narrators, their downloads, and the one place that picks which of them speaks.
 
 Caramel-2 (female) speaks on Apple Silicon Macs that are quick and roomy enough; NeuTTS Mini 1, in moods recorded
-from Caramel, speaks everywhere else. A later voice picker belongs in `choose`.
+from Caramel, speaks everywhere else. Settings can pick one of them instead (`pick`, voice_files.py).
 
 `python -m tangent_sidecar.voices` downloads what this computer needs, printing `label done total` in bytes; the
 app's setup shows that. Stopped downloads carry on where they were.
@@ -26,6 +26,7 @@ os.environ["DO_NOT_TRACK"] = "1"
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
 SAMPLE_RATE = 48000
+NARRATORS = ("caramel", "neutts")
 MOODS = ("calm", "curious", "confident", "amused", "serious")
 SLOW = 1.0  # seconds of work per second of speech; above it a film would stall
 MIN_MEMORY = 12 * 1024 ** 3  # Caramel and the aligner take about 5 GB at their peak
@@ -69,11 +70,33 @@ def remember(speed):
     (home() / "speed.json").write_text(json.dumps({"caramel": round(speed, 3)}))
 
 
+def picked():
+    """The voice picked in Settings, or None: then the computer decides."""
+    try:
+        name = json.loads((home() / "choice.json").read_text())["narrator"]
+        return name if name in NARRATORS else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def pick(name):
+    home().mkdir(parents=True, exist_ok=True)
+    (home() / "choice.json").write_text(json.dumps({"narrator": name}))
+
+
 def choose():
     """(narrator, reason)"""
     forced = os.environ.get("TANGENT_NARRATOR")
-    if forced in ("caramel", "neutts"):
+    if forced in NARRATORS:
         return forced, "set by TANGENT_NARRATOR"
+    name = picked()
+    if name == "neutts" or (name and apple_silicon()):
+        return name, "picked in Settings"
+    return recommend()
+
+
+def recommend():
+    """(narrator, reason): the best one this computer can keep up with."""
     if not apple_silicon():
         return "neutts", "Caramel needs an Apple Silicon Mac"
     if memory() < MIN_MEMORY:
@@ -157,12 +180,15 @@ def neutts_files(progress=lambda done, total: None):
     return folder
 
 
-def aligner_weights(progress=lambda done, total: None):
-    """Where torch.hub looks for them, so torchaudio finds them already there."""
-    import torch
+def aligner_file():
+    """Where torch.hub looks for it (found without loading torch), so torchaudio finds it already there."""
+    cache = os.environ.get("XDG_CACHE_HOME") or "~/.cache"
+    return Path(os.environ.get("TORCH_HOME") or f"{cache}/torch").expanduser() / "hub" / "checkpoints" / "model.pt"
 
+
+def aligner_weights(progress=lambda done, total: None):
     asset = ASSETS["aligner"]
-    return fetch(asset["url"], Path(torch.hub.get_dir()) / "checkpoints" / "model.pt", asset["size"], asset["sha256"], progress)
+    return fetch(asset["url"], aligner_file(), asset["size"], asset["sha256"], progress)
 
 
 def download():
@@ -360,7 +386,7 @@ class Caramel:
         if self.known > SLOW and (thermal_state() or 0) >= 2:
             return  # a hot computer is slow for now, not for good
         remember(self.known)
-        if self.known > SLOW:
+        if self.known > SLOW and picked() != "caramel":
             raise TooSlow
 
     def say(self, text, mood, pauses):
@@ -426,13 +452,15 @@ def match_words(text, spoken):
 
 
 _current = None
+_picked = None  # what Settings said when it was loaded
 atexit.register(lambda: release())  # before Python takes the libraries away from under NeuTTS
 
 
 def narrator():
     """The loaded narrator. Stays loaded until `release`."""
-    global _current
+    global _current, _picked
     if _current is None:
+        _picked = picked()
         name, reason = choose()
         log(f"narrator {name} ({reason})")
         start = time.monotonic()
@@ -461,6 +489,8 @@ def _say(text, mood, pauses):
 
 def say(text, mood, pauses):
     """(clip, word times) for one line, at `SAMPLE_RATE`."""
+    if _current is not None and picked() != _picked:
+        release()  # another voice was picked in Settings
     return _say(text, mood, tuple(pauses))
 
 
