@@ -1,3 +1,4 @@
+import { captionSize, stepPreference } from "@/displayPreferences";
 import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -819,4 +820,17 @@ it("a paused video says why where it would be loading, and Continue goes on", as
   expect(run).toHaveBeenCalledOnce();
   await s.push(sceneEvent()); // what is already made still plays
   expect(screen.queryByText("You've used up your limit.")).toBeNull();
+});
+
+it("uses the saved caption size in the reserved player layout", async () => {
+  const s = setup();
+  await startWithScene(s);
+  const frame = screen.getByTestId("frame");
+  const band = frame.parentElement!.parentElement!;
+  const before = frame.style.width;
+  act(() => stepPreference(captionSize, 1));
+  expect(localStorage.getItem("tangent.captionSize")).toBe("20");
+  expect(band.style.getPropertyValue("--caption-size")).toBe("20px");
+  expect(frame.style.width).toBe(before);
+  expect(band.style.getPropertyValue("--caption-band")).toContain("20px");
 });

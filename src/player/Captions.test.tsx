@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import Captions, { captionCues, captionParts, type Cue } from "./Captions";
+import Captions, { captionCues, captionLayout, captionParts, type Cue } from "./Captions";
 import { scene, timeline } from "@motion/stage/demo";
 
 afterEach(cleanup);
@@ -52,9 +52,11 @@ it("holds the last line briefly, then clears; empty before the first cue", () =>
   expect(screen.getByRole("region", { name: "Captions" }).textContent).toBe("");
 });
 
-it("sits low while the bottom bar is hidden, so it stays off the drawing, and rises above the bar", () => {
-  const { rerender } = render(<Captions cues={cues} time={1} raised={false} />);
-  expect(screen.getByRole("region", { name: "Captions" }).className).not.toContain("-translate-y");
-  rerender(<Captions cues={cues} time={1} raised />);
-  expect(screen.getByRole("region", { name: "Captions" }).className).toContain("-translate-y");
+it("reserves enough space for two lines at every caption size", () => {
+  for (let size = 12; size <= 28; size += 2) {
+    expect(captionLayout(size, true)).toEqual({
+      "--caption-size": `${size}px`, "--caption-band": `calc(${size}px * 3.2 + 0.75rem)`,
+    });
+  }
+  expect(captionLayout(28, false)).toMatchObject({ "--caption-band": "0px" });
 });
