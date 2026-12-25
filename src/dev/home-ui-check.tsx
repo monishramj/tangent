@@ -1,5 +1,5 @@
 // Dev check: the real app on made-up books and videos, without Tauri, models or network.
-// ?route=home|empty|course|long|new|folder|source|settings|watch|ending, &reading for a file being read, &os=mac|win|linux for the window buttons.
+// ?route=home|empty|course|long|new|folder|source|settings|setup|watch|ending, &reading for a file being read, &os=mac|win|linux for the window buttons.
 import { createRoot } from 'react-dom/client';
 import App from '../App';
 import { markChecksPassed } from '../firstLaunch/checks';
@@ -105,7 +105,7 @@ Object.assign(window, { __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener()
     return command.startsWith('plugin:event') ? 1 : null;
   },
 } });
-markChecksPassed();
+if (at === 'setup') localStorage.removeItem('tangent.checksPassed'); else markChecksPassed();
 const source = (k: keyof typeof names) => sourceFor(path(k)).id;
 const routes: Record<string, LibraryRoute> = { course: { s: 'folder', folderId: 'calc' }, short: { s: 'folder', folderId: 'arch' }, long: { s: 'folder', folderId: 'bio' }, new: { s: 'folder', folderId: 'lin' }, folder: { s: 'folder', folderId: 'calc-hw' }, source: { s: 'source', sourceId: source('calculus') }, settings: { s: 'settings' } };
 createRoot(document.getElementById('root')!).render(<App store={store} videoStore={fakeVideoStore(none ? [] : videos)} provider={{ complete: async () => '{}' }}

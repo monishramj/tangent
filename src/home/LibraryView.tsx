@@ -19,6 +19,7 @@ import CourseSearch from './CourseSearch';
 import { courseMenu, PageHead, SOURCE_DRAG, useSourceDrop, type FolderAction } from './Shell';
 import Trail, { type MakeVideo } from './CourseTrail';
 import { buildTrail, countStops, splitTitle } from './chapters';
+import book from './chalk/book.png';
 import './views.css';
 
 export type SourceSummary = {
@@ -193,7 +194,7 @@ function HomePage({ studySources = [], sources, videos, appearances, pendingSour
   if (loadingView) return <><PageHead title="Home" />{alert}{loadingView}</>;
   if (!studySources.length && !videos.length && !courses) return <>
     <PageHead title="Welcome to Tangent" meta="Turn a textbook into short videos, drawn in chalk and read aloud." />{alert}
-    <section className="tl-drop"><BookDrawing /><h2>Start with a textbook</h2><p>Drop a PDF, slides, a Word doc or photos anywhere in this window. Your files stay on this computer.</p>
+    <section className="tl-drop"><img className="tl-book" src={book} alt="" draggable={false} /><h2>Start with a textbook</h2><p>Drop a PDF, slides, a Word doc or photos anywhere in this window. Your files stay on this computer.</p>
       <button className="tl-primary" onClick={onAddFiles}><Icon icon={Add01Icon} size={17} />Choose files</button></section>
     <ol className="tl-steps"><li><h3>Tangent reads it</h3><p>A long book takes a few minutes. You’ll see its chapters when it’s done.</p></li><li><h3>You tick sections</h3><p>Pick one, or a few that belong together.</p></li><li><h3>It draws the video</h3><p>You can start watching while the rest is being drawn.</p></li></ol></>;
   const shown = videos.filter(v => (filter === 'all' || (filter === 'watched') === !!readWatchProgress(v.id)?.watched)
@@ -231,6 +232,3 @@ function ResumeCard({ video, progress, course, actions }: { video: VideoBundle; 
       <div className="tl-resume-row"><button className="tl-primary" aria-label={`Resume ${video.title}`} onClick={() => actions.onOpen(video)}><Icon icon={PlayIcon} size={16} className="fill-current" />Resume</button><span>{minutesLeft(progress)} of {durationLabel(video)}</span></div>
     </div>{menu}</section>;
 }
-
-const BookDrawing = () => <svg className="tl-book" viewBox="0 0 120 84" width="150" fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-  <path d="M60 18C48 8 26 7 9 11V69C27 65 48 67 60 76 72 67 93 65 111 69V11C94 7 72 8 60 18ZM60 18V75" stroke="#DEDDD7" /><path d="M20 24q15-3 28 3M20 36q15-3 28 3M20 48q15-3 28 3" stroke="#8B8A86" /><path d="M74 50Q84 14 101 46" stroke="#FF7A3D" /></svg>;
