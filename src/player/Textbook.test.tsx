@@ -167,7 +167,7 @@ it("shows a loading circle until the first image arrives and preserves the error
   expect(screen.queryByRole("status", { name: "Loading page 12" })).toBeNull();
   cleanup();
   render(<Textbook source={source} scenes={mapped} time={0.5} renderPage={async () => { throw new Error("offline"); }} />);
-  await screen.findByText("Couldn't load page 12.");
+  await screen.findByText("Couldn't reach the network. Check your connection and try again.");
   expect(screen.queryByRole("status", { name: "Loading page 12" })).toBeNull();
 });
 

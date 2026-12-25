@@ -16,7 +16,7 @@ const call = <T>(method: string, params: Record<string, unknown>, signal?: Abort
 /** Pass assetsDir (see figuresDir) so figure PNGs land where the webview's asset protocol can load them.
  * The limit is on silence: every group of pages read starts it again. */
 export const ingestPdf = (path: string, assetsDir?: string, signal?: AbortSignal) => call<IR>("ingest_pdf", assetsDir ? { path, assets_dir: assetsDir } : { path }, signal, 900_000);
-export const pdfInfo = (path: string) => call<{ pages: number }>("pdf_info", { path });
+export const pdfInfo = (path: string, original = false) => call<{ pages: number }>("pdf_info", original ? { path, original } : { path });
 /** scanned: no text layer on the first pages (scan or handwriting). */
 export const pdfScan = (path: string) => call<{ pages: number; scanned: boolean }>("pdf_info", { path, scan: true });
 export const figuresDir = async (sourceId: string) => join(await appDataDir(), "figures", sourceId);
@@ -120,11 +120,11 @@ export function sectionPages(ir: IR, videoSectionId: string): number[] {
 }
 
 let pageQueue: Promise<unknown> = Promise.resolve();
-export const pdfPage = (path: string, page: number, width: number, signal?: AbortSignal): Promise<PageImage> => {
+export const pdfPage = (path: string, page: number, width: number, signal?: AbortSignal, fresh = false): Promise<PageImage> => {
   const request = pageQueue.catch(() => {}).then(async () => {
     signal?.throwIfAborted();
     // shortcut: the one in-flight native render finishes; add native cancellation if single-page latency becomes a problem.
-    const result = await invoke<{ path: string; width: number; height: number }>("pdf_page", { path, page, width });
+    const result = await invoke<{ path: string; width: number; height: number }>("pdf_page", { path, page, width, ...(fresh ? { fresh } : {}) });
     signal?.throwIfAborted();
     return { url: convertFileSrc(result.path), width: result.width, height: result.height };
   });
