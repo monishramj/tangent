@@ -7,10 +7,12 @@ import { reader, speakersOf, voiceNames } from '@/voices';
 import { sameWord, spoken, type Reader } from './sound';
 
 const calls: [string, unknown][] = [];
+let room = 0;
 let status: Partial<Progress>, ai: Record<string, unknown>;
 vi.mock('@tauri-apps/api/core', () => ({ invoke: async (name: string, args?: { provider?: string }) => {
   calls.push([name, args]);
   if (name === 'bootstrap_status') return { phase: 'packages', message: '', done: 1e9, total: 5e9, ...status };
+  if (name === 'bootstrap_stretch') return room;
   if (name === 'launch_checks') return ai[args!.provider!];
 } }));
 const info: Info = { best: 'caramel', fits: { caramel: true, neutts: true }, sizes: { caramel: 3.6e9, neutts: 8e7 }, tools: 1.5e9, tuck: true };
@@ -42,6 +44,20 @@ test('a first run picks a voice and the AI that is there, downloads, and opens t
   expect(calls.some(c => c[0] === 'bootstrap_open')).toBe(false);
   press('Open Tangent');
   expect(calls[calls.length - 1][0]).toBe('bootstrap_open');
+});
+
+test('the voices open down in a window that grows for them, and up where the screen is too low', async () => {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(190);
+  render(<Setup info={info} />); press('Start'); press('Skip');
+  const open = async (height: number) => { room = height; press(/^Voice:/); await pass(1); return screen.getByRole('radiogroup', { name: 'Voices' }); };
+  const list = await open(900);
+  expect(list.getAttribute('data-way')).toBe('down');
+  expect(calls).toContainEqual(['bootstrap_stretch', { height: 246 }]);
+  press(/^Voice:/); await pass(1);
+  expect(calls[calls.length - 1]).toEqual(['bootstrap_stretch', { height: 0 }]);
+  expect((await open(200)).getAttribute('data-way')).toBe('up');
+  expect(screen.getByRole('dialog', { name: 'Voices' }).className).toContain('ui-menu-above');
+  vi.restoreAllMocks();
 });
 
 test('a computer too small for Caramel can hear it and not take it, and the AI can wait', async () => {

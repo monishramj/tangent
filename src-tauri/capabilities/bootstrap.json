@@ -9,6 +9,7 @@
     "allow-bootstrap-start",
     "allow-bootstrap-open",
     "allow-bootstrap-tuck",
+    "allow-bootstrap-stretch",
     "allow-bootstrap-quit",
     "allow-launch-checks",
     "allow-open-link",
