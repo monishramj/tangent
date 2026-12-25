@@ -341,16 +341,24 @@ fn take_turn<'a, T>(sidecar: &'a Mutex<T>, request: Option<&AtomicBool>) -> Resu
 }
 
 #[tauri::command]
-async fn sidecar_call(app: tauri::AppHandle, state: State<'_, State_>, method: String, params: Value, timeout_ms: Option<u64>, request_id: Option<u32>) -> Result<Value, String> {
+async fn sidecar_call(app: tauri::AppHandle, state: State<'_, State_>, method: String, mut params: Value, timeout_ms: Option<u64>, request_id: Option<u32>) -> Result<Value, String> {
     let request = state.request(request_id)?;
     let connection = state.connection(&method);
     let stoppable = !Arc::ptr_eq(&connection, &state.quick);
     tauri::async_runtime::spawn_blocking(move || {
         let mut sidecar = take_turn(&connection, request.as_deref())?;
         let ingest = method == "ingest_pdf";
+        let original = params["path"].clone();
+        if matches!(method.as_str(), "ingest_pdf" | "repair_sections") || (method == "pdf_info" && params["original"] != true) {
+            if let Some(path) = original.as_str() {
+                let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+                let resolved = pages::source_path(&base, std::path::Path::new(path))?;
+                params["path"] = json!(resolved);
+            }
+        }
         let a = Ask { method: &method, params: &params, timeout: Duration::from_millis(timeout_ms.unwrap_or(300_000)), request: request.as_deref(), stoppable };
         ask(&mut sidecar, &a, || spawn(ingest), |value| {
-            if ingest { let _ = app.emit("ingest-progress", json!({"path": params["path"], "progress": value})); }
+            if ingest { let _ = app.emit("ingest-progress", json!({"path": original, "progress": value})); }
         })
     }).await.map_err(|e| e.to_string())?.map_err(unless_closing)
 }

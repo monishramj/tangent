@@ -66,6 +66,7 @@ Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-
 - Merged (2026-11-10, via `review/merge-all`): the audio fix, the Settings side panel + file-based secrets, PocketTTS replacing Kokoro, and the homepage dev design pages (`src/dev/home-design*`).
 
 ## Log
+- 2026-12-24 PDF page retry bypasses both native caches. Page rendering and the sidecar resolve a relinked source from the library, and ingest progress keeps the original identity.
 - 2026-12-24 App zoom is saved and applied with native webview zoom on the main window. Display preference actions and the App keybindings expose steps from 80% to 150%. The dock remains adjustable at the zoomed minimum window width.
 - 2026-12-24 Processes and files that survive trouble (`src-tauri/src/life.rs`). Quitting ends every child process group (AI calls, sidecars) before the app goes, waits for a running write, and refuses new ones. A second copy of the app closes itself and brings the first forward (`running.lock`, `running.port` in the app data).
   Three sidecars that never wait for each other: narration, reading a new file, short text work. A dead or silent one is replaced once and asked again. Time limits do not count sleep. A failed CLI now reports what it printed on stdout too (Claude's limit and sign-in messages).
