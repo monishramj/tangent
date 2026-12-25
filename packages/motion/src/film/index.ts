@@ -36,6 +36,8 @@ export interface FilmMountOptions {
   reducedMotion?: boolean;
   /** Lay out and time the film for `problems` and `audit()` only: nothing is rasterised, so `draw` shows no artwork. */
   measureOnly?: boolean;
+  /** A fixed-quality stage rejects incomplete bakes, so it can try the next lower width. */
+  strictRasters?: boolean;
   /** Chalk roughness of the drawings; 1 = the house look. */
   chalk?: number;
   /** Chalk roughness of words, numbers and equations; 0 = plain letters. */
@@ -432,6 +434,8 @@ export function mountFilm(
         (a, b) => (dependencies[a.kind] ?? 0) - (dependencies[b.kind] ?? 0),
       ))
         setUp(item, outlines);
+      const rasterLimit = options.strictRasters && problems.find(p => p.startsWith("chalk raster limit:"));
+      if (rasterLimit) throw new Error(rasterLimit);
       for (const layer of Object.values(layers))
         layer.sort((a, b) => a.index - b.index);
       motion = createPose(
@@ -457,6 +461,9 @@ export function mountFilm(
         options.accent ?? ACCENT,
       );
       if (!options.measureOnly) await baker.finish();
+      if (options.strictRasters && problems.some(p => p.startsWith("could not draw "))) {
+        throw new Error("A film image could not be drawn at this size.");
+      }
     } finally {
       baker.measuringSvg.remove();
     }

@@ -36,7 +36,7 @@ const sceneEvent = (id = "s1"): Extract<PipelineEvent, { type: "scene" }> => ({ 
 const mcq: Checkpoint = { id: "cp1", afterScene: 0, kind: "mcq", prompt: "Which child swaps?", choices: ["The bigger", "The smaller"], answer: "The bigger", explanation: "Bigger keeps the heap valid.", source: "generated" };
 
 /** A stream the test drives by hand. */
-function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJsonStore>; passages?: PlayerProps["passages"]; textbook?: PlayerProps["textbook"]; progress?: Progress; renderEnded?: PlayerProps["renderEnded"]; getEndNavigation?: PlayerProps["getEndNavigation"] } = {}) {
+function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJsonStore>; passages?: PlayerProps["passages"]; textbook?: PlayerProps["textbook"]; progress?: Progress; renderEnded?: PlayerProps["renderEnded"]; getEndNavigation?: PlayerProps["getEndNavigation"]; renderQuality?: PlayerProps["renderQuality"] } = {}) {
   const audios: FakeAudio[] = [];
   vi.stubGlobal("Audio", class extends EventTarget {
     currentTime = 0; readyState = 4; preload = "";
@@ -57,7 +57,7 @@ function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJ
   const store = opts.store ?? memoryJsonStore();
   const complete = vi.fn().mockResolvedValue(JSON.stringify({ answer: "Because the bigger child keeps the heap valid.", annotations: [] }));
   const provider = opts.provider ?? { complete };
-  const props = { stream, passages: opts.passages, textbook: opts.textbook, progress: opts.progress, renderEnded: opts.renderEnded, getEndNavigation: opts.getEndNavigation, title: "Heapify", videoId: "vid1", store, provider, onBack: vi.fn() };
+  const props = { stream, passages: opts.passages, textbook: opts.textbook, progress: opts.progress, renderEnded: opts.renderEnded, getEndNavigation: opts.getEndNavigation, renderQuality: opts.renderQuality, title: "Heapify", videoId: "vid1", store, provider, onBack: vi.fn() };
   const view = render(<PlayerScreen {...props} />);
   return { ...props, complete, audios, push, end, view };
 }
@@ -887,4 +887,32 @@ it("uses a focusable native button for the picture's play and pause action", asy
   expect(pause).toBe(play);
   fireEvent.click(pause);
   expect(video.getByRole("button", { name: "Play video" })).toBe(play);
+});
+
+
+it("keeps the same playing audio and clock when film quality changes, and hides the option on Pixi", async () => {
+  const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 790 } as DOMRect);
+  const renderQuality = vi.fn<NonNullable<PlayerProps["renderQuality"]>>();
+  vi.mocked(mountFilm).mockImplementation(() => ({
+    ready: Promise.resolve(), draw: vi.fn(), destroy: vi.fn(), problems: [], audit: () => [], pose: () => undefined,
+    cameraAt: () => ({ x: 800, y: 450, z: 1 }), visible: () => [],
+  }));
+  try {
+    const s = setup({ renderQuality });
+    await startWithScene(s);
+    expect(renderQuality).not.toHaveBeenCalled();
+    await s.push({ ...sceneEvent("film"), film: { sheet: "", art: "", timing: { says: [], segs: [], t: [] }, tex: {} } });
+    seekTo(timeline.totalSec + DEFAULT_GAP_SEC + 0.5);
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    const audio = s.audios[1];
+    const playCalls = audio.play.mock.calls.length, pauseCalls = audio.pause.mock.calls.length;
+    const at = audio.currentTime;
+    await act(async () => renderQuality.mock.lastCall![0].setQuality("4K"));
+    expect(renderQuality.mock.lastCall![0]).toMatchObject({ value: "4K", status: { applied: "4K", width: 3840 } });
+    expect(s.audios).toHaveLength(2);
+    expect(audio.currentTime).toBe(at);
+    expect(audio.play).toHaveBeenCalledTimes(playCalls);
+    expect(audio.pause).toHaveBeenCalledTimes(pauseCalls);
+    expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+  } finally { rect.mockRestore(); vi.mocked(mountFilm).mockReset(); }
 });

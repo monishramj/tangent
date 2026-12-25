@@ -8,6 +8,7 @@ import Menu from "@/components/ui/Menu";
 import Icon from "@/components/Icon";
 import Stage from "@/Stage";
 import FilmStage from "@/film/FilmStage";
+import { setVideoQuality, useVideoQuality, videoQualities, type VideoQualityControl, type VideoQualityStatus } from "@/film/videoQuality";
 import type { FilmScene } from "@/film/types";
 import { devOn, subscribeKnobs } from "@/devmode/knobs";
 import { offerScene } from "@/devmode/scene";
@@ -82,12 +83,13 @@ export type PlayerProps = {
   trackWatch?: boolean;
   getEndNavigation?: () => EndNavigation;
   renderEnded?: (state: EndedPlayback) => React.ReactNode;
+  renderQuality?: (control: VideoQualityControl) => React.ReactNode;
   textbook?: TextbookSource;
   /** More than one source: the textbook panel follows the beat's source. */
   followSources?: FollowSource[];
 };
 
-export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, getEndNavigation, renderEnded }: PlayerProps) {
+export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, getEndNavigation, renderEnded, renderQuality }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
@@ -108,6 +110,8 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const [thinking, setThinking] = useState(false);
   const [cc, setCc] = useState(readCc);
   const captionPx = useStepPreference(captionSize);
+  const quality = useVideoQuality();
+  const [qualityStatus, setQualityStatus] = useState<{ sceneId: string; status: VideoQualityStatus }>();
   const [speed, setSpeed] = useState(readSpeed);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [quiz, setQuiz] = useState<Checkpoint[] | null>(null);
@@ -548,10 +552,11 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
             {isSkip(current) && <SkipCard />}
             {current && !current.film && !isSkip(current) && <Stage previous={previousScene?.film ? undefined : previousScene} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotateRef={annotateRef} timeRef={localTime} snapshotRef={snapshotRef} />}
             {filmStages.map(s => s?.film && <FilmStage key={s.sceneId} film={filmEdits[s.sceneId] ?? s.film}
-              hidden={s !== current && s !== outgoingFilm}
+              quality={quality} hidden={s !== current && s !== outgoingFilm}
               {...(s === current ? {
                 drawRef: filmDrawRef, annotateRef: filmAnnotateRef, timeRef: localTime,
                 snapshotRef: filmSnapshotRef, visibleRef: filmVisibleRef, isPlaying: () => queue.playing,
+                onQuality: status => setQualityStatus({ sceneId: s.sceneId, status }),
                 onPresented: () => { setPresentedFilm(s); captureThumb(sceneIndex); },
                 onError: (err: unknown) => { queue.pause(); setError(plainError(err)); },
               } : {})} />)}
@@ -639,6 +644,8 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
                 {r === 1 ? "Normal" : fmtSpeed(r)}{r === speed && <Icon icon={Tick02Icon} size={16} />}</button>)}
             </Menu>
             <button type="button" aria-label="Captions" aria-pressed={cc} title="Captions" onClick={toggleCc} className={iconBtn}><Icon icon={ClosedCaptionIcon} /></button>
+            {current?.film && renderQuality?.({ value: quality, options: videoQualities, setQuality: setVideoQuality,
+              status: qualityStatus?.sceneId === current.sceneId && qualityStatus.status.requested === quality ? qualityStatus.status : undefined })}
             <button type="button" aria-label="Toggle fullscreen" title="Fullscreen" onClick={fullscreen} className={iconBtn}><Icon icon={FullScreenIcon} size={20} /></button>
           </div>
         </div>

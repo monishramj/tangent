@@ -485,3 +485,21 @@ STEPS
   expect(get("hidden")).toBeUndefined();
   expect(film.visible(6).some(item => item.id === "value")).toBe(false);
 });
+
+it("rejects a failed raster bake in strict quality mode while Auto still draws other artwork", async () => {
+  vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation(function (this: HTMLImageElement) {
+    queueMicrotask(() => this.onerror?.(new Event("error")));
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = 3840;
+  canvas.height = 2160;
+  const sheet = parseFilm('PLACE\npiece sky sky 800 600 1\nSTEPS\n1 "Start" show sky');
+  const art = parseFilmArt('<svg id="sky" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#F5F5F4"/></svg>');
+  const fixed = mountFilm(canvas, sheet, art, timing, {}, { strictRasters: true });
+  mounted.push(fixed);
+  await expect(fixed.ready).rejects.toThrow("could not be drawn");
+  const automatic = mountFilm(canvas, sheet, art, timing, {});
+  mounted.push(automatic);
+  await expect(automatic.ready).resolves.toBeUndefined();
+  expect(automatic.problems.some(p => p.startsWith("could not draw "))).toBe(true);
+});

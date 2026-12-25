@@ -131,3 +131,47 @@ it("redraws the open film when a look variable changes in developer mode", async
   setKnob("look.letters", undefined);
   setDevOn(false);
 });
+
+it("rebakes at the exact selected width without moving the clock, releases the old canvas, and ignores fixed-width resizes", async () => {
+  vi.useFakeTimers();
+  const first = instance(), second = instance();
+  vi.mocked(mountFilm).mockReturnValueOnce(first).mockReturnValueOnce(second);
+  const drawRef = createRef<(t: number) => void>();
+  const view = render(<FilmStage film={film} quality="Auto" drawRef={drawRef} />);
+  await act(async () => first.resolve());
+  const old = view.container.querySelector("canvas")!;
+  expect(old.width).toBe(1424);
+  view.rerender(<FilmStage film={film} quality="4K" drawRef={drawRef} isPlaying={() => true} />);
+  expect(vi.mocked(mountFilm).mock.lastCall?.[0].width).toBe(3840);
+  expect(vi.mocked(mountFilm).mock.lastCall?.[5]).toMatchObject({ strictRasters: true });
+  expect(view.container.querySelector("canvas")).toBe(old);
+  drawRef.current?.(5.25);
+  await act(async () => second.resolve());
+  expect(second.draw).toHaveBeenLastCalledWith(5.25);
+  expect(old.width).toBe(0);
+  const current = view.container.querySelector("canvas")!;
+  expect(current.width).toBe(3840);
+  width = 240;
+  resized();
+  await act(async () => { await vi.advanceTimersByTimeAsync(180); });
+  expect(mountFilm).toHaveBeenCalledTimes(2);
+  view.unmount();
+  expect(current.width).toBe(0);
+});
+
+it("falls through lower qualities on allocation failure and reports what was applied", async () => {
+  const engine = instance(), onQuality = vi.fn();
+  const widths: number[] = [];
+  vi.mocked(mountFilm).mockImplementation(canvas => {
+    widths.push(canvas.width);
+    if (canvas.width > 1920) throw new Error("canvas unavailable");
+    return engine;
+  });
+  const drawRef = createRef<(t: number) => void>();
+  render(<FilmStage film={film} quality="4K" drawRef={drawRef} onQuality={onQuality} />);
+  await act(async () => engine.resolve());
+  expect(widths).toEqual([3840, 2560, 1920]);
+  expect(onQuality).toHaveBeenCalledWith({
+    requested: "4K", applied: "1080p", width: 1920, notice: expect.stringContaining("Using 1080p."),
+  });
+});
