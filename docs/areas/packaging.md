@@ -37,7 +37,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - To update assets, choose upstream tags, replace all matrix URLs and SHA256 values with reviewed release digests, update licence URLs/version text, and build/test each target before publishing. Do not fetch “latest” during builds.
 
 ### UI / IPC contract
-The page polls `bootstrap_status`. `bootstrap_start({voice})` starts or resumes and does nothing while running; `bootstrap_open` makes the main window and then takes the setup away; `bootstrap_tuck({on})` shrinks the window to a pill in the corner; `bootstrap_quit` quits. `TANGENT_SETUP=1` in a debug build opens the setup with a pretend download; `src/dev/setup.html` shows every answer in a browser.
+The page polls `bootstrap_status`. `bootstrap_start({voice})` starts or resumes and does nothing while running; `bootstrap_open` makes the main window and then takes the setup away; `bootstrap_tuck({on})` shrinks the window to a pill in the corner; `bootstrap_stretch({height})` makes room under the board for a menu; `bootstrap_quit` quits. `TANGENT_SETUP=1` in a debug build opens the setup with a pretend download; `src/dev/setup.html` shows every answer in a browser.
 
 ```ts
 type Progress = {
@@ -66,6 +66,8 @@ Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-
 - Merged (2026-11-10, via `review/merge-all`): the audio fix, the Settings side panel + file-based secrets, PocketTTS replacing Kokoro, and the homepage dev design pages (`src/dev/home-design*`).
 
 ## Log
+- 2026-12-25 The voice menu opens down. `bootstrap_stretch({height})` makes the window taller for it (keeping its top edge; on the Mac in one `setFrame`, since `setContentSize` keeps the bottom) and returns the room there is; without enough it opens up, as it always does on Linux. Closed, the window is its own size again, because its clear part catches clicks.
+  Evidence: `Setup.test.tsx`, `bootstrap.rs` tests, and the real Mac window off screen: 620 to 800 points tall and back, top edge unmoved. Not verified: Windows.
 - 2026-12-25 Setup's voice step is a menu that scrolls, with the speakers inside the picked voice, so more voices fit without a new layout. No voice is named in the menus' code: what one needs or can't do stands in its entry. `&many` on both dev pages adds 12 made-up voices. Voices and speakers are listed once in `src/voices.ts` (Python: `SPEAKERS` in `voices.py`); each speaker needs four clips in `src/assets/voices` and its words in `setup/lines.json`. `bootstrap_start` takes `speaker` and writes it to `choice.json`.
   Evidence: `voices.test.tsx`, `Setup.test.tsx`, `bootstrap.rs` tests; the menus photographed in Chromium with 14 voices, one with 18 speakers. Not verified: a real first download, Windows and Linux.
 - 2026-12-25 The logo opens the app and the setup by one sweep and two cuts, solid inside. It is one self-animating SVG (`src/logo.svg`, `--wait` delays it), written by `draw.mjs` into that file and `index.html`, so it moves before any script loads. The setup window has background throttling off, so it notices the end of the download under other windows. Checked in WebKit and Chromium, frame by frame.
