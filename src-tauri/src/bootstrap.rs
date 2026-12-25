@@ -316,14 +316,14 @@ impl Setup {
 }
 
 #[derive(Serialize)]
-pub struct Info { best: &'static str, caramel: bool, sizes: serde_json::Value, tools: u64, tuck: bool }
+pub struct Info { best: &'static str, fits: serde_json::Value, sizes: serde_json::Value, tools: u64, tuck: bool }
 
 /// What the setup page needs to know about this computer.
 #[tauri::command]
 pub fn bootstrap_info() -> Info {
     let best = best_voice();
     // Linux lets no window place itself, so there the board stays where it is.
-    Info { best, caramel: best == "caramel", sizes: serde_json::json!({ "caramel": voice_size("caramel"), "neutts": voice_size("neutts") }), tools: TOOLS, tuck: cfg!(not(target_os = "linux")) }
+    Info { best, fits: serde_json::json!({ "caramel": best == "caramel", "neutts": true }), sizes: serde_json::json!({ "caramel": voice_size("caramel"), "neutts": voice_size("neutts") }), tools: TOOLS, tuck: cfg!(not(target_os = "linux")) }
 }
 
 #[tauri::command]

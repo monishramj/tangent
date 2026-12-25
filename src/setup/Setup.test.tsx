@@ -13,7 +13,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: async (name: string, args?: { p
   if (name === 'bootstrap_status') return { phase: 'packages', message: '', done: 1e9, total: 5e9, ...status };
   if (name === 'launch_checks') return ai[args!.provider!];
 } }));
-const info: Info = { best: 'caramel', caramel: true, sizes: { caramel: 3.6e9, neutts: 8e7 }, tools: 1.5e9, tuck: true };
+const info: Info = { best: 'caramel', fits: { caramel: true, neutts: true }, sizes: { caramel: 3.6e9, neutts: 8e7 }, tools: 1.5e9, tuck: true };
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const ok = { installed: 'ok', signedIn: 'ok' }, missing = { installed: 'missing', signedIn: 'skipped' };
@@ -46,7 +46,7 @@ test('a first run picks a voice and the AI that is there, downloads, and opens t
 
 test('a computer too small for Caramel can hear it and not take it, and the AI can wait', async () => {
   ai = { claude: missing, codex: { installed: 'ok', signedIn: 'signed_out' } };
-  render(<Setup info={{ ...info, best: 'neutts', caramel: false }} />);
+  render(<Setup info={{ ...info, best: 'neutts', fits: { caramel: false, neutts: true } }} />);
   press('Start'); press('Skip');
   press(/^Voice: NeuTTS/); fireEvent.click(screen.getByRole('radio', { name: /^Caramel/ }));
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Use this voice' }).disabled).toBe(true);

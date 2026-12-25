@@ -32,6 +32,8 @@ async function download(name: Name) {
   finally { unlisten?.(); setJob(null, error); }
 }
 
+const rank = (v: Voice, using: Name) => v.name === using ? 0 : v.ready ? 1 : v.fits ? 2 : 3;
+
 export default function Voices() {
   const desktop = '__TAURI_INTERNALS__' in window;
   const running = useSyncExternalStore(watch, () => job), problem = useSyncExternalStore(watch, () => failed);
@@ -71,7 +73,7 @@ export default function Voices() {
   };
   const about = (v: Voice) => {
     if (running?.name === v.name) return `Downloading, ${size(running.done)} of ${size(v.size)}. Tangent switches to it when it's done.`;
-    if (!v.fits) return `Needs a Mac with Apple Silicon and 12 GB of memory.${v.disk ? ` Its files take ${size(v.disk)}.` : ''}`;
+    if (!v.fits) return `Needs ${VOICES[v.name].needs ?? 'another computer'}.${v.disk ? ` Its files take ${size(v.disk)}.` : ''}`;
     return `${VOICES[v.name].about}. ${v.ready ? `Takes ${size(v.disk)}.` : `${size(v.size)} to download.`}`;
   };
   const confirm = (name: Name | 'old', title: string, text: string) => asking === name &&
@@ -79,7 +81,11 @@ export default function Voices() {
       <button type="button" className="tl-primary" disabled={busy} onClick={() => void change('voice_delete', name)}>Delete</button>
       <button type="button" className="tl-text-button" disabled={busy} onClick={() => setAsking(undefined)}>Keep</button></div>;
 
-  const list: Voice[] = status?.voices ?? voiceNames.map(name => ({ name, fits: true, ready: false, size: 0, disk: 0 }));
+  const list: Voice[] = status ? [...status.voices] : voiceNames.map(name => ({ name, fits: true, ready: false, size: 0, disk: 0 }));
+  // The voice in use, then those that are here, then the rest. Settled when the page opens, so a row never jumps away under a click.
+  const order = useRef<Name[]>(undefined);
+  if (status) order.current ??= [...list].sort((a, b) => rank(a, status.using) - rank(b, status.using)).map(v => v.name);
+  if (order.current) list.sort((a, b) => order.current!.indexOf(a.name) - order.current!.indexOf(b.name));
   const total = status ? status.voices.reduce((sum, v) => sum + v.disk, status.old) : 0;
   return <section aria-label="Voice">
     <audio ref={audio} onPause={() => setPlaying(undefined)} />
@@ -98,7 +104,7 @@ export default function Voices() {
             <button type="button" className="tl-icon-button tl-voice-open" aria-label={`${title} settings`} aria-expanded={shown} onClick={() => setOpen(shown ? undefined : v.name)}><Icon icon="down" size={18} /></button></>}
         </div>
         {shown && <div className="tl-voice-more fade-in">
-          <div className="tl-setting-row"><span>Speaker<small>{v.name === 'neutts' && speaker !== speakers[0][0] ? 'Keeps one tone. Only the first one changes mood with the story.' : 'Who reads to you in this voice.'}</small></span>
+          <div className="tl-setting-row"><span>Speaker<small>{speaker !== speakers[0][0] && VOICES[v.name].othersNote || 'Who reads to you in this voice.'}</small></span>
             <div className="tl-chips" role="radiogroup" aria-label={`${title} speaker`}>{speakers.map(([id, label]) => <button type="button" role="radio" key={id} aria-checked={speaker === id} disabled={busy || !!running} onClick={() => say(id)}>{label}</button>)}</div></div>
           <div className="tl-setting-row"><span>Files<small>{!v.disk ? 'Not on this computer yet.' : using ? "The voice in use can't be deleted." : `Deleting them frees ${size(v.disk)}.`}</small></span>
             {v.disk > 0 && !using && <button type="button" className="tl-text-button" disabled={busy || !!running} aria-label={`Delete ${title}`} onClick={() => setAsking(v.name)}>Delete</button>}</div>

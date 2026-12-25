@@ -1,12 +1,14 @@
-// The setup with a pretend computer: /src/dev/setup.html?claude=missing|signed_out|failed&codex=…&small&fail&updated&secs=20
+// The setup with a pretend computer: /src/dev/setup.html?claude=missing|signed_out|failed&codex=…&small&fail&updated&many&secs=20
 import type { Progress } from '@/setup/Setup';
+import { addManyVoices, extra } from './manyVoices';
 
-const q = new URLSearchParams(location.search), secs = Number(q.get('secs') ?? 20), tools = 1.5e9, sizes = { caramel: 3652218544, neutts: 79509807 };
+const q = new URLSearchParams(location.search), secs = Number(q.get('secs') ?? 20), tools = 1.5e9, sizes: Record<string, number> = { caramel: 3652218544, neutts: 79509807 };
 try { localStorage.removeItem('tangent.checksPassed'); } catch { /* private window */ }
+if (q.has('many')) { addManyVoices(); for (const v of extra) sizes[v.name] = v.size; }
 let began = 0, total = tools + sizes.caramel, failed = q.has('fail');
 const answers: Record<string, (args: Record<string, string>) => unknown> = {
-  bootstrap_info: () => ({ best: q.has('small') ? 'neutts' : 'caramel', caramel: !q.has('small'), sizes, tools, tuck: true }),
-  bootstrap_start: ({ voice }) => { began = performance.now(); total = tools + sizes[(voice ?? 'caramel') as 'caramel']; },
+  bootstrap_info: () => ({ best: q.has('small') ? 'neutts' : 'caramel', fits: { caramel: !q.has('small'), neutts: true, ...Object.fromEntries(extra.map(v => [v.name, v.fits])) }, sizes, tools, tuck: true }),
+  bootstrap_start: ({ voice }) => { began = performance.now(); total = tools + sizes[voice ?? 'caramel']; },
   bootstrap_status: (): Progress => {
     const part = Math.min(1, (performance.now() - began) / 1000 / secs), done = total * part, phase = done < tools ? 'packages' : 'voice';
     if (failed && part > .4) { failed = false; return { status: 'failed', phase, message: 'Download or install failed. Check your connection and try again.', done, total }; }

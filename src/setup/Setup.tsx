@@ -6,10 +6,11 @@ import logo from '@/logo.svg?raw';
 import Ink from './Ink';
 import Menu from '@/components/ui/Menu';
 import { VOICES, reader, speakersOf, voiceNames, voiceSize, type VoiceName } from '@/voices';
+import { arrowFocus } from '@/components/ui/ContextMenu';
 import { mute, onSound, preload, sameWord, say, spoken, stop, time, type Reader } from './sound';
 
 /** Mirrors `SetupInfo` and `Progress` in src-tauri/src/bootstrap.rs. Sizes are bytes. */
-export type Info = { best: VoiceName; caramel: boolean; sizes: Record<VoiceName, number>; tools: number; tuck: boolean };
+export type Info = { best: VoiceName; fits: Record<VoiceName, boolean>; sizes: Record<VoiceName, number>; tools: number; tuck: boolean };
 export type Progress = { status: 'needed' | 'installing' | 'retrying' | 'failed' | 'cancelled' | 'complete'; phase: 'python' | 'packages' | 'voice'; message: string; done: number; total: number };
 
 const HERE = /Mac/.test(navigator.userAgent) ? 'this Mac' : 'this computer';
@@ -117,15 +118,18 @@ function PickVoice() {
     const next = reader(name, who) as Reader, at = time();
     setVoice(name, who); speak(next, at ? sameWord(voiceReader, next, 'lesson', at) : 0);
   };
-  const tooBig = (name: VoiceName) => name === 'caramel' && !info.caramel;
+  const tooBig = (name: VoiceName) => !info.fits[name];
   const note = (name: VoiceName) => tooBig(name) ? `Too big for ${HERE}` : `${name === info.best ? `Best for ${HERE}, ` : ''}${voiceSize(info.sizes[name])}`;
-  const names = [info.best, ...voiceNames.filter(name => name !== info.best)];
+  const rank = (name: VoiceName) => name === info.best ? 0 : tooBig(name) ? 2 : 1, names = [...voiceNames].sort((a, b) => rank(a) - rank(b));
+  // However long the list is, the picked voice and its speakers are in view.
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (open) list.current!.querySelector('[data-on]')?.scrollIntoView?.({ block: 'nearest' }); }, [open, voice]);
   const chips = (name: VoiceName) => <div className="su-chips" role="radiogroup" aria-label={`${VOICES[name].title} speaker`}>{speakersOf(name).map(([id, label]) =>
     <button type="button" role="radio" key={id} aria-checked={speaker === id} onClick={() => read(name, id)}>{label}</button>)}</div>;
   return <Board title="Pick the voice that reads to you" picture={<div className="su-scene"><div className="su-throw"><Ink name="throw" width={460} ms={1300} /><div ref={ball}><Ink name="ball" width={42} ms={200} delay={900} /></div></div></div>} caption={caption && <Said>{caption}</Said>}>
     <Menu form above open={open} onOpenChange={setOpen} label={`Voice: ${VOICES[voice].title}, ${label}`} menuLabel="Voices" triggerClassName="su-voice"
       trigger={<><span><b>{VOICES[voice].title}<Bars /></b><small>{label}. {note(voice)}</small></span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 11 9 6.5l4.5 4.5" /></svg></>}>
-      <div className="su-voices" role="radiogroup" aria-label="Voices">{names.map(name => <div key={name} data-on={name === voice || undefined}>
+      <div ref={list} className="su-voices" role="radiogroup" aria-label="Voices" onKeyDown={e => arrowFocus(e, 'button')}>{names.map(name => <div key={name} data-on={name === voice || undefined}>
         <button type="button" role="radio" aria-checked={name === voice} onClick={() => { if (name !== voice) read(name); }}><span><b>{VOICES[name].title}</b><small>{VOICES[name].about}</small></span><small>{note(name)}</small></button>
         {name === voice && chips(name)}</div>)}</div>
     </Menu>
@@ -227,7 +231,7 @@ function Download({ voice, speaker }: { voice?: VoiceName; speaker?: string }) {
 export default function Setup({ info }: { info: Info }) {
   const updated = useState(checksPassed)[0];
   const [step, setStep] = useState(updated ? 4 : 0), [far, setFar] = useState(step), [picked, setPicked] = useState<{ voice: VoiceName; speaker: string }>(() => ({ voice: info.best, speaker: speakersOf(info.best)[0][0] })), [quiet, setQuiet] = useState(false), [first, setFirst] = useState(true);
-  useEffect(() => { if (!updated) preload(); }, [updated]);
+  useEffect(() => { if (!updated) preload(info.best); }, [updated, info.best]);
   useEffect(() => mute(quiet), [quiet]);
   // Return goes on, as in any setup.
   useEffect(() => {
