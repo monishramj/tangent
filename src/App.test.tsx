@@ -168,7 +168,8 @@ it("names the video and its course at the top of the player", async () => {
   render(<App provider={provider} store={store} videoStore={fakeVideoStore([vid])} />);
   fireEvent.click(within(await screen.findByRole('list', { name: 'All videos' })).getByText('Heaps'));
   await screen.findByRole('slider');
-  expect(screen.getByRole('heading', { name: 'Heaps' }).title).toBe('Algorithms, Heaps');
+  screen.getByRole('heading', { name: 'Heaps' });
+  expect(screen.getByRole('button', { name: 'Back' }).title).toBe('Back to Algorithms');
 });
 
 it("reads the current textbook PDF even when its saved outline is missing", async () => {
