@@ -39,7 +39,7 @@ import type { TextbookSource } from "@/follow/types";
 import { isOfficeSource } from "@/storage/library";
 import { captionSize, useStepPreference } from "@/displayPreferences";
 import Captions, { captionCues, captionLayout } from "./Captions";
-import Sections, { sceneTitle } from "./Sections";
+import Sections, { sceneTitle, useScenePictures } from "./Sections";
 import type { EndedPlayback, EndNavigation, VideoPart } from "./endedPlayback";
 import Checks, { type CheckStatus } from "./Checks";
 import CheckpointCard, { results, type CheckpointResult } from "./CheckpointCard";
@@ -115,6 +115,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const [speed, setSpeed] = useState(readSpeed);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [quiz, setQuiz] = useState<Checkpoint[] | null>(null);
+  const [quizAt, setQuizAt] = useState<string>();
   const [thumbs, setThumbs] = useState<Record<number, string>>({});
   const [idle, setIdle] = useState(false);
   const [overChrome, setOverChrome] = useState(false);
@@ -527,7 +528,8 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     [blocked, textbook, checkpoints.length]);
 
   const keepPicture = useCallback((i: number, url: string) => setThumbs(p => p[i] ? p : { ...p, [i]: url }), []);
-  const sections = <Sections scenes={scenes} offsets={offsets} current={sceneIndex} pictures={thumbs} playing={playing} onPicture={keepPicture}
+  useScenePictures(scenes, thumbs, !playing && (tab === "sections" || covered), keepPicture);
+  const sections = <Sections scenes={scenes} offsets={offsets} current={sceneIndex} pictures={thumbs}
     onOpen={i => { setActiveCp(null); seek(offsets[i] ?? 0); }} making={generationHint} />;
   const tools: [Tab, string, string, typeof CheckListIcon][] = [
     ...(checkpoints.length ? [["checks", `Quiz, ${answered} of ${checkpoints.length} answered`, "Quiz", CheckListIcon] as [Tab, string, string, typeof CheckListIcon]] : []),
@@ -590,7 +592,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
         {activeCp && <CheckpointCard key={activeCp.id} checkpoint={activeCp} index={cpIndex} total={checkpoints.length} provider={provider}
           onResult={r => saveResult(activeCp.id, r)} onContinue={continueCp} onWatchAgain={() => { autoScene.current = null; jumpToScene(activeCp.afterScene); }}
           onAskAbout={q => { setActiveCp(null); autoScene.current = null; setTab("ask"); setActiveThread(null); void send(q, null); }} />}
-        {quiz && <Quiz checkpoints={quiz} provider={provider} parts={parts} onResult={saveResult} onClose={() => setQuiz(null)} />}
+        {quiz && <Quiz checkpoints={quiz} provider={provider} parts={parts} onAt={setQuizAt} onResult={saveResult} onClose={() => setQuiz(null)} />}
         {ended && <EndScreen title={title} state={ended} />}
         {celebrated && <Confetti />}
 
@@ -659,8 +661,8 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
           : textbook ? ((isOfficeSource(textbook.pdfPath) || isPhotoSource(textbook.pdfPath))
           ? <TextSource passages={passages} scenes={scenes} time={time} transcribed={isPhotoSource(textbook.pdfPath)} />
           : <Textbook source={textbook} scenes={scenes} time={time} />) : undefined}
-        checks={checkpoints.length ? <Checks checkpoints={checkpoints} status={status} active={activeCp?.id} onOpen={openCp} isReady={isReady} onQuiz={openQuiz} complete={done} /> : undefined} />}
-      <div className="chrome pl-window" data-hidden={(!chrome && !tab) || undefined}><WindowButtons /></div>
+        checks={checkpoints.length ? <Checks checkpoints={checkpoints} status={status} active={quiz ? quizAt : activeCp?.id} taking={!!quiz} onOpen={cp => { setQuiz(null); openCp(cp); }} isReady={isReady} onQuiz={openQuiz} complete={done} /> : undefined} />}
+      <div className="chrome pl-window" data-panel={!!tab || undefined} data-hidden={(!chrome && !tab) || undefined}><WindowButtons /></div>
     </main>
   );
 }
