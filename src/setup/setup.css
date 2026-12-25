@@ -25,6 +25,7 @@ button { margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;
 .su-bars { display:inline-flex;align-items:center;gap:2px;width:0;height:12px;overflow:hidden;vertical-align:-1px;transition:width .2s,margin .2s; } [aria-checked=true] .su-bars[data-on] { width:16px;margin-left:7px; } .su-bars i { width:2.5px;height:12px;border-radius:2px;background:#fffaf0;transform:scaleY(.2); }
 
 .su-ink { display:block;overflow:visible;pointer-events:none; }
+.su-logo { --wait:.45s; } .su-logo svg { display:block;width:176px;height:176px; }
 .su-scene { position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;transition:opacity .28s; } .su-scene[data-gone] { opacity:0; }
 .su-left,.su-right { position:absolute;top:50%;left:50%;transform:translate(-108%,-50%);transition:transform .7s var(--ease); } .su-left[data-alone] { transform:translate(-50%,-50%); } .su-right { transform:translate(8%,-50%); }
 .su-throw { position:relative; } .su-throw>div { position:absolute;left:209px;top:137px; }

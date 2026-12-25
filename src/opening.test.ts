@@ -7,10 +7,10 @@ test('the drawn logo leaves once it is finished, and at once when nothing moves'
   let done = () => {}; const page = document.getElementById('opening')!;
   page.getAnimations = () => [{ finished: new Promise<void>(r => { done = r; }) } as unknown as Animation];
   const lifted = lift(); await Promise.resolve();
-  expect(page.style.opacity).toBe('');
+  expect(page.className).toBe('');
   done(); await lifted;
-  expect(page.style.opacity).toBe('0');
-  vi.advanceTimersByTime(500);
+  expect(page.className).toBe('drawn');
+  vi.advanceTimersByTime(700);
   expect(document.getElementById('opening')).toBeNull();
   await lift();
   vi.useRealTimers();

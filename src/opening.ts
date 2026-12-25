@@ -3,8 +3,7 @@ export function lift(page = document.getElementById('opening')) {
   if (!page) return Promise.resolve();
   const drawn = page.getAnimations?.({ subtree: true }).map(a => a.finished) ?? [];
   return Promise.allSettled(drawn).then(() => {
-    page.style.pointerEvents = 'none';
-    page.style.opacity = '0';
-    setTimeout(() => page.remove(), 400);
+    page.classList.add('drawn');
+    setTimeout(() => page.remove(), 600);
   });
 }
