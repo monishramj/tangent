@@ -6,6 +6,10 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 
 ## [Unreleased]
 
+### Changed
+- The library, PDFs and video pictures show chalk outlines while they load.
+- The player and tutor use the same chalk loading style, with static indicators when Reduce Motion is on.
+
 ## [0.3.1] - 2026-12-25
 
 ### Added

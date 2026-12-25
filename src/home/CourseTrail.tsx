@@ -1,3 +1,4 @@
+import ChalkPlaceholder from '@/components/ChalkPlaceholder';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Icon from '@/components/Icon';
 import { useContextMenu } from '@/components/ui/ContextMenu';
@@ -75,8 +76,8 @@ function PartStop({ title, video, part, drawing, onOpen }: { title: string; vide
     <span>{part ? `Part ${part.n} of ${part.of}${part.start ? `, from ${clock(part.start)}` : ''}` : `In “${video.title}”`}</span></button>;
 }
 
-export default function Trail({ course = '', groups, make, passageIds, drawing, onChoose, onOpenSource, ...actions }: VideoActions & {
-  course?: string; groups: CourseGroup[]; drawing?: Drawing; make?: MakeVideo; passageIds?: (sourceId: string, sectionIds: string[]) => string[]; onChoose: (sourceId: string, sectionId?: string) => void; onOpenSource: (sourceId: string) => void;
+export default function Trail({ course = '', groups, loading, make, passageIds, drawing, onChoose, onOpenSource, ...actions }: VideoActions & {
+  course?: string; loading?: boolean; groups: CourseGroup[]; drawing?: Drawing; make?: MakeVideo; passageIds?: (sourceId: string, sectionIds: string[]) => string[]; onChoose: (sourceId: string, sectionId?: string) => void; onOpenSource: (sourceId: string) => void;
 }) {
   const chapters = useMemo(() => buildTrail(groups), [groups]);
   const here = currentStop(chapters);
@@ -145,8 +146,11 @@ export default function Trail({ course = '', groups, make, passageIds, drawing, 
   const sources = new Set(chapters.map(c => c.source.id)).size;
 
   return <>
-    {sources > 1 && chapters.length > STRIP_CHAPTERS ? <FileStrip chapters={chapters} course={course} here={here} picked={live} onGo={goTo} />
-      : <ChapterStrip chapters={chapters} here={here} picked={live} onGo={goTo} />}
+    {chapters.length > 0 && (sources > 1 && chapters.length > STRIP_CHAPTERS ? <FileStrip chapters={chapters} course={course} here={here} picked={live} onGo={goTo} />
+      : <ChapterStrip chapters={chapters} here={here} picked={live} onGo={goTo} />)}
+    {loading && <div className="tl-trail tl-trail-placeholder">
+      <ChalkPlaceholder label="Loading sections" shape="row" count={4} />
+    </div>}
     {error && <p className="tl-error" role="alert">{error}</p>}
     <div className="tl-trail" ref={trail} data-picking={live.size > 0 || undefined}>{chapters.map((c, i) => {
       const isOpen = open.has(c.key), { made, all } = countStops(c.stops), keys = free(c), chosen = keys.filter(k => live.has(k)).length;

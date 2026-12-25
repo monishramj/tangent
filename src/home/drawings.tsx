@@ -1,6 +1,6 @@
 // Small chalk drawings, one per course (plain SVG), and the stickman (the films' own drawing).
 import { useEffect, useRef } from 'react';
-import { blink, drawLoading, drawMascot, paintShapes, STATES, type Shape } from '@motion/film/mascot';
+import { blink, drawMascot, paintShapes, STATES, type Shape } from '@motion/film/mascot';
 const PATHS = {
   book: ['Book', 'M16 8C12 5 8 5 3 6v22c5-1 9-1 13 2 4-3 8-3 13-2V6c-5-1-9-1-13 2zM16 8v22'],
   curve: ['Curve', 'M5 6Q16 46 27 6M3 27H29M18 34 30 10'],
@@ -67,11 +67,10 @@ export function courseDrawing(name: string, saved?: string): Drawing {
 export function CourseDrawing({ drawing, size = 19, stroke = 3 }: { drawing: Drawing; size?: number; stroke?: number }) {
   return <svg className="tl-drawing" viewBox="0 0 32 36" width={size} height={size * 36 / 32} fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[drawing][1]} /></svg>;
 }
-/** The film's stickman, alive: `sit` on the edge of something, `stand`, or only his face while work is going on (`load`). */
+/** The film’s stickman sits on the edge of a card or stands on an unmade stop. */
 const mascotViews = {
   sit: { box: [0, 0, 150, 240], draw: (t: number) => drawMascot(blink(STATES.sit(t), t)) },
   stand: { box: [0, 0, 150, 200], draw: (t: number) => drawMascot(blink(STATES.idle(t), t)) },
-  load: { box: [-62, -62, 124, 124], draw: (t: number) => drawLoading(t) },
 } satisfies Record<string, { box: number[]; draw: (t: number) => Shape[] }>;
 export function Stickman({ height, className, view }: { height: number; className?: string; view: keyof typeof mascotViews }) {
   const canvas = useRef<HTMLCanvasElement>(null), { box: [x, y, w, h] } = mascotViews[view], width = height * w / h;
@@ -84,7 +83,7 @@ export function Stickman({ height, className, view }: { height: number; classNam
     paint(.45); // open eyes: also what someone who asked for less motion sees
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     // A few pictures per second are enough at this size, and none while he is scrolled away.
-    const every = 1000 / (view === 'load' ? 24 : 12);
+    const every = 1000 / 12;
     let last = 0, frame = 0;
     const tick = (now: number) => { frame = requestAnimationFrame(tick); if (now - last >= every - 4) { last = now; paint(.45 + (now - start) / 1000); } };
     const seen = new IntersectionObserver(entries => { cancelAnimationFrame(frame); if (entries[entries.length - 1].isIntersecting) frame = requestAnimationFrame(tick); });

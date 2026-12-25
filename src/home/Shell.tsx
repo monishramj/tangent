@@ -1,3 +1,5 @@
+import ChalkPlaceholder from "@/components/ChalkPlaceholder";
+import LoadingCircle from "@/components/LoadingCircle";
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import Icon from '@/components/Icon';
 import TextField from '@/components/ui/TextField';
@@ -8,7 +10,7 @@ import type { Job } from '../pipeline/jobs';
 import { colorStyle, COURSE_COLORS, courseColors, nextColor, type CourseColor } from '../storage/courseColors';
 import { jobLabel } from './VideoList';
 import type { CourseEdit } from './courseControls';
-import { CourseDrawing, courseDrawing, drawingLabel, drawings, Stickman, type Drawing } from './drawings';
+import { CourseDrawing, courseDrawing, drawingLabel, drawings, type Drawing } from './drawings';
 
 /** dataTransfer type for a PDF row dragged onto a course or folder. */
 export const SOURCE_DRAG = 'application/x-tangent-source';
@@ -65,7 +67,7 @@ export function Sidebar({ courses, active, reading, jobs = [], loading, onJob = 
       ])}>
       <span className="tl-side-name">{f.name}</span>
     </button></li>)}</ul>;
-  const list = (some: CourseNode[]) => <ul className="tl-side-tree">{some.map(c => <li key={c.id}>
+  const list = (some: CourseNode[]) => <ul className="tl-side-tree fade-in">{some.map(c => <li key={c.id}>
     <button className="tl-side-item" {...course(c)}><CourseDrawing drawing={courseDrawing(c.name, c.emoji)} /><span className="tl-side-name">{c.name}</span></button>
     {folders(c)}</li>)}</ul>;
   const openPin = pinned.find(holds);
@@ -76,18 +78,18 @@ export function Sidebar({ courses, active, reading, jobs = [], loading, onJob = 
       <button className="tl-pin tl-tint" title={c.name} {...course(c)}><CourseDrawing drawing={courseDrawing(c.name, c.emoji)} size={20} stroke={3} /><span>{c.name}</span></button></li>)}</ul>}
     {openPin && folders(openPin)}
     <div className="tl-side-label"><h2>Courses</h2><button className="tl-side-add" aria-label="New course" title="New course" onClick={() => onFolderAction({ kind: 'create', parentId: null })}><Icon icon="plus" size={18} /></button></div>
-    {plain.length ? list(plain) : !loading && !courses.length && <p className="tl-side-empty">No courses yet. Add one for each class.</p>}
+    {plain.length ? list(plain) : loading ? <ChalkPlaceholder label="Loading courses" shape="row" count={3} className="tl-side-placeholder" /> : !courses.length && <p className="tl-side-empty">No courses yet. Add one for each class.</p>}
     {hidden.length > 0 && <><button className="tl-side-item tl-side-hidden" aria-label={`Hidden courses, ${hidden.length}`} aria-expanded={showHidden} onClick={() => setOpen(!showHidden)}><Icon icon="down" size={17} /><span className="tl-side-name">Hidden</span><span>{hidden.length}</span></button>
       {showHidden && list(hidden)}</>}
     <div className="tl-side-foot">
       {jobs.length > 0 && <ul className="tl-side-jobs" aria-label="Videos being made">{[...(making ? [making] : []), ...jobs.filter(j => j !== making)].map(j => <li key={j.id}>
-        <button className="tl-side-reading" onClick={() => onJob('open', j.id)}>{j === making && <Stickman height={44} view="load" />}<span><b>{j.title}</b>{j.state === 'paused' && j.reason || jobLabel(j)}</span></button>
+        <button className="tl-side-reading" onClick={() => onJob('open', j.id)}>{j === making && <span aria-hidden="true"><LoadingCircle label="Making video" size={24} /></span>}<span><b>{j.title}</b>{j.state === 'paused' && j.reason || jobLabel(j)}</span></button>
         <span className="tl-side-job-actions">
           {j.state === 'making' && <button aria-label={`Stop making ${j.title}`} onClick={() => onJob('stop', j.id)}>Stop</button>}
           {j.state === 'paused' && <button aria-label={`${j.lost ? 'Start again with' : 'Continue'} ${j.title}`} onClick={() => onJob(j.lost ? 'startAgain' : 'resume', j.id)}>{j.lost ? 'Start again' : 'Continue'}</button>}
           {j.state !== 'making' && <button aria-label={`Remove ${j.title}`} onClick={() => onJob('remove', j.id)}>Remove</button>}
         </span></li>)}</ul>}
-      {reading && <button className="tl-side-reading" onClick={reading.onOpen}>{!making && <Stickman height={44} view="load" />}<span><b>Reading {reading.name}</b>{reading.label}</span></button>}
+      {reading && <button className="tl-side-reading" onClick={reading.onOpen}>{!making && <span aria-hidden="true"><LoadingCircle label={reading.label} size={24} /></span>}<span><b>Reading {reading.name}</b>{reading.label}</span></button>}
       <button className="tl-side-item" aria-current={current('settings')} onClick={onSettings}><Icon icon="settings" size={19} /><span className="tl-side-name">Settings</span></button>
     </div>
     {menu}

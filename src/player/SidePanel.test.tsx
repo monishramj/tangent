@@ -3,7 +3,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Thread } from "@/storage/store";
 import SidePanel from "./SidePanel";
 
-vi.mock("@/components/ShinyText", () => ({ default: ({ text }: { text: string }) => <span>{text}</span> }));
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -15,8 +14,8 @@ function setup(over: Record<string, unknown> = {}) {
     threads: [] as Thread[], activeThread: null as string | null, onSelectThread: vi.fn(), onSend: vi.fn(), thinking: false,
     onSeek: vi.fn(), onResume: vi.fn(), ...over,
   };
-  render(<SidePanel {...props} />);
-  return props;
+  const view = render(<SidePanel {...props} />);
+  return { ...props, ...view };
 }
 
 it("empty ask tab shows a prompt with the paused time", () => {
@@ -38,13 +37,16 @@ it("Enter sends the trimmed question once; Shift+Enter and blank input do not; t
 });
 
 it("send is disabled while thinking, and a thinking status shows in a thread", () => {
-  const p = setup({ threads: [thread()], activeThread: "t1", thinking: true });
+  const p = setup({ threads: [thread({ messages: [{ role: "user", text: "Why swap?", at: 1 }] })], activeThread: "t1", thinking: true });
   const box = screen.getByLabelText("Reply in thread");
   fireEvent.change(box, { target: { value: "more" } });
   expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.keyDown(box, { key: "Enter" });
   expect(p.onSend).not.toHaveBeenCalled();
   expect(screen.getByRole("status", { name: "Thinking" })).toBeTruthy();
+  p.rerender(<SidePanel {...p} threads={[thread()]} thinking={false} />);
+  expect(screen.queryByRole("status", { name: "Thinking" })).toBeNull();
+  expect(screen.getByText("To restore the heap.")).toBeTruthy();
 });
 
 it("lists threads with reply counts and selects one", () => {
