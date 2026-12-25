@@ -1,4 +1,5 @@
 import TitleBar from "@/components/TitleBar";
+import { openLink } from "@/report";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getChoice, setChoice, type ProviderName } from "@/llm/registry";
 import ProviderSelect from "./ProviderSelect";
@@ -69,7 +70,7 @@ export default function FirstLaunch({ check = runLaunchChecks, onContinue, headi
               <p className="mt-1 text-sm text-muted">{row.detail}</p>
               {!row.ok && row.fix && <p className="mt-2 text-sm text-fg">{row.fix}</p>}
               {!row.ok && row.command && <CopyCommand command={row.command} />}
-              {!row.ok && row.link && <p className="mt-2 text-sm text-muted">Install guide: <a className="text-fg underline" href={row.link} target="_blank" rel="noreferrer">{row.link}</a></p>}
+              {!row.ok && row.link && <p className="mt-2 text-sm text-muted">Install guide: <a className="text-fg underline" href={row.link} onClick={e => { e.preventDefault(); void openLink(row.link!).catch(() => setError("Couldn't open your browser.")); }}>{row.link}</a></p>}
             </li>
           ))}
         </ul>
