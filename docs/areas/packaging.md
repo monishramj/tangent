@@ -66,6 +66,7 @@ Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-
 - Merged (2026-11-10, via `review/merge-all`): the audio fix, the Settings side panel + file-based secrets, PocketTTS replacing Kokoro, and the homepage dev design pages (`src/dev/home-design*`).
 
 ## Log
+- 2026-12-25 The Mac's window buttons sat 4pt too low in the released app. GitHub builds with SDK 15.5, this Mac with 27.2, and macOS gives apps built with SDK 26 or later other buttons (14pt in a 32pt bar instead of 16pt in a 28pt bar). `lights_y` in `bootstrap.rs` now works out `traffic_light_position` from the real button, so the centre is at 28 with both. Measured with an unseen test window stamped 14.0, 15.5, 26.0 and 27.2; not yet seen in a GitHub-built app.
 - 2026-12-24 The first setup window (`bootstrap.html`) uses the app's new colours.
 - 2026-12-24 The Mac's window buttons sat 2pt too high beside the player's title, so `traffic_light_position` y is 30. Not measured again in a built app yet.
 - 2026-12-24 The system title bar is gone from the main window. The Mac keeps its three buttons over the page (`title_bar_style(Overlay)`); Windows and Linux have no frame and use the buttons in `components/TitleBar.tsx`, with the menu bar hidden there. CSS `--lights`, `--wbtn` and `--bar` keep room for them. The setup window keeps the system bar.
