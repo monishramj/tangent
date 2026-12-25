@@ -302,6 +302,25 @@ fn hand_off(open: impl FnOnce() -> Result<(), String>, close: impl FnOnce()) -> 
     Ok(())
 }
 
+/// The `traffic_light_position` y that puts the centre of the Mac's buttons `centre` points from the top.
+/// Apps built with the macOS 26 SDK or later get smaller buttons in a taller bar than apps built with an older one
+/// (GitHub's), so the same number lands 4 points apart. A window that is never shown tells which kind this is.
+#[cfg(target_os = "macos")]
+fn lights_y(centre: f64) -> f64 {
+    use objc2::{MainThreadMarker, MainThreadOnly};
+    use objc2_app_kit::{NSBackingStoreType, NSWindow, NSWindowButton, NSWindowStyleMask};
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+    let Some(main) = MainThreadMarker::new() else { return centre };
+    let size = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(200.0, 200.0));
+    let style = NSWindowStyleMask::Titled | NSWindowStyleMask::Closable | NSWindowStyleMask::FullSizeContentView;
+    let window = unsafe { NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(main), size, style, NSBackingStoreType::Buffered, true) };
+    unsafe { window.setReleasedWhenClosed(false) };
+    let Some(close) = window.standardWindowButton(NSWindowButton::CloseButton) else { return centre };
+    let button = close.frame();
+    // tao makes the bar (button height + y) tall and leaves the button's distance from the bar's bottom alone.
+    centre + button.origin.y - button.size.height / 2.0
+}
+
 fn open_main(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     if app.get_webview_window("main").is_none() {
         // Label pinned to the one the `default` capability targets; a mismatch would leave the IPC-less page blank.
@@ -310,8 +329,7 @@ fn open_main(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         // The page reaches the window's top edge: the Mac keeps its three buttons, elsewhere the page draws them.
         #[cfg(target_os = "macos")]
         let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true)
-            // 30 puts their centre at 28, level with the player's top pill (measured: the centre sits 2 above this number).
-            .traffic_light_position(tauri::LogicalPosition::new(20.0, 30.0));
+            .traffic_light_position(tauri::LogicalPosition::new(20.0, lights_y(28.0)));
         #[cfg(not(target_os = "macos"))]
         let builder = builder.decorations(false);
         let window = builder.build()?;
