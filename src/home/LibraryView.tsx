@@ -185,7 +185,7 @@ function HomePage({ studySources = [], sources, videos, appearances, pendingSour
   const resume = videos.flatMap(video => { const p = readWatchProgress(video.id); return p?.position && !p.watched ? [{ video, progress: p }] : []; }).sort((a, b) => b.progress.updatedAt - a.progress.updatedAt)[0];
   const add = <button className="tl-quiet" onClick={onAddFiles}><Icon icon={Add01Icon} size={17} />Add a textbook</button>;
   if (loadingView) return <><PageHead title="Home" />{alert}{loadingView}</>;
-  if (!studySources.length && !videos.length) return <>
+  if (!studySources.length && !videos.length && !courses) return <>
     <PageHead title="Welcome to Tangent" meta="Turn a textbook into short videos, drawn in chalk and read aloud." />{alert}
     <section className="tl-drop"><BookDrawing /><h2>Start with a textbook</h2><p>Drop a PDF, slides, a Word doc or photos anywhere in this window. Your files stay on this computer.</p>
       <button className="tl-primary" onClick={onAddFiles}><Icon icon={Add01Icon} size={17} />Choose files</button></section>
