@@ -73,7 +73,7 @@ Crate licences are from crates.io for the current 1.x/2.x/0.18/0.10 line, not an
 ## Voices
 
 - **Caramel-2** (Apple Silicon Macs). Copyright 2026 Cloudy Softwares Inc. (https://cloudy.so), Apache-2.0, distilled from VoxCPM2 by OpenBMB (Apache-2.0). `sidecar/tangent_sidecar/caramel.py` is a changed copy of its inference code and `loudness.py` holds its mastering step; licence and NOTICE are in `sidecar/tangent_sidecar/licenses/caramel`. The weights are downloaded from https://huggingface.co/naklecha/caramel-2.
-- **NeuTTS Mini 1** (everything else). Copyright Neuphonic Limited, NeuTTS Open License 1.1: free to use and pass on with its licence, but organisations with a yearly revenue of US$1 million or more need a commercial licence. Licence in `sidecar/tangent_sidecar/licenses/neutts`; the model files come from Tangent's own release. Its mood voices were made from Caramel-2 speech.
+- **NeuTTS Mini 1** (everything else). Copyright Neuphonic Limited, NeuTTS Open License 1.1: free to use and pass on with its licence, but organisations with a yearly revenue of US$1 million or more need a commercial licence. Licence in `sidecar/tangent_sidecar/licenses/neutts`; the model files come from Tangent's own release. Its mood voices were made from Caramel-2 speech. Its speakers Amelia and Oscar come with the `neutts` package and were made from Mozilla Common Voice English recordings (CC0).
 - **MMS_FA aligner weights** (word times, line check on Macs). The torchaudio documentation lists them as **CC-BY-NC 4.0**: not for commercial use. Tangent has used them since the first version. Replace them before Tangent is ever sold.
 
 ## Flags

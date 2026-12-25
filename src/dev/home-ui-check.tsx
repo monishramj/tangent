@@ -1,7 +1,7 @@
 // Dev check: the real app on made-up books and videos, without Tauri, models or network.
 // ?route=home|empty|course|long|new|folder|source|settings|setup|watch|ending
 // &reading keeps an import pending. &loading holds the route's main wait; values pages, document,
-// cover, source, sections, chat and tutor isolate those waits for inspection. &os=mac|win|linux sets window buttons.
+// cover, source, sections, chat and tutor isolate those waits for inspection. &tour=new|list|player shows the tour. &os=mac|win|linux sets window buttons.
 import { createRoot } from 'react-dom/client';
 import App from '../App';
 import PlayerScreen from '../player/PlayerScreen';
@@ -130,12 +130,14 @@ Object.assign(window, { __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener()
     if (command === 'sidecar_call' && args.method === 'ingest_pdf') return new Promise(() => {});
     if (command === 'launch_checks') return { installed: 'ok', version: '2.1.0', signedIn: 'signed_out', installations: ['claude'] };
     if (command === 'sidecar_call' && args.method === 'voice_status') return { using: 'caramel', best: 'caramel', old: 225.4e6, voices: [
-      { name: 'caramel', fits: true, ready: true, size: 3.65e9, disk: 3.65e9 }, { name: 'neutts', fits: true, ready: query.has('both'), size: 79.5e6, disk: query.has('both') ? 96e6 : 0 }] };
+      { name: 'caramel', speaker: 'woman', fits: true, ready: true, size: 3.65e9, disk: 3.65e9 }, { name: 'neutts', speaker: 'caramel', fits: true, ready: query.has('both'), size: 79.5e6, disk: query.has('both') ? 96e6 : 0 }] };
     if (command === 'sidecar_call' && args.method === 'voice_download') return new Promise(() => {});
     if (command === 'sidecar_call') throw new Error('Not available on this page');
     return command.startsWith('plugin:event') ? 1 : null;
   },
 } });
+const tourWanted = query.get('tour'); // &tour=new|list|player
+if (tourWanted === 'new') localStorage.removeItem('tangent.tour'); else localStorage.setItem('tangent.tour', JSON.stringify({ list: tourWanted === 'list', player: tourWanted === 'player', did: [] }));
 if (at === 'setup') localStorage.removeItem('tangent.checksPassed'); else markChecksPassed();
 const source = (k: keyof typeof names) => sourceFor(path(k)).id;
 const routes: Record<string, LibraryRoute> = { course: { s: 'folder', folderId: 'calc' }, short: { s: 'folder', folderId: 'arch' }, long: { s: 'folder', folderId: 'bio' }, new: { s: 'folder', folderId: 'lin' }, folder: { s: 'folder', folderId: 'calc-hw' }, source: { s: 'source', sourceId: source('calculus') }, settings: { s: 'settings' } };

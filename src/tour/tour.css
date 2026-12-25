@@ -1,0 +1,28 @@
+/* The buttons explained over the first video. z above the player's own, below the window buttons' corner on Windows and Linux. */
+.pt { position:absolute;inset:0;z-index:24;overflow:hidden;background:#000000b8;font-family:var(--round);outline:0; }
+.pt-words { position:absolute;left:50%;top:46%;translate:-50% -50%;width:min(30em,calc(100% - 48px));text-align:center; }
+.pt-words h2 { font:700 clamp(24px,3.4vw,36px)/1.2 var(--round);color:var(--fg-bright);text-wrap:balance; }
+.pt-words p { margin-top:10px;color:var(--fg-muted);font-size:17px;line-height:1.45;text-wrap:balance; }
+.pt-words .pt-key { color:var(--fg-subtle);font-size:14.5px; }
+.pt kbd,.tl-settings kbd { display:inline-grid;place-items:center;min-width:28px;height:26px;padding:0 9px;border-radius:13px;background:var(--surface-2);color:var(--fg);font:600 13px var(--round); }
+.pt-foot { display:flex;align-items:center;justify-content:center;gap:10px;min-height:44px;margin-top:20px;color:var(--fg-subtle);font-size:14.5px;font-variant-numeric:tabular-nums; }
+.pt-button { position:absolute;display:grid;place-items:center;width:40px;height:40px;translate:-50% -50%;border-radius:50%;background:#000;color:var(--fg);transition:scale .15s var(--ease); }
+.pt-button:hover { scale:1.1; } .pt-button:active { scale:.95; } .pt-button .chalk-circle>i { background:var(--fg); } .pt-button .chalk-circle[data-tone=now]>i { background:var(--pick); }
+.pt-button .chalk-circle:not([data-tone=now])>i { animation:pt-ring .45s calc(.25s + var(--i)*70ms) var(--ease) backwards; }
+@keyframes pt-ring { from { opacity:0;rotate:-60deg; } }
+.pt-arrow { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:var(--fg);stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round; }
+.pt-arrow path { stroke-dasharray:1;animation:pt-draw .4s ease-out backwards; }
+@keyframes pt-draw { from { stroke-dashoffset:1; } }
+@media (prefers-reduced-motion: reduce) { .pt-arrow path,.pt-button .chalk-circle>i { animation:none !important; } }
+
+.fs { margin-bottom:10px;animation:fade-in .2s ease-out; } .fs .tl-side-label { padding-top:0; }
+.fs .tl-side-item { align-items:flex-start;gap:10px;min-height:0;padding:7px 10px;border-radius:14px; } .fs .tl-side-item>span:last-child { min-width:0;padding-top:2px; }
+.fs b { position:relative;display:inline-block;font-weight:600; } .fs small { display:block;margin-top:2px;color:var(--fg-subtle);font-size:13px;font-weight:500;line-height:1.4; }
+.fs [aria-current=step] { color:var(--fg);background:var(--surface); } .fs li[data-done] b { color:var(--fg-subtle); }
+/* A done step is struck through in chalk. */
+.fs li[data-done] b::after { content:"";position:absolute;inset:auto -4px 5px;height:6px;background:var(--fg);-webkit-mask:url(../home/chalk/h.png) center/auto 100% repeat-x;mask:url(../home/chalk/h.png) center/auto 100% repeat-x;animation:fs-strike .3s var(--ease); }
+@keyframes fs-strike { from { clip-path:inset(0 100% 0 0); } }
+@media (prefers-reduced-motion: reduce) { .fs li[data-done] b::after { animation:none; } }
+
+.tl-setting-row>.hw-mark:first-child { flex:none;display:grid;place-items:center;width:28px;color:var(--fg-muted);font-weight:650; }
+.tl-setting-row>.hw-mark+span { flex:1;min-width:0; } .tl-setting-row>.hw-mark+span small { display:block; }
