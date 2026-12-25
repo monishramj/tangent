@@ -17,10 +17,12 @@ it('switches voice, then offers to delete the other one and asks first', async (
   api.traced.mockResolvedValueOnce(status('caramel', 9e7)).mockResolvedValueOnce(status('neutts', 9e7)).mockResolvedValueOnce(status('neutts', 9e7));
   render(<Voices />);
   expect(await screen.findByText('In use')).toBeTruthy();
+  fireEvent.click(button('Caramel settings'));
   expect(screen.queryByRole('button', { name: 'Delete Caramel' })).toBeNull(); // the one that speaks stays
+  fireEvent.click(button('Caramel settings'));
   await act(async () => fireEvent.click(button('Use NeuTTS Mini')));
   expect(api.traced).toHaveBeenLastCalledWith('sidecar_call', 'voice_use', { method: 'voice_use', params: { name: 'neutts' } }, undefined);
-  fireEvent.click(button('Delete Caramel'));
+  fireEvent.click(button('Caramel settings')); fireEvent.click(button('Delete Caramel'));
   expect(api.traced).toHaveBeenCalledTimes(2);
   expect(screen.getByText('Delete Caramel and free 3.6 GB? You can download it again.')).toBeTruthy();
   await act(async () => fireEvent.click(button('Delete')));
@@ -50,4 +52,17 @@ it('offers to delete what an older version left behind', async () => {
   render(<Voices />);
   fireEvent.click(await screen.findByRole('button', { name: 'Delete old voice' }));
   expect(screen.getByText('Delete the old voice and free 225 MB?')).toBeTruthy();
+});
+
+it('a voice has its own speaker, heard as soon as it is picked', async () => {
+  const man = status('caramel'); (man.voices[0] as { speaker?: string }).speaker = 'man';
+  const heard = vi.fn(async (_: string) => { throw new Error('no sound here'); }); vi.stubGlobal('fetch', heard);
+  api.traced.mockResolvedValueOnce(status('caramel')).mockResolvedValueOnce(man);
+  render(<Voices />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Caramel settings' }));
+  await act(async () => fireEvent.click(screen.getByRole('radio', { name: 'Man' })));
+  expect(heard.mock.calls[0][0]).toContain('caramel-man-lesson');
+  expect(api.traced).toHaveBeenLastCalledWith('sidecar_call', 'voice_speaker', { method: 'voice_speaker', params: { name: 'caramel', speaker: 'man' } }, undefined);
+  expect(screen.getByRole('radio', { name: 'Man' }).getAttribute('aria-checked')).toBe('true');
+  vi.unstubAllGlobals();
 });

@@ -122,10 +122,11 @@ fn best_voice() -> &'static str {
 
 /// Where `voices.pick` keeps the choice.
 fn choice(runtime: &Runtime) -> PathBuf { runtime.data.join("models/tangent-voices/choice.json") }
-fn set_voice(runtime: &Runtime, voice: &str) -> Result<(), String> {
+/// `speaker`: who speaks in it; the voice code goes by its own list and ignores a name it doesn't know.
+fn set_voice(runtime: &Runtime, voice: &str, speaker: Option<&str>) -> Result<(), String> {
     if !["caramel", "neutts"].contains(&voice) { return Err(format!("No voice called {voice}")); }
     let file = choice(runtime);
-    fs::create_dir_all(file.parent().unwrap()).and_then(|_| fs::write(file, serde_json::json!({ "narrator": voice }).to_string())).map_err(|e| e.to_string())
+    fs::create_dir_all(file.parent().unwrap()).and_then(|_| fs::write(file, serde_json::json!({ "narrator": voice, "speakers": { voice: speaker } }).to_string())).map_err(|e| e.to_string())
 }
 fn voice_of(runtime: &Runtime) -> String {
     let picked = fs::read_to_string(choice(runtime)).ok().and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()?["narrator"].as_str().map(str::to_string));
@@ -333,13 +334,13 @@ pub fn bootstrap_quit(app: AppHandle) { app.exit(0); }
 
 /// Starts or resumes. Without a voice the one used before stays.
 #[tauri::command]
-pub fn bootstrap_start(app: AppHandle, state: State<'_, Setup>, voice: Option<String>) -> Result<(), String> {
+pub fn bootstrap_start(app: AppHandle, state: State<'_, Setup>, voice: Option<String>, speaker: Option<String>) -> Result<(), String> {
     if state.running.load(Ordering::SeqCst) { return Ok(()); }
     let Some(runtime) = RUNTIME.get().cloned() else {
         if cfg!(debug_assertions) { rehearse(app, voice.as_deref().unwrap_or(best_voice())); return Ok(()); }
         return Err("No packaged runtime".into());
     };
-    if let Some(voice) = &voice { set_voice(&runtime, voice)?; }
+    if let Some(voice) = &voice { set_voice(&runtime, voice, speaker.as_deref())?; }
     if state.running.swap(true, Ordering::SeqCst) { return Ok(()); }
     state.cancel.store(false, Ordering::SeqCst);
     { let mut now = state.progress.lock().unwrap(); *now = Progress { total: TOOLS + voice_size(&voice_of(&runtime)), ..Progress::new("installing", "python", 1, "") }; }
@@ -634,8 +635,9 @@ chmod +x "$UV_PROJECT_ENVIRONMENT/bin/python"
     fn the_picked_voice_is_kept_and_progress_never_goes_back() {
         let uv = FakeUv::new();
         assert_eq!(voice_of(&uv.0), best_voice());
-        set_voice(&uv.0, "neutts").unwrap(); assert_eq!(voice_of(&uv.0), "neutts");
-        assert!(set_voice(&uv.0, "../x").is_err());
+        set_voice(&uv.0, "neutts", Some("oscar")).unwrap(); assert_eq!(voice_of(&uv.0), "neutts");
+        assert!(fs::read_to_string(choice(&uv.0)).unwrap().contains(r#""speakers":{"neutts":"oscar"}"#));
+        assert!(set_voice(&uv.0, "../x", None).is_err());
         fs::create_dir_all(uv.0.data.join("cache/a")).unwrap();
         fs::write(uv.0.data.join("cache/a/b"), [0; 70]).unwrap(); fs::write(uv.0.data.join("cache/c"), [0; 30]).unwrap();
         assert_eq!(folder_size(&uv.0.data.join("cache")), 100); assert_eq!(folder_size(&uv.0.data.join("none")), 0);

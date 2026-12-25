@@ -6,6 +6,7 @@ import useKeybinds from '@/hooks/useKeybinds';
 import { open } from '@tauri-apps/plugin-dialog';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import LibraryView, { type LibraryScope, type MoveTarget } from './LibraryView';
+import { did, startTour, useTour, type Step } from '@/tour/state';
 import { FolderDialog, Sidebar, isSourceDrag, type CourseNode, type FolderAction, type JobAction } from './Shell';
 import { JobsShown } from './VideoList';
 import { sourceOf, videoJobs, type VideoJobs } from '../pipeline/jobs';
@@ -165,6 +166,22 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     return () => stop.abort();
   }, [active, ready, videos, jsonStore]);
   const home = () => { setError(''); navigate({ s: 'home' }); };
+  const hasBook = library.sources.length > 0, hasVideo = videos.length + making.length > 0;
+  const { list: firstSteps } = useTour();
+  useEffect(() => {
+    if (!shown) return;
+    startTour(!hasBook && !hasVideo);
+    if (hasBook) did('book');
+    if (hasVideo) did('video');
+  }, [shown, hasBook, hasVideo, firstSteps]);
+  /** Each step opens the place where it is done: the last book, the last video. Without one, the step before it. */
+  const goToStep = (step: Step) => {
+    const book = library.sources[library.sources.length - 1];
+    if (step === 'book' || !book) choose();
+    else if (step === 'video' || !hasVideo) navigate({ s: 'source', sourceId: book.id });
+    else if (making.length) onJob('open', making[0].id);
+    else void openVideo(videos[0]);
+  };
   const openFolder = (id: string) => {
     setError(''); navigate({ s: 'folder', folderId: id });
     // Home lists the last used courses first.
@@ -333,7 +350,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       }} />}
     {route.s !== 'settings' && <Sidebar courses={courses} loading={!shown && !error} active={folder ? folder.id : 'home'}
       reading={reading && readingSource && !hiddenPaths.has(readingSource.pdfPath) ? { name: readingSource.name, label: reading.progress?.label ?? preparationLabel(reading), onOpen: () => navigate({ s: 'source', sourceId: readingSource.id }) } : undefined} jobs={making.filter(j => !hiddenPaths.has(j.parts[0].pdfPath))} onJob={onJob}
-      onHome={home} onOpenFolder={openFolder} onSettings={() => navigate({ s: 'settings' })} onFolderAction={onFolderAction} onDropSource={moveTo} />}
+      onHome={home} onOpenFolder={openFolder} onSettings={() => navigate({ s: 'settings' })} onFolderAction={onFolderAction} onDropSource={moveTo} onStep={goToStep} />}
     <TitleBar />
     <main className="tl-main" data-dir={moved.current.dir} data-testid={dropFiles ? 'dropzone' : undefined}
       onDragOver={dropFiles ? e => { if (isSourceDrag(e)) return; e.preventDefault(); setFileOver(true); } : undefined}

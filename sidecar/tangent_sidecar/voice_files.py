@@ -65,7 +65,7 @@ def voice_status(params, progress=None):
         "using": voices.choose()[0],
         "best": voices.recommend()[0],
         "voices": [{"name": name, "fits": name == "neutts" or fits, "ready": _ready(name), "size": _size(name),
-                    "disk": sum(map(_weigh, _on_disk(name)))} for name in voices.NARRATORS],
+                    "disk": sum(map(_weigh, _on_disk(name))), "speaker": voices.speaker(name)} for name in voices.NARRATORS],
         "old": sum(map(_weigh, _old())),
     }
 
@@ -82,6 +82,15 @@ def voice_use(params, progress=None):
     if not _ready(name):
         raise ValueError("Download this voice first.")
     voices.pick(name)
+    return voice_status({})
+
+
+def voice_speaker(params, progress=None):
+    """Who speaks in a voice, whether or not it is the one in use."""
+    name, who = _known(params), params.get("speaker")
+    if who not in voices.SPEAKERS[name]:
+        raise ValueError(f"unknown speaker: {who}")
+    voices.pick(None, (name, who))
     return voice_status({})
 
 

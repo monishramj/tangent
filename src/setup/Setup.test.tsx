@@ -3,7 +3,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { checksPassed } from '@/firstLaunch/checks';
 import { getChoice } from '@/llm/registry';
 import Setup, { type Info, type Progress } from './Setup';
-import { sameWord, spoken } from './sound';
+import { reader, speakersOf, voiceNames } from '@/voices';
+import { sameWord, spoken, type Reader } from './sound';
 
 const calls: [string, unknown][] = [];
 let status: Partial<Progress>, ai: Record<string, unknown>;
@@ -27,12 +28,12 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 test('a first run picks a voice and the AI that is there, downloads, and opens the app', async () => {
   render(<Setup info={info} />);
   press('Start'); press('Skip');
-  fireEvent.click(screen.getByRole('radio', { name: /NeuTTS Mini/ }));
+  press(/^Voice: Caramel, Woman/); fireEvent.click(screen.getByRole('radio', { name: /NeuTTS Mini/ })); fireEvent.click(screen.getByRole('radio', { name: 'Oscar' }));
   press('Use this voice'); await pass(10);
   expect(screen.getByRole('radio', { name: /Codex/ }).getAttribute('aria-checked')).toBe('true');
   press('Continue'); await pass(10);
   expect([getChoice(), checksPassed()]).toEqual(['codex', true]);
-  expect(calls).toContainEqual(['bootstrap_start', { voice: 'neutts' }]);
+  expect(calls).toContainEqual(['bootstrap_start', { voice: 'neutts', speaker: 'oscar' }]);
   screen.getByText('1.0 of 5.0 GB');
   press('Tuck it away'); await pass(300);
   expect(calls).toContainEqual(['bootstrap_tuck', { on: true }]);
@@ -47,9 +48,9 @@ test('a computer too small for Caramel can hear it and not take it, and the AI c
   ai = { claude: missing, codex: { installed: 'ok', signedIn: 'signed_out' } };
   render(<Setup info={{ ...info, best: 'neutts', caramel: false }} />);
   press('Start'); press('Skip');
-  fireEvent.click(screen.getByRole('radio', { name: /Caramel/ }));
+  press(/^Voice: NeuTTS/); fireEvent.click(screen.getByRole('radio', { name: /^Caramel/ }));
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Use this voice' }).disabled).toBe(true);
-  fireEvent.click(screen.getByRole('radio', { name: /NeuTTS/ })); press('Use this voice'); await pass(10);
+  fireEvent.click(screen.getByRole('radio', { name: /^NeuTTS/ })); press('Use this voice'); await pass(10);
   screen.getByText(/Claude Code isn’t installed/);
   fireEvent.click(screen.getByRole('radio', { name: /Codex/ })); screen.getByText(/Not signed in/);
   ai.codex = ok; fireEvent.focus(window); await pass(10); // back from the terminal
@@ -64,7 +65,7 @@ test('after an update only the download shows, a failure can be tried again, and
   render(<Setup info={info} />); await pass(10);
   screen.getByText('Tangent was updated'); expect(screen.getByRole('alert').textContent).toBe('The download didn’t finish.');
   status = { status: 'complete' }; press('Try again'); await pass(10);
-  expect(calls.filter(c => c[0] === 'bootstrap_start')).toEqual([['bootstrap_start', { voice: null }], ['bootstrap_start', { voice: null }]]);
+  expect(calls.filter(c => c[0] === 'bootstrap_start')).toEqual([['bootstrap_start', { voice: null, speaker: null }], ['bootstrap_start', { voice: null, speaker: null }]]);
   expect(calls[calls.length - 1][0]).toBe('bootstrap_open');
 });
 
@@ -75,8 +76,8 @@ test('the sound button turns the sound off and on, and Return goes on', () => {
   screen.getByRole('button', { name: 'Skip' });
 });
 
-test('every word that moves a drawing is said by both voices, and a swap goes on at the same word', () => {
-  for (const voice of ['caramel', 'neutts'] as const) for (const [line, words] of [['hello', 'this it into'], ['how', 'pick draw if lost'], ['lesson', 'throw it and up stops falls hand']] as const)
+test('every word that moves a drawing is said by every speaker, and a swap goes on at the same word', () => {
+  for (const voice of voiceNames.flatMap(v => speakersOf(v).map(([id]) => reader(v, id) as Reader))) for (const [line, words] of [['hello', 'this it into'], ['how', 'pick draw if lost'], ['lesson', 'throw it and up stops falls hand']] as const)
     for (const word of words.split(' ')) expect(spoken(voice, line, word).end, `${voice} ${line} ${word}`).toBeGreaterThan(0);
   const stops = spoken('caramel', 'lesson', 'stops');
   expect(sameWord('caramel', 'neutts', 'lesson', stops.start)).toBe(spoken('neutts', 'lesson', 'stops').start);

@@ -3,21 +3,15 @@ import { listen } from '@tauri-apps/api/event';
 import Icon from '@/components/Icon';
 import { traced } from '@/devlog';
 import { plainError } from '@/plainError';
-import caramel from '@/assets/voices/caramel-lesson.mp3';
-import neutts from '@/assets/voices/neutts-lesson.mp3';
+import { VOICES, reader, speakersOf, voiceNames, voiceSize as size, type VoiceName as Name } from '@/voices';
 
-type Name = 'caramel' | 'neutts';
-type Voice = { name: Name; fits: boolean; ready: boolean; size: number; disk: number };
+type Voice = { name: Name; speaker?: string; fits: boolean; ready: boolean; size: number; disk: number };
 type Status = { using: Name; best: Name; voices: Voice[]; old: number };
 
-const VOICES: Record<Name, { title: string; about: string; sample: string }> = {
-  caramel: { title: 'Caramel', about: 'Sounds the most like a person', sample: caramel },
-  neutts: { title: 'NeuTTS Mini', about: 'Small and quick on any computer', sample: neutts },
-};
-const size = (bytes: number) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
-const call = (method: string, name?: string, signal?: AbortSignal) =>
+const samples = import.meta.glob<string>('../../assets/voices/*-lesson.mp3', { eager: true, import: 'default', query: '?url' });
+const call = (method: string, params: { name?: string; speaker?: string } = {}, signal?: AbortSignal) =>
   // A slow connection may be silent for a while; every piece that arrives starts the limit anew.
-  traced<Status>('sidecar_call', method, { method, params: name ? { name } : {} }, signal);
+  traced<Status>('sidecar_call', method, { method, params }, signal);
 
 // A download goes on when Settings is closed, so it is kept outside the page.
 type Job = { name: Name; done: number; stop: AbortController } | null;
@@ -33,7 +27,7 @@ async function download(name: Name) {
   let unlisten: (() => void) | undefined, error = '';
   try {
     unlisten = await listen<{ done: number }>('voice-progress', ({ payload }) => { if (job?.stop === stop) setJob({ ...job, done: payload.done }); });
-    await call('voice_download', name, stop.signal);
+    await call('voice_download', { name }, stop.signal);
   } catch (e) { if (!stop.signal.aborted) error = `Couldn't download ${VOICES[name].title}. ${plainError(e)} Press Download to carry on from where it was.`; }
   finally { unlisten?.(); setJob(null, error); }
 }
@@ -46,6 +40,7 @@ export default function Voices() {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<Name | 'old'>();
   const [playing, setPlaying] = useState<Name>();
+  const [open, setOpen] = useState<Name>();
   const audio = useRef<HTMLAudioElement>(null);
 
   const setStatus = (s: Status) => { last = s; show(s); };
@@ -57,18 +52,18 @@ export default function Voices() {
     return () => { live = false; };
   }, [desktop, idle]);
 
-  const change = async (method: string, name: string) => {
+  const change = async (method: string, name: string, speaker?: string) => {
     setBusy(true); setError('');
-    try { setStatus(await call(method, name)); setAsking(undefined); }
+    try { setStatus(await call(method, speaker ? { name, speaker } : { name })); setAsking(undefined); }
     catch (e) { setError(plainError(e)); }
     finally { setBusy(false); }
   };
-  const play = (name: Name) => {
+  const play = (name: Name, speaker?: string, again = false) => {
     const player = audio.current!;
-    if (playing === name) { player.pause(); return; }
+    if (playing === name && !again) { player.pause(); return; }
     setPlaying(name);
     // As a blob: WebKit asks for media in ranges, which the app's own files are not served in.
-    void fetch(VOICES[name].sample).then(r => r.blob()).then(blob => {
+    void fetch(samples[`../../assets/voices/${reader(name, speaker)}-lesson.mp3`]).then(r => r.blob()).then(blob => {
       URL.revokeObjectURL(player.src);
       player.src = URL.createObjectURL(blob);
       return player.play();
@@ -84,23 +79,31 @@ export default function Voices() {
       <button type="button" className="tl-primary" disabled={busy} onClick={() => void change('voice_delete', name)}>Delete</button>
       <button type="button" className="tl-text-button" disabled={busy} onClick={() => setAsking(undefined)}>Keep</button></div>;
 
-  const list: Voice[] = status?.voices ?? (['caramel', 'neutts'] as const).map(name => ({ name, fits: true, ready: false, size: 0, disk: 0 }));
+  const list: Voice[] = status?.voices ?? voiceNames.map(name => ({ name, fits: true, ready: false, size: 0, disk: 0 }));
   const total = status ? status.voices.reduce((sum, v) => sum + v.disk, status.old) : 0;
   return <section aria-label="Voice">
     <audio ref={audio} onPause={() => setPlaying(undefined)} />
-    <div className="tl-box">{list.map(v => {
-      const { title } = VOICES[v.name], using = status?.using === v.name, loading = running?.name === v.name;
+    <div className="tl-box tl-voices">{list.map(v => {
+      const { title } = VOICES[v.name], using = status?.using === v.name, loading = running?.name === v.name, speakers = speakersOf(v.name);
+      const speaker = v.speaker ?? speakers[0][0], shown = open === v.name;
+      const say = (id: string) => { play(v.name, id, true); void change('voice_speaker', v.name, id); };
       return <div key={v.name}>
         <div className="tl-setting-row tl-voice">
-          <button type="button" className="tl-icon-button tl-filled" aria-label={`${playing === v.name ? 'Stop' : 'Listen to'} ${title}`} onClick={() => play(v.name)}><Icon icon={playing === v.name ? 'pause' : 'play'} size={18} /></button>
+          <button type="button" className="tl-icon-button tl-filled" aria-label={`${playing === v.name ? 'Stop' : 'Listen to'} ${title}`} onClick={() => play(v.name, speaker)}><Icon icon={playing === v.name ? 'pause' : 'play'} size={18} /></button>
           <span><b>{title}{status?.best === v.name && <em>Best for this computer</em>}</b><small>{status ? about(v) : `${VOICES[v.name].about}.`}</small>
             {loading && status && <progress className="tl-bar" aria-label={`Downloading ${title}`} value={running.done} max={v.size} />}</span>
-          {status && (loading ? <button type="button" className="tl-quiet" onClick={() => running.stop.abort()}>Stop</button>
-            : using ? v.ready ? <span className="tl-inuse" role="status">In use</span> : <button type="button" className="tl-quiet" disabled={!!running} onClick={() => void download(v.name)}>Download</button>
-            : <>{v.disk > 0 && <button type="button" className="tl-text-button" disabled={busy || !!running} aria-label={`Delete ${title}`} onClick={() => setAsking(v.name)}>Delete</button>}
-              {v.fits && <button type="button" className="tl-quiet" disabled={busy || !!running} aria-label={v.ready ? `Use ${title}` : `Download ${title}`} onClick={() => v.ready ? void change('voice_use', v.name) : void download(v.name)}>{v.ready ? 'Use' : 'Download'}</button>}</>)}
+          {status && <>{loading ? <button type="button" className="tl-quiet" onClick={() => running.stop.abort()}>Stop</button>
+            : using && v.ready ? <span className="tl-inuse" role="status">In use</span>
+            : v.fits && <button type="button" className="tl-quiet" disabled={busy || !!running} aria-label={v.ready ? `Use ${title}` : `Download ${title}`} onClick={() => v.ready ? void change('voice_use', v.name) : void download(v.name)}>{v.ready ? 'Use' : 'Download'}</button>}
+            <button type="button" className="tl-icon-button tl-voice-open" aria-label={`${title} settings`} aria-expanded={shown} onClick={() => setOpen(shown ? undefined : v.name)}><Icon icon="down" size={18} /></button></>}
         </div>
-        {confirm(v.name, title, `Delete ${title} and free ${size(v.disk)}? You can download it again.`)}
+        {shown && <div className="tl-voice-more fade-in">
+          <div className="tl-setting-row"><span>Speaker<small>{v.name === 'neutts' && speaker !== speakers[0][0] ? 'Keeps one tone. Only the first one changes mood with the story.' : 'Who reads to you in this voice.'}</small></span>
+            <div className="tl-chips" role="radiogroup" aria-label={`${title} speaker`}>{speakers.map(([id, label]) => <button type="button" role="radio" key={id} aria-checked={speaker === id} disabled={busy || !!running} onClick={() => say(id)}>{label}</button>)}</div></div>
+          <div className="tl-setting-row"><span>Files<small>{!v.disk ? 'Not on this computer yet.' : using ? "The voice in use can't be deleted." : `Deleting them frees ${size(v.disk)}.`}</small></span>
+            {v.disk > 0 && !using && <button type="button" className="tl-text-button" disabled={busy || !!running} aria-label={`Delete ${title}`} onClick={() => setAsking(v.name)}>Delete</button>}</div>
+          {confirm(v.name, title, `Delete ${title} and free ${size(v.disk)}? You can download it again.`)}
+        </div>}
       </div>;
     })}
     {!!status?.old && <div>

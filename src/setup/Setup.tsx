@@ -4,18 +4,18 @@ import { INSTALL, checksPassed, markChecksPassed, type LaunchChecks } from '@/fi
 import { setChoice } from '@/llm/registry';
 import logo from '@/logo.svg?raw';
 import Ink from './Ink';
-import { mute, onSound, preload, sameWord, say, spoken, stop, time, type VoiceName } from './sound';
+import Menu from '@/components/ui/Menu';
+import { VOICES, reader, speakersOf, voiceNames, voiceSize, type VoiceName } from '@/voices';
+import { mute, onSound, preload, sameWord, say, spoken, stop, time, type Reader } from './sound';
 
 /** Mirrors `SetupInfo` and `Progress` in src-tauri/src/bootstrap.rs. Sizes are bytes. */
 export type Info = { best: VoiceName; caramel: boolean; sizes: Record<VoiceName, number>; tools: number; tuck: boolean };
 export type Progress = { status: 'needed' | 'installing' | 'retrying' | 'failed' | 'cancelled' | 'complete'; phase: 'python' | 'packages' | 'voice'; message: string; done: number; total: number };
 
-const VOICES: Record<VoiceName, string> = { caramel: 'Caramel', neutts: 'NeuTTS Mini' };
 const HERE = /Mac/.test(navigator.userAgent) ? 'this Mac' : 'this computer';
-const size = (bytes: number) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
 const STEPS = ['Welcome', 'How it works', 'Voice', 'Your AI', 'Download'];
 
-type Shell = { step: number; far: number; go: (step: number) => void; voice: VoiceName; setVoice: (voice: VoiceName) => void; info: Info; quiet: boolean; setQuiet: (on: boolean) => void; first: boolean };
+type Shell = { step: number; far: number; go: (step: number) => void; voice: VoiceName; /** Who speaks in it. */ speaker: string; voiceReader: Reader; setVoice: (voice: VoiceName, speaker?: string) => void; info: Info; quiet: boolean; setQuiet: (on: boolean) => void; first: boolean };
 const Shell = createContext<Shell>(null!);
 
 /** The board, and the pill of buttons that floats under it. */
@@ -35,16 +35,20 @@ function Board({ title, picture, caption, children }: { title?: string; picture:
   </div>;
 }
 
-/** Two choices side by side; the red one is picked. `speaks` shows small bars while the voice talks. */
-function Pick<T extends string>({ label, items, value, onChange, speaks }: { label: string; items: { id: T; name: string; note: string }[]; value: T; onChange: (id: T) => void; speaks?: boolean }) {
-  const bars = useRef<HTMLDivElement>(null);
-  useEffect(() => speaks ? onSound((at, loud, line) => bars.current?.querySelectorAll<HTMLElement>('.su-bars').forEach(box => {
-    box.toggleAttribute('data-on', !!line);
-    [...box.children].forEach((bar, i) => { (bar as HTMLElement).style.transform = `scaleY(${line ? Math.max(.2, loud * (.65 + .35 * Math.sin(at * 14 + i * 2))) : .2})`; });
-  })) : undefined, [speaks]);
-  return <div ref={bars} className="su-pick" role="radiogroup" aria-label={label} style={{ '--at': items.findIndex(i => i.id === value) } as React.CSSProperties}>
+/** Small bars that move with the voice while it talks. */
+function Bars() {
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => onSound((at, loud, line) => {
+    box.current?.toggleAttribute('data-on', !!line);
+    [...box.current?.children ?? []].forEach((bar, i) => { (bar as HTMLElement).style.transform = `scaleY(${line ? Math.max(.2, loud * (.65 + .35 * Math.sin(at * 14 + i * 2))) : .2})`; });
+  }), []);
+  return <span ref={box} className="su-bars" aria-hidden="true"><i /><i /><i /><i /></span>;
+}
+/** Two choices side by side; the red one is picked. */
+function Pick<T extends string>({ label, items, value, onChange }: { label: string; items: { id: T; name: string; note: string }[]; value: T; onChange: (id: T) => void }) {
+  return <div className="su-pick" role="radiogroup" aria-label={label} style={{ '--at': items.findIndex(i => i.id === value) } as React.CSSProperties}>
     {items.map(item => <button type="button" role="radio" key={item.id} aria-checked={item.id === value} onClick={() => { if (item.id !== value) onChange(item.id); }}>
-      <b>{item.name}{speaks && <span className="su-bars" aria-hidden="true"><i /><i /><i /><i /></span>}</b><small>{item.note}</small></button>)}
+      <b>{item.name}</b><small>{item.note}</small></button>)}
   </div>;
 }
 const Said = ({ children }: { children: ReactNode }) => <p key={String(children)} className="su-said">{children}</p>;
@@ -57,7 +61,7 @@ function Welcome() {
 }
 
 function HowItWorks() {
-  const { go, voice } = useContext(Shell);
+  const { go, voiceReader: voice } = useContext(Shell);
   const [take, setTake] = useState(0), [scene, setScene] = useState(0), [caption, setCaption] = useState(''), [done, setDone] = useState(false);
   useEffect(() => {
     setScene(0); setCaption(''); setDone(false);
@@ -88,16 +92,16 @@ function HowItWorks() {
 }
 
 function PickVoice() {
-  const { go, voice, setVoice, info } = useContext(Shell);
-  const [caption, setCaption] = useState('');
+  const { go, voice, speaker, voiceReader, setVoice, info } = useContext(Shell);
+  const [caption, setCaption] = useState(''), [open, setOpen] = useState(false), label = speakersOf(voice).find(([id]) => id === speaker)![1];
   const ball = useRef<HTMLDivElement>(null), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const speak = useCallback((name: VoiceName, from = 0) => {
+  const speak = useCallback((name: Reader, from = 0) => {
     clearTimeout(timer.current);
     say(name, 'lesson', {
       throw: () => setCaption('Throw a ball straight up.'), it: () => setCaption('It slows down, stops for just a moment,'), and: () => setCaption('and falls back into your hand.'),
     }, () => { timer.current = setTimeout(() => speak(name), 1300); }, from);
   }, []);
-  const start = useRef(voice);
+  const start = useRef(voiceReader);
   useEffect(() => {
     timer.current = setTimeout(() => speak(start.current), 1000);
     // The ball leaves the hand on "up", hangs on "stops" and lands on "hand", whichever voice reads.
@@ -109,11 +113,22 @@ function PickVoice() {
     });
     return () => { off(); clearTimeout(timer.current); stop(); };
   }, [speak]);
-  const change = (name: VoiceName) => { const from = voice, at = time(); setVoice(name); speak(name, at ? sameWord(from, name, 'lesson', at) : 0); };
+  const read = (name: VoiceName, who?: string) => { // goes on at the same word, so two voices are easy to compare
+    const next = reader(name, who) as Reader, at = time();
+    setVoice(name, who); speak(next, at ? sameWord(voiceReader, next, 'lesson', at) : 0);
+  };
   const tooBig = (name: VoiceName) => name === 'caramel' && !info.caramel;
-  const order: VoiceName[] = info.best === 'caramel' ? ['caramel', 'neutts'] : ['neutts', 'caramel'];
+  const note = (name: VoiceName) => tooBig(name) ? `Too big for ${HERE}` : `${name === info.best ? `Best for ${HERE}, ` : ''}${voiceSize(info.sizes[name])}`;
+  const names = [info.best, ...voiceNames.filter(name => name !== info.best)];
+  const chips = (name: VoiceName) => <div className="su-chips" role="radiogroup" aria-label={`${VOICES[name].title} speaker`}>{speakersOf(name).map(([id, label]) =>
+    <button type="button" role="radio" key={id} aria-checked={speaker === id} onClick={() => read(name, id)}>{label}</button>)}</div>;
   return <Board title="Pick the voice that reads to you" picture={<div className="su-scene"><div className="su-throw"><Ink name="throw" width={460} ms={1300} /><div ref={ball}><Ink name="ball" width={42} ms={200} delay={900} /></div></div></div>} caption={caption && <Said>{caption}</Said>}>
-    <Pick label="Voice" speaks value={voice} onChange={change} items={order.map(id => ({ id, name: VOICES[id], note: id === info.best ? `Best for ${HERE}, ${size(info.sizes[id])}` : tooBig(id) ? `Too big for ${HERE}` : `Smaller, ${size(info.sizes[id])}` }))} />
+    <Menu form above open={open} onOpenChange={setOpen} label={`Voice: ${VOICES[voice].title}, ${label}`} menuLabel="Voices" triggerClassName="su-voice"
+      trigger={<><span><b>{VOICES[voice].title}<Bars /></b><small>{label}. {note(voice)}</small></span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 11 9 6.5l4.5 4.5" /></svg></>}>
+      <div className="su-voices" role="radiogroup" aria-label="Voices">{names.map(name => <div key={name} data-on={name === voice || undefined}>
+        <button type="button" role="radio" aria-checked={name === voice} onClick={() => { if (name !== voice) read(name); }}><span><b>{VOICES[name].title}</b><small>{VOICES[name].about}</small></span><small>{note(name)}</small></button>
+        {name === voice && chips(name)}</div>)}</div>
+    </Menu>
     <button type="button" className="su-main" disabled={tooBig(voice)} onClick={() => go(3)}>Use this voice</button>
   </Board>;
 }
@@ -124,7 +139,7 @@ type Found = 'looking' | 'ok' | 'missing' | 'signed_out' | 'unknown';
 const found = (r: LaunchChecks): Found => r.installed === 'missing' ? 'missing' : r.installed !== 'ok' ? 'unknown' : r.signedIn === 'ok' ? 'ok' : r.signedIn === 'signed_out' ? 'signed_out' : 'unknown';
 
 function ConnectAi() {
-  const { go, voice } = useContext(Shell);
+  const { go, voiceReader: voice } = useContext(Shell);
   const [ai, setAi] = useState<Ai>('claude'), [state, setState] = useState<Record<Ai, Found>>({ claude: 'looking', codex: 'looking' });
   const touched = useRef(false), live = useRef(true), now = useRef(state);
   now.current = state;
@@ -163,10 +178,10 @@ function ConnectAi() {
 }
 
 const words = (p: Progress, voice?: VoiceName) => p.status === 'retrying' ? 'The connection dropped. Trying again'
-  : p.phase === 'voice' ? `Getting the voice${voice ? `, ${VOICES[voice]}` : ''}` : 'Getting the tools that read your textbook';
+  : p.phase === 'voice' ? `Getting the voice${voice ? `, ${VOICES[voice].title}` : ''}` : 'Getting the tools that read your textbook';
 
 /** `voice` is missing after an update: the voice stays as it is, and the app opens by itself. */
-function Download({ voice }: { voice?: VoiceName }) {
+function Download({ voice, speaker }: { voice?: VoiceName; speaker?: string }) {
   const { info } = useContext(Shell);
   const [p, setP] = useState<Progress>({ status: 'needed', phase: 'python', message: '', done: 0, total: 0 });
   const [away, setAway] = useState<'no' | 'leaving' | 'yes'>('no'), [take, setTake] = useState(0), [error, setError] = useState('');
@@ -184,11 +199,11 @@ function Download({ voice }: { voice?: VoiceName }) {
       if (live) timer = setTimeout(poll, 400);
     };
     setError('');
-    invoke('bootstrap_start', { voice: voice ?? null }).then(poll, e => { if (live) setError(String(e)); });
+    invoke('bootstrap_start', { voice: voice ?? null, speaker: voice ? speaker : null }).then(poll, e => { if (live) setError(String(e)); });
     return () => { live = false; clearTimeout(timer); };
-  }, [voice, take, open]);
+  }, [voice, speaker, take, open]);
   const ready = p.status === 'complete', failed = !!error || p.status === 'failed' || p.status === 'cancelled';
-  const part = p.total ? p.done / p.total : 0, amount = p.total ? `${(p.done / 1e9).toFixed(1)} of ${size(p.total)}` : `About ${size(info.tools + (voice ? info.sizes[voice] : 0))}`;
+  const part = p.total ? p.done / p.total : 0, amount = p.total ? `${(p.done / 1e9).toFixed(1)} of ${voiceSize(p.total)}` : `About ${voiceSize(info.tools + (voice ? info.sizes[voice] : 0))}`;
   // The window shrinks to the pill and back; the board fades first, so nothing is seen being cut.
   const tuck = useCallback((on: boolean) => {
     setAway('leaving');
@@ -211,7 +226,7 @@ function Download({ voice }: { voice?: VoiceName }) {
 
 export default function Setup({ info }: { info: Info }) {
   const updated = useState(checksPassed)[0];
-  const [step, setStep] = useState(updated ? 4 : 0), [far, setFar] = useState(step), [voice, setVoice] = useState(info.best), [quiet, setQuiet] = useState(false), [first, setFirst] = useState(true);
+  const [step, setStep] = useState(updated ? 4 : 0), [far, setFar] = useState(step), [picked, setPicked] = useState<{ voice: VoiceName; speaker: string }>(() => ({ voice: info.best, speaker: speakersOf(info.best)[0][0] })), [quiet, setQuiet] = useState(false), [first, setFirst] = useState(true);
   useEffect(() => { if (!updated) preload(); }, [updated]);
   useEffect(() => mute(quiet), [quiet]);
   // Return goes on, as in any setup.
@@ -221,7 +236,8 @@ export default function Setup({ info }: { info: Info }) {
     return () => window.removeEventListener('keydown', go);
   }, []);
   const go = (next: number) => { setFirst(false); setStep(next); setFar(f => Math.max(f, next)); };
-  return <Shell.Provider value={{ step, far, go, voice, setVoice, info, quiet, setQuiet, first }}>
-    {[<Welcome />, <HowItWorks />, <PickVoice />, <ConnectAi />, <Download voice={updated ? undefined : voice} />][step]}
+  const { voice, speaker } = picked, setVoice = (name: VoiceName, who = speakersOf(name)[0][0]) => setPicked({ voice: name, speaker: who });
+  return <Shell.Provider value={{ step, far, go, voice, speaker, voiceReader: reader(voice, speaker) as Reader, setVoice, info, quiet, setQuiet, first }}>
+    {[<Welcome />, <HowItWorks />, <PickVoice />, <ConnectAi />, <Download voice={updated ? undefined : voice} speaker={speaker} />][step]}
   </Shell.Provider>;
 }

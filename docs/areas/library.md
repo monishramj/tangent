@@ -23,6 +23,9 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Scrollbars hidden app-wide (`src/index.css`); scrolling still works.
 
 ## Log
+- 2026-12-25 The tour (`src/tour`): `state.ts` keeps `tangent.tour` in localStorage, decided once when the library first opens (nothing in it means someone new). `FirstSteps` sits at the foot of the sidebar; Home marks the book and the video, the player marks watching and a real answer. Settings has How it works.
+  Settings, Voice: each voice opens to its own settings, now its speaker and its files (`voice_speaker` in `voice_files.py`).
+  Evidence: `tour.test.tsx`, `Voices.test.tsx`, `test_voice_files.py`.
 - 2026-12-25 Settings has a Voice section (`settings/Voices.tsx`): samples (`src/assets/voices`, made with the real narrators), which voice speaks, download with progress, delete. A download keeps running when Settings is closed. Python side: `voice_files.py`, over its own sidecar lane (`files`) so a download never holds up a video. The pick is `choice.json` beside the models; `voices.choose` obeys it and the loaded voice changes with the next line. The voice in use cannot be deleted. Old PocketTTS files are offered for deletion, without the pieces other models share.
 - 2026-12-25 Report a problem (`src/report.ts`, `components/ReportProblem.tsx`): `askReport()` opens the sheet from Settings, the Help menu and the player's error. `plainError` keeps the last five errors in memory; `scrub` takes out paths, file names, addresses and keys, because reports are public GitHub issues. Pages open through the `open_link` command, which only knows our repository and the install guides (`menu.rs`).
   Evidence: `report.test.ts`, `ReportProblem.test.tsx`, `menu.rs` tests. Not verified: opening a browser on Windows and Linux.

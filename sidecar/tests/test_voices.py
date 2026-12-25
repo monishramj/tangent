@@ -65,7 +65,7 @@ def caramel(monkeypatch, takes):
     speaker.known, said = 0.5, []
 
     class Engine:
-        def speak(self, text, seed=0, tone=""):
+        def speak(self, text, seed=0, tone="", voice=""):
             said.append((text, seed, tone))
             return np.full(RATE, len(said) / 100, dtype=np.float32)
 

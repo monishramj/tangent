@@ -51,6 +51,8 @@ import PlayerSettings, { SPEEDS } from "./PlayerSettings";
 import { WindowButtons } from "@/components/TitleBar";
 import { CourseDrawing, courseDrawing } from "@/home/drawings";
 import { colorStyle } from "@/storage/courseColors";
+import PlayerTour from "@/tour/PlayerTour";
+import { did, getTour, setTour } from "@/tour/state";
 import SkipCard, { isSkip, skipScene } from "./skipCard";
 import "./seek.css";
 
@@ -135,6 +137,9 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
   const [thumbs, setThumbs] = useState<Record<number, string>>({});
   const [idle, setIdle] = useState(false);
   const [overChrome, setOverChrome] = useState(false);
+  // The first video ever explains its buttons, then starts.
+  const [touring, setTouring] = useState(() => getTour().player);
+  const waitForTour = useRef(touring);
   const localTime = useRef(0);
   const drawRef = useRef<((t: number) => void) | null>(null);
   const annotateRef = useRef<((a: Annotation[]) => void) | null>(null);
@@ -262,13 +267,13 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
       queue.seek(position);
       waitingToResume = false;
       lastPosition = queue.time;
-      if (autoPlay) queue.play();
+      if (autoPlay && !waitForTour.current) queue.play();
     };
     void Promise.resolve().then(async () => { // deferred so StrictMode's discarded effect can't abort the live stream
       if (!live) return;
       it = stream[Symbol.asyncIterator]();
       setScenes([]); setPresentedFilm(null); recentFilms.current = []; rawCps.current = []; skippedAt.current = []; setDone(false); setError(null); // a re-run (Fast Refresh, new stream) starts from an empty queue
-      if (autoPlay && !waitingToResume) queue.play();
+      if (autoPlay && !waitingToResume && !waitForTour.current) queue.play();
       try {
         while (live) {
           const next = await it.next();
@@ -338,6 +343,7 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
     if (r.skipped && prev && !prev.skipped) return; // skipping a retry never erases a real answer
     resultsRef.current = { ...resultsRef.current, [id]: r };
     setCpResults(resultsRef.current);
+    if (!r.skipped) did("quiz");
     if (videoId) void results(store).put(videoId, id, r).catch(() => {});
   };
 
@@ -532,7 +538,10 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
   useEffect(() => { if (!reachedEnd) setCelebrated(false); }, [reachedEnd]);
   const finished = !!ended;
   useEffect(() => { if (finished) setCelebrated(true); }, [finished]);
-  const blocked = !!activeCp || !!quiz, covered = blocked || !!ended;
+  useEffect(() => { if (playing) did("watch"); }, [playing]);
+  const showTour = touring && canPlay && !pictureWaiting && !activeCp && !quiz && !ended && !hold;
+  const endTour = () => { waitForTour.current = false; setTouring(false); setTour({ player: false }); if (autoPlay) play(); };
+  const blocked = !!activeCp || !!quiz || showTour, covered = blocked && !showTour || !!ended;
   const chrome = !playing || !idle || overChrome || settingsOpen || covered || buffering || !canPlay;
   const glassOverFilm = chrome && playing && !buffering && canPlay && !!current?.film;
   useEffect(() => glassOverFilm ? dropGlassIfSlow() : undefined, [glassOverFilm]);
@@ -542,15 +551,16 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
     seekForward: blocked ? undefined : () => { poke(); seek(time + 10); },
     seekBack5: blocked ? undefined : () => { poke(); seek(time - 5); },
     seekForward5: blocked ? undefined : () => { poke(); seek(time + 5); },
-    captions: () => { poke(); toggleCc(); },
-    speedDown: () => { poke(); stepSpeed(-1); },
-    speedUp: () => { poke(); stepSpeed(1); },
+    captions: showTour ? undefined : () => { poke(); toggleCc(); },
+    speedDown: showTour ? undefined : () => { poke(); stepSpeed(-1); },
+    speedUp: showTour ? undefined : () => { poke(); stepSpeed(1); },
     ask: blocked ? undefined : () => openTab("ask"),
     transcript: blocked ? undefined : () => openTab("sections"),
     textbook: !blocked && textbook ? () => openTab("textbook") : undefined,
     checks: !blocked && checkpoints.length ? () => openTab("checks") : undefined,
     closePanel: e => {
-      if (quiz) { e.stopImmediatePropagation(); setQuiz(null); }
+      if (showTour) { e.stopImmediatePropagation(); endTour(); }
+      else if (quiz) { e.stopImmediatePropagation(); setQuiz(null); }
       else { setSettingsOpen(false); setTab(null); }
     },
     fullscreen: () => { void fullscreen(); },
@@ -585,7 +595,7 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
       onWheelCapture={poke} onTouchMoveCapture={poke} className={`relative flex h-screen overflow-clip bg-bg ${chrome ? "" : "cursor-none"}`}>
       {/* Video column: the 16:9 box letterboxed in it; header and controls pinned to the column's top/bottom (the window's),
           not the video's. The side panel docks beside the column at lg+, floats over it below. */}
-      <div className="relative min-w-0 flex-1 [container-type:size] [--player-controls:4.5rem]" style={captionLayout(captionPx, cc)}>
+      <div inert={showTour} className="relative min-w-0 flex-1 [container-type:size] [--player-controls:4.5rem]" style={captionLayout(captionPx, cc)}>
         <div className="absolute inset-x-0 top-0 bottom-[calc(var(--player-controls)+var(--caption-band))] grid place-items-center">
         <div data-testid="frame" data-chrome={chrome ? "shown" : "hidden"}
           className="player-frame relative" data-film={!!current?.film || undefined}>
@@ -620,7 +630,7 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
             {canPlay && !covered && !(hold && buffering) && <button type="button"
               aria-label={playing ? "Pause video" : "Play video"} onClick={toggle}
               className="absolute inset-0 z-[3] grid place-items-center focus-visible:-outline-offset-4">
-              {!playing && !buffering && !pictureWaiting && <span className="play-glass grid size-[72px] place-items-center rounded-full text-fg">
+              {!playing && !buffering && !pictureWaiting && !showTour && <span className="play-glass grid size-[72px] place-items-center rounded-full text-fg">
                 <Icon icon="play" size={30} className="translate-x-0.5" /></span>}
             </button>}
           </div>
@@ -644,7 +654,7 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
           {course && toCourse ? <button type="button" aria-label={title} title={`Go to ${course.name}`} onClick={toCourse}><CourseDrawing drawing={courseDrawing(course.name, course.emoji)} size={18} stroke={3} /><span className="truncate">{title}</span></button>
             : <span title={title}><span className="truncate">{title}</span></span>}</h1>
         {tab ? <span /> : <div {...chromeHover} className="pl-pill">
-          {tools.map(([id, label, title, icon]) => <button key={id} type="button" aria-label={label} aria-pressed={tab === id} title={title} onClick={() => openTab(id)} className={iconBtn}><Icon icon={icon} size={21} /></button>)}
+          {tools.map(([id, label, title, icon]) => <button key={id} type="button" data-tour={id} aria-label={label} aria-pressed={tab === id} title={title} onClick={() => openTab(id)} className={iconBtn}><Icon icon={icon} size={21} /></button>)}
         </div>}
       </header>
       <div data-hidden={!chrome || covered || undefined} inert={covered} {...chromeHover} className="chrome scrim-bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 px-2 pt-10 pb-1.5 sm:px-3">
@@ -681,15 +691,15 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
           })}
         </div>
         <div className="pointer-events-auto flex items-center gap-0.5 text-sm text-fg/80 tabular-nums">
-          <button type="button" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause" : "Play"} disabled={!canPlay} onClick={toggle} className={iconBtn}>
+          <button type="button" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause" : "Play"} data-tour="play" disabled={!canPlay} onClick={toggle} className={iconBtn}>
             <Icon icon={playing ? "pause" : "play"} /></button>
           <button type="button" aria-label="Back 10 seconds" title="Back 10 seconds" disabled={!canPlay} onClick={() => seek(time - 10)} className={iconBtn}><Icon icon="back10" /></button>
           <button type="button" aria-label="Forward 10 seconds" title="Forward 10 seconds" disabled={!canPlay} onClick={() => seek(time + 10)} className={iconBtn}><Icon icon="forward10" /></button>
           <span title={generationHint || undefined} className="ml-1 whitespace-nowrap">{clock(time)} <span className="text-fg/50">/ {clock(duration)}</span></span>
           <div className="ml-auto flex items-center gap-0.5">
-            <button type="button" aria-label="Captions" aria-pressed={cc} title="Captions" onClick={toggleCc} className={iconBtn}><Icon icon="captions" /></button>
-            <PlayerSettings open={settingsOpen} onOpenChange={setSettingsOpen} speed={speed} onSpeed={changeSpeed} className={iconBtn}
-              quality={current?.film && { status: qualityStatus?.sceneId === current.sceneId && qualityStatus.status.requested === quality ? qualityStatus.status : undefined }} />
+            <button type="button" data-tour="captions" aria-label="Captions" aria-pressed={cc} title="Captions" onClick={toggleCc} className={iconBtn}><Icon icon="captions" /></button>
+            <div data-tour="settings"><PlayerSettings open={settingsOpen} onOpenChange={setSettingsOpen} speed={speed} onSpeed={changeSpeed} className={iconBtn}
+              quality={current?.film && { status: qualityStatus?.sceneId === current.sceneId && qualityStatus.status.requested === quality ? qualityStatus.status : undefined }} /></div>
             <button type="button" aria-label="Toggle fullscreen" title="Fullscreen" onClick={fullscreen} className={iconBtn}><Icon icon="fullscreen" size={20} /></button>
           </div>
         </div>
@@ -706,6 +716,7 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
           ? <TextSource passages={passages} scenes={scenes} time={time} transcribed={isPhotoSource(textbook.pdfPath)} />
           : <Textbook source={textbook} scenes={scenes} time={time} />) : undefined}
         checks={checkpoints.length ? <Checks checkpoints={checkpoints} status={status} active={quiz ? quizAt : activeCp?.id} taking={!!quiz} onOpen={cp => { setQuiz(null); openCp(cp); }} isReady={isReady} onQuiz={openQuiz} complete={done} /> : undefined} />}
+      {showTour && <PlayerTour onDone={endTour} />}
       <div className="chrome pl-window" data-panel={!!tab || undefined} data-hidden={(!chrome && !tab) || undefined}><WindowButtons /></div>
     </main>
   );

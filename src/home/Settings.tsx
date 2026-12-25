@@ -12,6 +12,7 @@ import { version } from "../../package.json";
 import logo from "../../assets/tangent-icon.png";
 import ShortcutsSection from "./settings/Shortcuts";
 import Voices from "./settings/Voices";
+import HowItWorks from "@/tour/HowItWorks";
 import ModelSetting from "./settings/ModelSetting";
 import FirstLaunch from "@/firstLaunch/FirstLaunch";
 import ProviderSelect from "@/firstLaunch/ProviderSelect";
@@ -25,7 +26,7 @@ import { displayBinding, getBinding } from '@/keybinds';
 import { CONFETTI_KEY } from '@/player/Confetti';
 import { COURSE_PAGE_KEY, readCoursePage, type CoursePage } from './coursePage';
 
-const sections = ["General", "Setup", "Voice", "Playback", "Keyboard shortcuts", "Updates & About", "Developer"] as const;
+const sections = ["General", "Setup", "Voice", "Playback", "Keyboard shortcuts", "How it works", "Updates & About", "Developer"] as const;
 const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
 function read(key: string, fallback: string) {
   try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
@@ -67,8 +68,9 @@ export default function Settings({ onBack }: { onBack: () => void }) {
       <label className="tl-setting-row" htmlFor="confetti"><span>Confetti<small>When you finish a video.</small></span><Switch id="confetti" checked={confetti} onChange={on => { if (save(CONFETTI_KEY, on ? 'on' : 'off')) setConfetti(on); }} /></label>
     </section></div>
     <div id="settings-4" hidden={section !== 'Keyboard shortcuts'}><ShortcutsSection /></div>
-    <div id="settings-5" hidden={section !== 'Updates & About'}><Updates /></div>
-    <div id="settings-6" hidden={section !== 'Developer'}><DeveloperSetting /></div>
+    <div id="settings-5" hidden={section !== 'How it works'}>{section === 'How it works' && <HowItWorks />}</div>
+    <div id="settings-6" hidden={section !== 'Updates & About'}><Updates /></div>
+    <div id="settings-7" hidden={section !== 'Developer'}><DeveloperSetting /></div>
   </div></div>;
 }
 

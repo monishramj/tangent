@@ -8,6 +8,8 @@ import logo from '../../assets/tangent-icon.png';
 import type { Job } from '../pipeline/jobs';
 import { colorStyle, COURSE_COLORS, courseColors, nextColor, type CourseColor } from '../storage/courseColors';
 import { jobLabel } from './VideoList';
+import FirstSteps from '@/tour/FirstSteps';
+import type { Step } from '@/tour/state';
 import type { CourseEdit } from './courseControls';
 import { CourseDrawing, courseDrawing, drawingLabel, drawings, Stickman, type Drawing } from './drawings';
 
@@ -43,10 +45,10 @@ export function useSourceDrop(onDrop: (sourceId: string, folderId: string | null
   });
 }
 
-export function Sidebar({ courses, active, reading, jobs = [], loading, onJob = () => {}, onHome, onOpenFolder, onSettings, onFolderAction, onDropSource }: {
+export function Sidebar({ courses, active, reading, jobs = [], loading, onJob = () => {}, onHome, onOpenFolder, onSettings, onFolderAction, onDropSource, onStep }: {
   courses: CourseNode[]; active: string; reading?: ReadingNow; jobs?: Job[]; loading?: boolean; onJob?: (action: JobAction, id: string) => void;
   onHome: () => void; onOpenFolder: (id: string) => void; onSettings: () => void;
-  onFolderAction: (action: FolderAction) => void; onDropSource: (sourceId: string, folderId: string | null) => Mutation;
+  onFolderAction: (action: FolderAction) => void; onDropSource: (sourceId: string, folderId: string | null) => Mutation; /** One of the first steps was clicked. */ onStep?: (step: Step) => void;
 }) {
   const { show, menu } = useContextMenu();
   const drop = useSourceDrop(onDropSource);
@@ -81,6 +83,7 @@ export function Sidebar({ courses, active, reading, jobs = [], loading, onJob = 
     {hidden.length > 0 && <><button className="tl-side-item tl-side-hidden" aria-label={`Hidden courses, ${hidden.length}`} aria-expanded={showHidden} onClick={() => setOpen(!showHidden)}><Icon icon="down" size={17} /><span className="tl-side-name">Hidden</span><span>{hidden.length}</span></button>
       {showHidden && list(hidden)}</>}
     <div className="tl-side-foot">
+      {onStep && !loading && <FirstSteps onStep={onStep} />}
       {jobs.length > 0 && <ul className="tl-side-jobs" aria-label="Videos being made">{[...(making ? [making] : []), ...jobs.filter(j => j !== making)].map(j => <li key={j.id}>
         <button className="tl-side-reading" onClick={() => onJob('open', j.id)}>{j === making && <Stickman height={44} view="load" />}<span><b>{j.title}</b>{j.state === 'paused' && j.reason || jobLabel(j)}</span></button>
         <span className="tl-side-job-actions">
