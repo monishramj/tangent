@@ -1,0 +1,22 @@
+import { afterEach, expect, it } from 'vitest';
+import { captionSize, stepPreference, uiZoom } from './displayPreferences';
+
+afterEach(() => localStorage.clear());
+
+it('steps from the saved app zoom, clamps at both limits and resets', () => {
+  localStorage.setItem(uiZoom.key, '90');
+  for (let i = 0; i < 2; i++) stepPreference(uiZoom, -1);
+  expect(localStorage.getItem(uiZoom.key)).toBe('80');
+  for (let i = 0; i < 8; i++) stepPreference(uiZoom, 1);
+  expect(localStorage.getItem(uiZoom.key)).toBe('150');
+  stepPreference(uiZoom, 0);
+  expect(localStorage.getItem(uiZoom.key)).toBe('100');
+});
+
+it('recovers from an invalid size and clamps saved captions', () => {
+  localStorage.setItem(captionSize.key, '999');
+  stepPreference(captionSize, 1);
+  expect(localStorage.getItem(captionSize.key)).toBe('20');
+  for (let i = 0; i < 20; i++) stepPreference(captionSize, -1);
+  expect(localStorage.getItem(captionSize.key)).toBe('12');
+});

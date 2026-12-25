@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { stepPreference, uiZoom, useStepPreference } from "./displayPreferences";
 import useKeybinds from "./hooks/useKeybinds";
 import { startMenuBridge, syncMenu } from "./menu";
 import Home, { type CourseName, type LibraryRoute } from "./home/Home";
@@ -32,6 +34,17 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
   useEffect(() => { void jobs.load().catch(e => devlog(`jobs: not loaded: ${String(e)}`)); }, [jobs]);
   const inLibrary = screen.s !== 'watch' && screen.s !== 'making';
   const libraryRoute = inLibrary ? screen : screen.back ?? { s: 'home' as const };
+  const zoom = useStepPreference(uiZoom);
+  useEffect(() => {
+    if ("__TAURI_INTERNALS__" in window) {
+      void getCurrentWebview().setZoom(zoom / 100).catch(e => devlog(`zoom: ${String(e)}`));
+    }
+  }, [zoom]);
+  const changeZoom = (direction: -1 | 0 | 1) => {
+    try { stepPreference(uiZoom, direction); }
+    catch (e) { devlog(`zoom preference: ${String(e)}`); }
+  };
+  useKeybinds({ zoomIn: () => changeZoom(1), zoomOut: () => changeZoom(-1), zoomReset: () => changeZoom(0) });
   useKeybinds({ settings: () => setScreen({ s: 'settings' }) }, !inLibrary);
   useEffect(startMenuBridge, []);
   // PlayerScreen pushes its own (more detailed) state while mounted; this just disables
