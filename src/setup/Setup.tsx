@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { invoke } from '@tauri-apps/api/core';
 import { INSTALL, checksPassed, markChecksPassed, type LaunchChecks } from '@/firstLaunch/checks';
 import { setChoice } from '@/llm/registry';
+import logo from '@/logo.svg?raw';
 import Ink from './Ink';
 import { mute, onSound, preload, sameWord, say, spoken, stop, time, type VoiceName } from './sound';
 
@@ -50,7 +51,7 @@ const Said = ({ children }: { children: ReactNode }) => <p key={String(children)
 
 function Welcome() {
   const { go } = useContext(Shell);
-  return <Board picture={<Ink name="logo" width={176} ms={1500} delay={450} />} caption={<div className="su-hello"><h1>Tangent</h1><p>Your textbook, explained in chalk.</p></div>}>
+  return <Board picture={<div className="su-logo" dangerouslySetInnerHTML={{ __html: logo }} />} caption={<div className="su-hello"><h1>Tangent</h1><p>Your textbook, explained in chalk.</p></div>}>
     <button type="button" className="su-main" onClick={() => go(1)}>Start</button>
   </Board>;
 }
