@@ -138,7 +138,6 @@
 .tl-pdf-empty { position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:400px;padding:30px;border-radius:16px;background:var(--surface);color:var(--fg-subtle);text-align:center; } .tl-pdf-empty strong { color:var(--fg); }
 
 /* The player's list of sections. */
-.tl-tabs[role=tablist][aria-label="Side panel"] { gap:16px;margin:0; }
 .tl-lesson { display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px 7px 4px;border-radius:12px;text-align:left; } .tl-lesson:hover { background:var(--surface-2); } .tl-lesson .tl-thumb { width:92px;border:1px solid var(--line);border-radius:7px; } .tl-lesson .tl-number { display:grid;place-items:center;width:32px;text-align:center;font-weight:600; } .tl-lesson>span:last-child { min-width:0; } .tl-lesson b { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font:600 14px/1.28 var(--round); } .tl-lesson small { color:var(--fg-subtle);font-size:13px; } .tl-lesson[aria-current] { background:var(--surface-2); }
 
 @media(max-width:1180px) { .tl-app { --pad:28px;--side:206px; } .tl-trail { padding-inline:36px; } .tl-stops { column-gap:24px; } .tl-cols { grid-template-columns:minmax(0,1fr) 250px;gap:28px; } .tl-resume { grid-template-columns:minmax(0,400px) minmax(280px,1fr); } .tl-resume>div { padding:20px 24px; } .tl-app .tl-resume h2 { font-size:23px; } .tl-dock { gap:6px; } }
@@ -166,7 +165,6 @@
 .tl-hit-picture { flex:none;display:grid;place-items:center;width:92px;height:52px;overflow:hidden;border-radius:7px;color:var(--fg-subtle);font-size:16px; } .tl-hits strong { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 14.5px/1.35 var(--round); } .tl-hits small { color:var(--fg-subtle);font-size:13px; } .tl-search mark { background:none;color:var(--pick-text); }
 
 .pdf-problem { display:grid;justify-items:center;align-content:center;gap:14px;padding:20px;text-align:center;color:var(--fg-muted);font-size:14px; } .pdf-problem p { max-width:44ch;line-height:1.5; } .pdf-problem>div { display:flex;flex-wrap:wrap;justify-content:center;gap:8px; } [data-page]>.pdf-problem { position:absolute;inset:0;background:var(--surface); }
-@media(max-width:960px) { .tl-tabs[role=tablist][aria-label="Side panel"] { gap:11px; } .tl-tabs[role=tablist][aria-label="Side panel"] button { font-size:13px; } }
 
 /* Course colours (--c, storage/courseColors.ts). Boxes on Home and in the sidebar are tinted; a course's own page only draws its chalk in the colour. */
 .tl-tint { --surface:var(--c1,#1e2812);--surface-2:var(--c2,#2c3a1b);--surface-3:var(--c3,#3b4c26);--track:var(--c2,#3b472a);--tint:var(--cg,var(--glass));--tint-frost:blur(7px) saturate(1.6); }

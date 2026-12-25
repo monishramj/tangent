@@ -202,7 +202,9 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
 .pl-top { position:absolute;inset:0 0 auto;z-index:20;display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);justify-items:center;gap:12px;padding:max(4px,calc(28px / var(--zoom) - 22px)) 8px 14px; }
 .pl-top>:first-child { justify-self:start; } .pl-top>:last-child { justify-self:end; } .pl-top:not([data-panel])>:last-child { margin-right:var(--wbtn); }
 .pl-pill { display:flex;align-items:center;gap:2px;flex:none;height:44px;padding:0 2px;border-radius:22px; }
-.pl-pill-close { padding-left:calc(var(--lights) + 2px); } .pl-pill-title { gap:9px;min-width:0;max-width:100%;padding:0 20px; } .pl-pill-title>svg { flex:none;margin-left:-3px;color:var(--c,currentColor); } .pl-pill h1 { font-size:14.5px;line-height:44px;font-weight:600;pointer-events:none; }
+.pl-pill-close { padding-left:calc(var(--lights) + 2px); } .pl-pill-title { min-width:0;max-width:100%;padding:0;font-size:14.5px;line-height:44px;font-weight:600; } .pl-pill-title>* { display:flex;align-items:center;gap:9px;min-width:0;height:100%;padding:0 20px;border-radius:inherit; } .pl-pill-title>span { pointer-events:none; } .pl-pill-title>button { transition:background-color .12s; } .pl-pill-title>button:hover { background:var(--hover); } .pl-pill-title svg { flex:none;margin-left:-3px;color:var(--c,currentColor); }
+/* The panel's head: the same pill in the same corner, now as wide as the panel. The open one says its name. */
+.pl-side-top { flex:none;padding:calc(max(4px,28px / var(--zoom) - 22px) + var(--wtop)) 8px 8px; } .pl-tabs { display:flex;gap:2px;min-width:0; } .pl-tabs button { display:flex;align-items:center;justify-content:center;gap:8px;min-width:40px;height:40px;border-radius:20px;color:var(--fg-muted);font:600 14px var(--round);transition:background-color .12s,color .12s; } .pl-tabs button:hover { background:var(--hover);color:var(--fg-bright); } .pl-tabs [aria-selected=true],.pl-tabs [aria-selected=true]:hover { padding:0 15px 0 11px;background:var(--surface-3);color:var(--fg-bright); }
 .pl-window { position:absolute;top:0;right:0;z-index:25; } .pl-window .wb { overflow:hidden;border-radius:0 0 0 12px;background:var(--glass);-webkit-backdrop-filter:var(--frost);backdrop-filter:var(--frost); } :is(.pl-window[data-panel],[data-os=linux] .pl-window) .wb { background:none;-webkit-backdrop-filter:none;backdrop-filter:none; }
 
 /* Films leave their bottom tenth free for captions, so that part may sit behind them and the picture gets bigger. */
@@ -233,8 +235,8 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
 
 /* Numbers in a chalk circle. */
 .chalk-circle { position:relative;flex:none;display:grid;place-items:center;font-size:14px;font-weight:650;line-height:1; } .chalk-circle>span { position:relative;display:grid;place-items:center; }
-.chalk-circle>svg { position:absolute;inset:0;width:100%;height:100%;overflow:visible;stroke:var(--fg-subtle);stroke-width:2.6;stroke-linecap:round; }
-.chalk-circle[data-tone=full] { color:var(--bg); } .chalk-circle[data-tone=full]>svg { stroke:var(--fg);fill:var(--fg); } .chalk-circle[data-tone=now] { color:var(--fg-bright); } .chalk-circle[data-tone=now]>svg { stroke:var(--pick);stroke-width:3; }
+.chalk-circle>i { position:absolute;inset:-5%;background:var(--fg-subtle);-webkit-mask:url(./components/icons/rings.png) 0 0/400% 100% no-repeat;mask:url(./components/icons/rings.png) 0 0/400% 100% no-repeat; }
+.chalk-circle[data-tone=full] { color:var(--bg); } .chalk-circle[data-tone=full]>i { background:var(--fg); } .chalk-circle[data-tone=now] { color:var(--fg-bright); } .chalk-circle[data-tone=now]>i { background:var(--pick); }
 .pl-question { display:flex;gap:13px;width:100%;padding:10px 10px 12px 8px;border-radius:14px;text-align:left;color:var(--fg-muted);font-size:14.5px;line-height:1.42; } .pl-question>span:last-child { min-width:0;padding-top:5px;overflow-wrap:anywhere; } .pl-question small { display:block;color:var(--fg-subtle);font-size:13px; }
 .pl-question:hover:not(:disabled) { background:var(--surface-2);color:var(--fg-bright); } .pl-question[aria-current] { color:var(--fg-bright);font-weight:600; } .pl-question:disabled { opacity:.55; }
 

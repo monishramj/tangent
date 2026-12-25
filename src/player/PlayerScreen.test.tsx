@@ -390,7 +390,7 @@ it("a mid-video checkpoint pauses when its scene ends, and Continue resumes the 
 const quizButton = () => screen.getByRole("button", { name: /^Quiz, / }).getAttribute("aria-label");
 const openChecks = () => { fireEvent.click(screen.queryByRole("tab", { name: "Quiz" }) ?? screen.getByRole("button", { name: /^Quiz, / })); return within(screen.getByRole("list", { name: "Quiz questions" })); };
 
-it("the header has icon buttons for the quiz, chat and sections; a second press closes the panel", async () => {
+it("the header has icon buttons for the quiz, chat and sections, which become the open panel's head", async () => {
   const s = setup();
   await settle();
   await s.push({ type: "checkpoints", items: [last, mid] });
@@ -404,13 +404,14 @@ it("the header has icon buttons for the quiz, chat and sections; a second press 
   expect(screen.queryByRole("button", { name: "Ask a question" })).toBeNull();
   openChecks();
   expect(screen.getByRole("tab", { name: "Quiz" }).getAttribute("aria-selected")).toBe("true");
-  fireEvent.click(screen.getByRole("button", { name: "Sections" }));
+  expect(screen.queryByRole("button", { name: "Chat" })).toBeNull(); // the icons are the panel's own head now, not doubled up
+  fireEvent.click(screen.getByRole("tab", { name: "Sections" }));
   const rows = within(screen.getByRole("list", { name: "Sections of this video" })).getAllByRole("button");
   expect(rows).toHaveLength(2);
   expect(rows[0].getAttribute("aria-current")).toBe("true");
   fireEvent.click(rows[1]);
   expect(Number((screen.getByLabelText("Seek") as HTMLInputElement).value)).toBeGreaterThanOrEqual(D);
-  fireEvent.click(screen.getByRole("button", { name: "Sections" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
   expect(screen.queryByRole("dialog", { name: "Side panel" })).toBeNull();
 });
 

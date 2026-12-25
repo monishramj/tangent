@@ -1,4 +1,4 @@
-// Draws icons.png (white on clear, used as a mask) and names.ts: Lucide's shapes in chalk, baked once so showing them costs nothing.
+// Draws rings.png, icons.png (white on clear, used as a mask) and names.ts: Lucide's shapes in chalk, baked once so showing them costs nothing.
 // Lucide is ISC licensed (THIRD_PARTY_NOTICES.md). The 10 in back10 and forward10 is ours.
 // node src/components/icons/draw.mjs <a Chromium headless shell>
 import { execFileSync } from 'node:child_process';
@@ -43,7 +43,16 @@ const here = import.meta.dirname, names = Object.keys(SHAPES), cols = 8, rows = 
 const page = path.join(mkdtempSync(path.join(tmpdir(), 'icons-')), 'icons.html');
 const chalk = `<filter id="c" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency=".5" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.5" result="d"/>
 <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="1" seed="9"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 -4 3.5"/><feComposite in="d" operator="in"/></filter>`;
+const ringChalk = `<filter id="r" x="0" y="0" width="176" height="44" filterUnits="userSpaceOnUse"><feTurbulence type="fractalNoise" baseFrequency=".32" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.6" result="d"/>
+<feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="2" seed="9"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 -7 4.6"/><feComposite in="d" operator="in"/></filter>`;
 writeFileSync(page, `<style>*{margin:0}svg{display:block}</style><svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" color="#fff"><defs>${chalk}</defs><g filter="url(#c)">${
   names.map((n, i) => `<g transform="translate(${i % cols * 24} ${Math.floor(i / cols) * 24})">${SHAPES[n].replaceAll('stroke-width="2"', 'stroke-width="2.4"')}</g>`).join('')}</g></svg>`);
-execFileSync(process.argv[2], ['--hide-scrollbars', '--default-background-color=00000000', '--force-device-scale-factor=4', `--window-size=${w},${h}`, `--screenshot=${path.join(here, 'icons.png')}`, `file://${page}`], { stdio: 'ignore' });
+const shoot = (file, width, height) => execFileSync(process.argv[2], ['--hide-scrollbars', '--default-background-color=00000000', '--force-device-scale-factor=4', `--window-size=${width},${height}`, `--screenshot=${path.join(here, file)}`, `file://${page}`], { stdio: 'ignore' });
+shoot('icons.png', w, h);
+// rings.png: a number's circle, drawn round twice by hand; two of them, each empty and filled in.
+const RINGS = ['M23 4.5C13 1.5 4 8 3.6 18.5S11 36.6 21 36.4 37 28 36.4 18.6 29 4.6 17.4 4.2', 'M17 3.8C7.5 5 2.8 13 4 22s9.5 14.8 18.2 14S37.5 27 36 17 26 2.6 13.5 5.6'];
+writeFileSync(page, `<style>*{margin:0}svg{display:block}</style><svg xmlns="http://www.w3.org/2000/svg" width="176" height="44" fill="none" stroke="#fff" stroke-linecap="round"><defs>${ringChalk}</defs><g filter="url(#r)">${
+  RINGS.flatMap(d => [0, 1].map(full => [d, full])).map(([d, full], i) => `<g transform="translate(${i * 44 + 2} 2)"><path d="${d}" stroke-width="3.6"${full ? ' fill="#fff"' : ''}/><path d="${d}" stroke-width="1.6" transform="rotate(38 20 20) scale(.97) translate(.6 .6)"/></g>`).join('')}</g>${
+  RINGS.map((_, i) => `<circle cx="${i * 88 + 66}" cy="22" r="14" fill="#fff" stroke="none" opacity=".85"/>`).join('') /* pressed hard in the middle, so the number on it stays readable */}</svg>`);
+shoot('rings.png', 176, 44);
 writeFileSync(path.join(here, 'names.ts'), `// Written by draw.mjs, in the order of icons.png.\nexport const ICONS = ${JSON.stringify(names).replaceAll('"', "'").replaceAll(',', ', ')} as const;\nexport const COLUMNS = ${cols};\n`);

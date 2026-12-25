@@ -25,6 +25,9 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - All icons are drawn in chalk.
 - A course's drawing and colour are picked from one panel, next to its name.
 - Smoother opening of sheets, the quiz and the side panel.
+- The player's side panel is darker, and the icons that open it become its top row instead of showing twice.
+- The video's name in the player leads to its course.
+- Circles around numbers are drawn in chalk too.
 - The window has no plain title bar any more: the app reaches the top edge on Mac, Windows and Linux.
 - The quiz has a new look, and can repeat only the questions you missed.
 - Sections in the player show their number beside the picture.
@@ -33,6 +36,7 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - The empty Home has a new chalk drawing and a chalk outline, and rounded boxes fit the buttons inside them.
 
 ### Fixed
+- The subtitle size menu closed as soon as it was pressed.
 - The voice waits until the video's picture is ready. On slow computers it used to talk over a black screen for the first seconds.
 - The first picture of a video appears sooner on slow computers.
 - Windows and Linux no longer show a menu bar above the app.
