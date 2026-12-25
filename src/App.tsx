@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { PdfRelinkContext, type FindPdf } from "./home/pdfRecovery";
 import { stepPreference, uiZoom, useStepPreference } from "./displayPreferences";
 import useKeybinds from "./hooks/useKeybinds";
 import { startMenuBridge, syncMenu } from "./menu";
 import Home, { type CourseName, type LibraryRoute } from "./home/Home";
 import PlayerScreen, { type PlayerProps } from "./player/PlayerScreen";
 import type { FollowSource } from "./player/SourceFollow";
-import { sectionPages, sectionsPassages, sectionsText, type Passage } from "./home/api";
+import { cachedSectionText, sectionPages, sectionsPassages, sectionsText, type Passage } from "./home/api";
 import { stripWatermarks } from "./gen/sanitize";
 import { sourceOf, videoJobs, type Job, type VideoJobs } from "./pipeline/jobs";
 import { replayStream, tauriVideoStore, type VideoBundle, type VideoStore } from "./storage/videos";
 import { isOfficeSource } from "./storage/library";
+import { isPhotoSource } from "./gen/transcribe";
 import { irCache, sourceFor, newId, tauriJsonStore, type JsonStore } from "./storage/store";
 import type { PipelineEvent, Progress } from "./pipeline/streamVideo";
 import type { LLMProvider } from "./llm/provider";
@@ -28,6 +30,9 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
   const [ready, setReady] = useState(checksPassed);
   const [screen, setScreen] = useState<Screen>(initial);
   const courseName = useRef<CourseName>(null);
+  const pdfRelink = useRef<FindPdf>(null);
+  const findPdf: FindPdf = (path, retry) => pdfRelink.current?.(path, retry) ??
+    Promise.resolve({ kind: 'error', reason: 'The library is still opening.' });
   const kicker = (pdfPath: string) => courseName.current?.(pdfPath) || "Tangent";
   // Videos are made by the app: no screen owns them, and closing one stops nothing.
   const [jobs] = useState(() => videoJobs({ store, videoStore, provider }));
@@ -53,8 +58,8 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
   const open = (video: VideoBundle) => setScreen(jobs.snapshot().some(j => j.id === video.id)
     ? { s: 'making', id: video.id, back: libraryRoute } : { s: 'watch', video, back: libraryRoute });
   if (!ready) return <FirstLaunch onContinue={() => { try { markChecksPassed(); } catch { /* this session still continues */ } setReady(true); }} />;
-  return <>
-    <div hidden={!inLibrary}><Home store={videoStore} jsonStore={store} provider={provider} route={libraryRoute} active={inLibrary} onNavigate={setScreen} courseNameRef={courseName}
+  return <PdfRelinkContext.Provider value={findPdf}>
+    <div hidden={!inLibrary}><Home store={videoStore} jsonStore={store} provider={provider} route={libraryRoute} active={inLibrary} onNavigate={setScreen} courseNameRef={courseName} pdfRelinkRef={pdfRelink}
       jobs={jobs} onOpenVideo={video => open(video)}
       onStart={async (sectionIds, ir, meta, extras = []) => {
         const parts = [{ pdfPath: meta.pdfPath, sectionIds, name: meta.pdfPath.split(/[\\/]/).pop()!, ir }, ...extras].filter(p => p.sectionIds.length);
@@ -67,7 +72,7 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
     {screen.s === 'making' && <Making key={screen.id} jobs={jobs} id={screen.id} kicker={kicker} provider={provider} store={store} videoStore={videoStore}
       onBack={() => setScreen(libraryRoute)} onStartedAgain={id => setScreen({ ...screen, id })} />}
     <DevPanel />
-  </>;
+  </PdfRelinkContext.Provider>;
 }
 
 type Shared = { provider?: LLMProvider; store: JsonStore; videoStore: VideoStore; onBack: () => void };
@@ -115,11 +120,14 @@ function Player({ id, title, kicker, source: from, video, stream: live, progress
         let markdown = "";
         for (const p of parts) {
           const ir = await irCache(store).get(p.id).catch(() => null);
-          if (!ir || !Array.isArray(ir.sections)) { loaded.push({ id: p.id, pdfPath: p.pdfPath, pages: [], passages: [], missing: true }); continue; }
+          if (!ir || !Array.isArray(ir.sections)) {
+            loaded.push({ id: p.id, pdfPath: p.pdfPath, pages: [], passages: [], missing: isOfficeSource(p.pdfPath) || isPhotoSource(p.pdfPath) });
+            continue;
+          }
           const ids = p.sectionId.split("+").filter(Boolean);
           const passages = sectionsPassages(ir, ids).map(x => ({ ...x, id: `${p.id}/${x.id}` }));
           loaded.push({ id: p.id, pdfPath: p.pdfPath, pages: isOfficeSource(p.pdfPath) ? [] : sectionPages(ir, p.sectionId), passages });
-          const text = stripWatermarks(await sectionsText(ir, ids));
+          const text = stripWatermarks(await sectionsText(ir, ids).catch(() => ids.map(id => cachedSectionText(ir, id)).join("\n\n")));
           markdown += (markdown && text ? "\n\n" : "") + text;
         }
         if (live) { setFollowSources(loaded); setPages([]); setSource({ markdown: markdown || title, passages: loaded.flatMap(s => s.passages) }); }

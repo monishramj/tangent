@@ -101,7 +101,7 @@ export default function LibraryView(props: LibraryViewProps) {
           <span className="tl-row-end">{count ? `${count} ${count === 1 ? 'video' : 'videos'}` : ''}</span>
         </button>
         {props.heldPhotos?.includes(s.pdfPath) && !upload && <button className="tl-quiet" aria-label={`Transcribe ${s.name} again`} onClick={() => props.onTranscribe?.(s.pdfPath)}>Transcribe again</button>}
-        {upload?.status === 'failed' && <button className="tl-quiet" aria-label={`Retry ${s.name}`} title={upload.error} onClick={() => props.onRetryUpload?.(s.pdfPath)}>Retry</button>}
+        {upload?.status === 'failed' && <button className="tl-quiet" aria-label={`Retry ${s.name}`} title={upload.failure?.reason} onClick={() => props.onRetryUpload?.(s.pdfPath)}>Retry</button>}
         <button className="tl-icon-button" aria-haspopup="menu" aria-label={`Actions for ${s.name}`} onClick={e => show(e.currentTarget, `${s.name} actions`, sourceMenu(s))}><Icon icon={MoreHorizontalIcon} size={18} /></button>
         {confirmDelete === s.id && <div className="tl-confirm" role="group" aria-label={`Delete ${s.name}`}><span>Remove {s.name} and its videos from Tangent? The file stays on your computer.</span>
           <button className="tl-primary" disabled={busy} onClick={() => void mutate(async () => { await props.onDeleteSource!(s.id); setConfirmDelete(null); })}>Delete</button><button className="tl-text-button" disabled={busy} onClick={() => setConfirmDelete(null)}>Keep</button></div>}

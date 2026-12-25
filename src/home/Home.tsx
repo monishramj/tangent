@@ -9,6 +9,7 @@ import LibraryView, { type LibraryScope, type MoveTarget } from './LibraryView';
 import { FolderDialog, Sidebar, isSourceDrag, type CourseNode, type FolderAction, type JobAction } from './Shell';
 import { JobsShown } from './VideoList';
 import { sourceOf, videoJobs, type VideoJobs } from '../pipeline/jobs';
+import { PdfRelinkContext, pdfRelinkActions, type FindPdf } from './pdfRecovery';
 import { courseActions, hiddenSourcePaths, pinnedFirst } from './courseControls';
 import { courseDrawing } from './drawings';
 import { forgetThumb, prepareThumbs } from '../media/thumbs';
@@ -32,9 +33,9 @@ export type LibraryRoute = { s: 'settings' } | { s: 'home' } | { s: 'folder'; fo
 export type CourseName = (pdfPath: string) => string | undefined;
 const isTauri = () => '__TAURI_INTERNALS__' in window;
 
-export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store = tauriVideoStore, jsonStore = tauriJsonStore, provider = selectedProvider, route: controlledRoute, onNavigate, active = true, courseNameRef, jobs: owner }: {
+export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store = tauriVideoStore, jsonStore = tauriJsonStore, provider = selectedProvider, route: controlledRoute, onNavigate, active = true, courseNameRef, pdfRelinkRef, jobs: owner }: {
   onStart?: (ids: string[], ir: IR, meta: StartMeta, extras?: ExtraSource[]) => void | Promise<void>; onOpenVideo?: (video: VideoBundle) => void;
-  store?: VideoStore; jsonStore?: JsonStore; provider?: LLMProvider; route?: LibraryRoute; onNavigate?: (route: LibraryRoute) => void; active?: boolean; courseNameRef?: RefObject<CourseName | null>;
+  store?: VideoStore; jsonStore?: JsonStore; provider?: LLMProvider; route?: LibraryRoute; onNavigate?: (route: LibraryRoute) => void; active?: boolean; courseNameRef?: RefObject<CourseName | null>; pdfRelinkRef?: RefObject<FindPdf | null>;
   /** The app's one owner of videos being made. */
   jobs?: VideoJobs;
 }) {
@@ -95,6 +96,8 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     writes.current = write;
     return write;
   };
+  const { findFile } = pdfRelinkActions(update, () => libraryRef.current);
+  if (pdfRelinkRef) pdfRelinkRef.current = findFile;
   savePreview.current = (path, preview) => update(current => ({ ...current, sources: current.sources.map(s => s.pdfPath === path ? { ...s, pageCount: preview.pages, thumbnailUrl: preview.thumbnailUrl } : s) }));
   useEffect(() => {
     let live = true;
@@ -114,12 +117,12 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   }, [ready, library.sources, queue, held]);
   const importPaths = async (paths: string[], confirmed = false) => {
     if (!shown) return;
-    const fresh = [...new Set(paths)].filter(path => !reserved.current.has(path) && !libraryRef.current.sources.some(s => s.pdfPath === path));
+    const fresh = [...new Set(paths)].filter(path => !reserved.current.has(path) && !libraryRef.current.sources.some(s => s.pdfPath === path || s.relinkedPath === path));
     if (!confirmed && fresh.some(isPhotoSource)) { setPhotoImport(fresh); return; }
     const accepted: string[] = [];
     const invalid = paths.some(path => !(isSourceFile(path) || isPhotoSource(path)));
     for (const path of paths) {
-      if (!(isSourceFile(path) || isPhotoSource(path)) || reserved.current.has(path) || libraryRef.current.sources.some(s => s.pdfPath === path)) continue;
+      if (!(isSourceFile(path) || isPhotoSource(path)) || reserved.current.has(path) || libraryRef.current.sources.some(s => s.pdfPath === path || s.relinkedPath === path)) continue;
       reserved.current.add(path); accepted.push(path);
     }
     setError(invalid ? "That isn't a PDF, PowerPoint, Word file, or supported photo. Choose .pdf, .pptx, .docx, .jpg, .png, .heic, or .webp." : '');
@@ -263,7 +266,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       initialDetail={detail} onDetailChange={setDetailSaved}
       sectionMarkdown={id => content ? cachedSectionText(content.ir, id) : ""}
       scan={scan && scan.path === scanPath ? { pages: scan.pages, onRead: () => { const path = scan.path; setScan(null); void chooseTranscription(path, jsonStore).then(() => { queue.enqueue(path, 'force'); }).catch(e => setError(plainError(e))); } } : undefined}
-      loading={loading} progress={progress} error={error || (job?.status === 'failed' ? job.error : '')} cleanupPending={job?.status === 'tidying'} warning={job?.warning} onRetryCleanup={job?.status === 'failed' || job?.warning ? () => { queue.enqueue(source.pdfPath, true); } : undefined} preparation={job}
+      loading={loading} progress={progress} error={error || (job?.failure?.reason ?? '')} cleanupPending={job?.status === 'tidying'} warning={job?.warning} onRetryCleanup={job?.status === 'failed' || job?.warning ? () => { queue.retry(source.pdfPath); } : undefined} preparation={job}
       onOpenVideo={v => void openVideo(v)} onDeleteVideo={removeVideo}
       passages={content && (isOfficeSource(source.pdfPath) || isPhotoSource(source.pdfPath)) ? sectionsPassages(content.ir, content.sections.map(s => s.id)) : undefined}
       onGenerate={(ids, detail) => { void (async () => { await startPicks([{ sourceId: source.id, sectionIds: ids }], detail); })().catch(e => setError(`Couldn't make the video. ${plainError(e)}`)); }} />
@@ -278,12 +281,12 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       onAddFiles={choose} onFolderAction={setDialog}
       make={folder ? { detail, onDetailChange: setDetailSaved, onGenerate: startPicks,
         sectionMarkdown: (sourceId, id) => { const ir = contentOf(sourceId)?.ir; return ir ? cachedSectionText(ir, id) : ""; } } : undefined}
-      uploads={uploads} onRetryUpload={path => { queue.enqueue(path, true); }}
+      uploads={uploads} onRetryUpload={path => { queue.retry(path); }}
       heldPhotos={held} onTranscribe={path => { setHeld(h => h.filter(p => p !== path)); queue.enqueue(path, true); }}
       onMoveSource={(id, target) => update(current => moveSource(current, id, target))} onDeleteSource={deleteSource}
       loading={!shown && !error ? 'Opening your library…' : ''} error={error} onRetry={error ? () => { setError(''); if (!ready) setLoadAttempt(n => n + 1); } : undefined} />;
   const dropFiles = route.s !== 'settings';
-  return <JobsShown value={making}><div className="tl-app" data-alone={route.s === 'settings' || undefined}>
+  return <PdfRelinkContext.Provider value={findFile}><JobsShown value={making}><div className="tl-app" data-alone={route.s === 'settings' || undefined}>
     {photoImport && <PhotoConfirm count={photoImport.filter(isPhotoSource).length} onCancel={() => setPhotoImport(null)} onConfirm={() => { const paths = photoImport; setPhotoImport(null); void importPaths(paths, true); }} />}
     {dialog && (dialog.kind === 'create' || dialogFolder) && <FolderDialog key={JSON.stringify(dialog)} action={dialog} name={dialogFolder?.name} isCourse={dialog.kind === 'create' ? !dialog.parentId : !dialogFolder?.parentId} onClose={() => setDialog(null)}
       onCreate={async (name, emoji) => {
@@ -309,5 +312,5 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     </main>
     <input ref={fileInput} type="file" multiple accept=".jpg,.jpeg,.png,.heic,.webp,application/pdf,.pdf,.pptx,.docx,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden
       onChange={e => { void importPaths(Array.from(e.target.files ?? []).map(file => (file as File & { path?: string }).path ?? file.name)); e.target.value = ''; }} />
-  </div></JobsShown>;
+  </div></JobsShown></PdfRelinkContext.Provider>;
 }

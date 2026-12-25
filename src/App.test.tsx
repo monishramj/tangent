@@ -14,6 +14,8 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), convertFileSrc: (p: st
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@/Stage", () => ({ default: () => null }));
 vi.mock("@/components/ShinyText", () => ({ default: ({ text }: { text: string }) => <span>{text}</span> }));
+Element.prototype.scrollTo ??= function () {};
+globalThis.IntersectionObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof IntersectionObserver;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 window.matchMedia ??= ((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
 
@@ -167,4 +169,14 @@ it("shows the course's name above the video's title", async () => {
   fireEvent.click(within(await screen.findByRole('list', { name: 'All videos' })).getByText('Heaps'));
   await screen.findByRole('slider');
   expect(screen.getByRole('heading', { name: 'Heaps' }).parentElement!.textContent).toBe('AlgorithmsHeaps');
+});
+
+it("reads the current textbook PDF even when its saved outline is missing", async () => {
+  const other = { ...sourceFor("/other.pdf"), sectionId: "s2", sectionTitle: "Other" };
+  const bundle = { ...vid, source: { ...vid.source, id: sourceFor(vid.source.pdfPath).id, also: [other] },
+    scenes: vid.scenes.map(scene => ({ ...scene, sourceIds: scene.scene.beats.map(() => other.id) })) };
+  vi.mocked(invoke).mockImplementation(async cmd => cmd === "pdf_page" ? { path: "/preview.png", width: 600, height: 800 } : null);
+  render(<App provider={provider} store={memoryJsonStore()} videoStore={fakeVideoStore([bundle])} initial={{ s: "watch", video: bundle }} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Textbook" }));
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("pdf_page", expect.objectContaining({ path: "/other.pdf", page: 1 })));
 });
