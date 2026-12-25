@@ -80,7 +80,7 @@ The first public beta is in progress. Planned for v2: MP4 export, a video editor
 
 ## Credits
 
-Built on [Docling](https://github.com/docling-project/docling), [Caramel-2](https://cloudy.so/caramel) by Cloudy, [NeuTTS](https://github.com/neuphonic/neutts) by Neuphonic, [PDFium](https://pdfium.googlesource.com/pdfium/), [Tauri](https://tauri.app), [PixiJS](https://pixijs.com), [React Bits](https://reactbits.dev), [Hugeicons](https://hugeicons.com), [KaTeX](https://katex.org) and [Motion](https://motion.dev). Licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Built on [Docling](https://github.com/docling-project/docling), [Caramel-2](https://cloudy.so/caramel) by Cloudy, [NeuTTS](https://github.com/neuphonic/neutts) by Neuphonic, [PDFium](https://pdfium.googlesource.com/pdfium/), [Tauri](https://tauri.app), [PixiJS](https://pixijs.com), [React Bits](https://reactbits.dev), [Lucide](https://lucide.dev), [Hugeicons](https://hugeicons.com), [KaTeX](https://katex.org) and [Motion](https://motion.dev). Licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 

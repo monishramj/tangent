@@ -1,6 +1,5 @@
 import { plainError } from '../plainError';
 import { useEffect, useState } from "react";
-import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
 import Icon from "@/components/Icon";
 import TextField from "@/components/ui/TextField";
 import Select from "@/components/ui/Select";
@@ -19,7 +18,7 @@ import { markChecksPassed, runLaunchChecks } from "@/firstLaunch/checks";
 import { devMode, setDevMode } from "@/devlog";
 
 import SizeSlider, { sizeLabel } from '@/components/SizeSlider';
-import { captionSize, uiZoom, useStepPreference } from '@/displayPreferences';
+import { GLASS_KEY, applyGlass, captionSize, uiZoom, useStepPreference } from '@/displayPreferences';
 import { displayBinding, getBinding } from '@/keybinds';
 import { CONFETTI_KEY } from '@/player/Confetti';
 import { COURSE_PAGE_KEY, readCoursePage, type CoursePage } from './coursePage';
@@ -35,6 +34,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
   const [speed, setSpeed] = useState(() => { const value = read('tangent.speed', '1'); return speeds.includes(Number(value)) ? value : '1'; });
   const [cc, setCc] = useState(() => read('tangent.cc', 'on') !== 'off');
   const [confetti, setConfetti] = useState(() => read(CONFETTI_KEY, 'on') !== 'off');
+  const [glass, setGlass] = useState(() => read(GLASS_KEY, 'on') !== 'off');
   const zoom = useStepPreference(uiZoom), captions = useStepPreference(captionSize);
   const [coursePage, setCoursePage] = useState(readCoursePage);
   const [error, setError] = useState('');
@@ -43,14 +43,15 @@ export default function Settings({ onBack }: { onBack: () => void }) {
     catch { setError("Couldn't save settings on this computer."); return false; }
   };
   return <div className="tl-page"><div className="tl-settings">
-    <div className="tl-settings-head"><button type="button" className="tl-icon-button" aria-label="Back" title="Back" onClick={onBack}><Icon icon={ArrowLeft02Icon} size={22} /></button><h1>Settings</h1></div>
+    <div className="tl-settings-head"><button type="button" className="tl-icon-button" aria-label="Back" title="Back" onClick={onBack}><Icon icon="back" size={22} /></button><h1>Settings</h1></div>
     <nav className="tl-settings-nav" aria-label="Settings sections">{sections.map(name => <button type="button" key={name} aria-current={section === name ? 'page' : undefined} aria-controls={`settings-${sections.indexOf(name)}`} onClick={() => setSection(name)}>{name}</button>)}</nav>
     {error && <p className="tl-error" role="alert">{error}</p>}
     <div id="settings-0" hidden={section !== 'General'}>
       <div className="tl-box"><label className="tl-setting-row" htmlFor="course-page"><span>Course page<small>How a course opens: as the chalk map, or as a plain list of lessons.</small></span><Select id="course-page" aria-label="Course page" value={coursePage} onChange={e => {
         const value = e.target.value as CoursePage;
         if (save(COURSE_PAGE_KEY, value)) setCoursePage(value);
-      }}><option value="map">Course map</option><option value="playlist">Playlist</option></Select></label></div>
+      }}><option value="map">Course map</option><option value="playlist">Playlist</option></Select></label>
+        <label className="tl-setting-row" htmlFor="glass"><span>Frosted glass<small>Blur behind menus, sheets and the player's buttons. Off is lighter on a slow computer.</small></span><Switch id="glass" checked={glass} onChange={on => { if (save(GLASS_KEY, on ? 'on' : 'off')) { setGlass(on); applyGlass(); } }} /></label></div>
       <h2>Size</h2><div className="tl-box">
         <div className="tl-setting-row"><span>Whole app<small>{sizeLabel(uiZoom, zoom)}. Also {displayBinding(getBinding('zoomIn')[0] ?? '')} and {displayBinding(getBinding('zoomOut')[0] ?? '')}.</small></span><SizeSlider label="Whole app" size={uiZoom} /></div>
         <div className="tl-setting-row"><span>Subtitles<small>{sizeLabel(captionSize, captions)}</small></span><SizeSlider label="Subtitles" size={captionSize} /></div>

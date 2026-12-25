@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Tick02Icon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 
 export type MenuItem =
@@ -65,6 +64,6 @@ function ContextMenu({ x, y, label, items, onClose }: Open & { onClose: () => vo
     {items.map((item, i) => item === 'separator' ? <span key={i} className="ui-menu-rule" role="separator" />
       : 'heading' in item ? <span key={i} className="ui-menu-heading">{item.heading}</span>
       : <button key={i} type="button" tabIndex={-1} disabled={item.disabled} role={item.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={item.checked}
-        className={item.danger ? 'ui-menu-danger' : item.indent ? 'tl-menu-indent' : undefined} onClick={() => { onClose(); item.onSelect(); }}>{item.label}{item.checked && <span aria-hidden><Icon icon={Tick02Icon} size={14} /></span>}</button>)}
+        className={item.danger ? 'ui-menu-danger' : item.indent ? 'tl-menu-indent' : undefined} onClick={() => { onClose(); item.onSelect(); }}>{item.label}{item.checked && <span aria-hidden><Icon icon="check" size={14} /></span>}</button>)}
   </div>, document.body);
 }

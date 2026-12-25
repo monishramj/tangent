@@ -38,7 +38,7 @@ export type CourseName = (pdfPath: string) => string | undefined;
 const isTauri = () => '__TAURI_INTERNALS__' in window;
 
 export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store = tauriVideoStore, jsonStore = tauriJsonStore, provider = selectedProvider, route: controlledRoute, onNavigate, active = true, courseNameRef, courseEndRef, pdfRelinkRef, jobs: owner }: {
-  onStart?: (ids: string[], ir: IR, meta: StartMeta, extras?: ExtraSource[]) => void | Promise<void>; onOpenVideo?: (video: VideoBundle) => void;
+  onStart?: (ids: string[], ir: IR, meta: StartMeta, extras?: ExtraSource[]) => void | Promise<void>; onOpenVideo?: (video: VideoBundle, at?: number) => void;
   store?: VideoStore; jsonStore?: JsonStore; provider?: LLMProvider; route?: LibraryRoute; onNavigate?: (route: LibraryRoute) => void; active?: boolean; courseNameRef?: RefObject<CourseName | null>; courseEndRef?: RefObject<CourseEndNavigation | null>; pdfRelinkRef?: RefObject<FindPdf | null>;
   /** The app's one owner of videos being made. */
   jobs?: VideoJobs;
@@ -186,8 +186,8 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
     newFolder: () => setDialog({ kind: 'create', parentId: course?.id ?? null }),
     choosePdfs: choose,
   }, active);
-  const openVideo = async (video: VideoBundle) => {
-    try { onOpenVideo(making.some(j => j.id === video.id) ? video : await store.load(video.id)); } catch (e) { setError(`Couldn't open the saved video. ${plainError(e)}`); }
+  const openVideo = async (video: VideoBundle, at?: number) => {
+    try { onOpenVideo(making.some(j => j.id === video.id) ? video : await store.load(video.id), at); } catch (e) { setError(`Couldn't open the saved video. ${plainError(e)}`); }
   };
   const removeVideo = async (id: string) => {
     await jobs.discard(id); // still being made: ends first, so nothing is written behind the deletion
@@ -266,8 +266,8 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   const reading = uploads.find(item => item.status === 'reading') ?? uploads.find(isPreparing);
   const readingSource = reading && library.sources.find(s => s.pdfPath === reading.path);
   const scope: LibraryScope = !folder ? { kind: 'home' } : folder.parentId && course
-    ? { kind: 'folder', id: folder.id, name: folder.name, course: { id: course.id, name: course.name, emoji: course.emoji } }
-    : { kind: 'course', id: folder.id, name: folder.name, emoji: folder.emoji, pinned: folder.pinned, hidden: folder.hidden };
+    ? { kind: 'folder', id: folder.id, name: folder.name, course: { id: course.id, name: course.name, emoji: course.emoji, color: course.color } }
+    : { kind: 'course', id: folder.id, name: folder.name, emoji: folder.emoji, color: folder.color, pinned: folder.pinned, hidden: folder.hidden };
   const dialogFolder = dialog && dialog.kind !== 'create' ? library.folders.find(f => f.id === dialog.folderId) : undefined;
   const deleteSource = async (id: string) => {
     const gone = library.sources.find(s => s.id === id);
@@ -299,7 +299,8 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       onChooseSections={(id, sectionId) => { setError(''); navigate({ s: 'source', sourceId: id, folderId: folder?.id, seedSelection: sectionId ? [sectionId] : [] }); }}
       videos={folder ? folderVideos : folderVideos.filter(v => !hiddenPaths.has(v.source.pdfPath))} videoCounts={videoCounts} moveTargets={moveTargets}
       onOpenFolder={openFolder} onOpenSource={id => { setError(''); navigate({ s: 'source', sourceId: id, folderId: folder?.id }); }}
-      onOpenVideo={v => void openVideo(v)} onDeleteVideo={removeVideo}
+      onOpenVideo={(v, at) => void openVideo(v, at)}
+      passageIds={(id, ids) => { const ir = contentOf(id)?.ir; return ir ? sectionsPassages(ir, ids).map(p => p.id) : []; }} onDeleteVideo={removeVideo}
       onAddFiles={choose} onFolderAction={onFolderAction} active={active}
       make={folder ? { detail, onDetailChange: setDetailSaved, onGenerate: startPicks,
         sectionMarkdown: (sourceId, id) => { const ir = contentOf(sourceId)?.ir; return ir ? cachedSectionText(ir, id) : ""; } } : undefined}
@@ -316,9 +317,9 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   return <PdfRelinkContext.Provider value={findFile}><JobsShown value={making}><div className="tl-app" data-alone={route.s === 'settings' || undefined}>
     {photoImport && <PhotoConfirm count={photoImport.filter(isPhotoSource).length} onCancel={() => setPhotoImport(null)} onConfirm={() => { const paths = photoImport; setPhotoImport(null); void importPaths(paths, true); }} />}
     {dialog && (dialog.kind === 'create' || dialogFolder) && <FolderDialog key={JSON.stringify(dialog)} action={dialog} folder={dialogFolder} isCourse={dialog.kind === 'create' ? !dialog.parentId : !dialogFolder?.parentId} onClose={() => setDialog(null)}
-      onCreate={async (name, emoji) => {
+      colors={courses.map(c => c.color)} onCreate={async (name, emoji, color) => {
         let id = '';
-        await update(current => { const next = addFolder(current, name, emoji, dialog.kind === 'create' ? dialog.parentId : null); id = next.folders[next.folders.length - 1].id; return next; });
+        await update(current => { const next = addFolder(current, name, emoji, dialog.kind === 'create' ? dialog.parentId : null, color); id = next.folders[next.folders.length - 1].id; return next; });
         openFolder(id);
       }}
       onEdit={edit => update(current => dialog.kind === 'edit' ? editCourse(current, dialog.folderId, edit) : { ...current, folders: current.folders.map(f => f.id === dialogFolder?.id ? { ...f, name: edit.name } : f) })}

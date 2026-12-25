@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { PlayIcon } from "@hugeicons/core-free-icons";
 import Icon from "@/components/Icon";
 import ChalkCircle from "@/components/ChalkCircle";
 import { filmPicture } from "@/media/thumbs";
@@ -33,7 +32,7 @@ export default function Sections({ scenes, offsets, current, pictures, onOpen, m
     <ol aria-label="Sections of this video">{scenes.map((s, i) => !isSkip(s) && ++n && <li key={s.sceneId}>
       <button type="button" className="tl-lesson" aria-current={i === current || undefined} onClick={() => onOpen(i)}>
         <span aria-hidden className="tl-number">{i === current ? <ChalkCircle turn={i} tone="now" size={30}>{n}</ChalkCircle> : n}</span>
-        <span aria-hidden className="tl-thumb">{pictures[i] ? <img src={pictures[i]} alt="" draggable={false} /> : <Icon icon={PlayIcon} size={18} />}</span>
+        <span aria-hidden className="tl-thumb">{pictures[i] ? <img src={pictures[i]} alt="" draggable={false} /> : <Icon icon="play" size={18} />}</span>
         <span><b>{sceneTitle(s)}</b><small>{clock(offsets[i] ?? 0)}</small></span></button></li>)}</ol>
     {making && <p className="px-2 pt-2 text-[13px] text-subtle">{making}</p>}
   </div>;

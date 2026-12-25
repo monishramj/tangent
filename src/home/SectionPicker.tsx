@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
-import { ArrowRight01Icon, PlayIcon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import { paintSelection, selectionState, treeModel, type SelectState, type TreeModel } from './sectionTree';
 import './sectionPicker.css';
@@ -80,9 +79,9 @@ export default function SectionPicker({ rows, selected, onChange, label = 'Secti
         onPointerEnter={e => { const dr = drag.current; if (!dr) return; if (e.buttons !== 1) { drag.current = null; return; } dr.moved = true; onChange(paintSelection(dr.base, rows, m, dr.start, i, dr.add)); }}
         onClick={() => { const dr = drag.current; if (dr?.moved) { drag.current = null; return; } toggle(i); }}>
         {hasKids ? <button type="button" tabIndex={-1} aria-hidden className="pk-chev" data-open={isOpen || undefined} title={isOpen ? 'Collapse' : `Show ${m.kids[i].length} more`}
-          onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); flip(r.id); }}><Icon icon={ArrowRight01Icon} size={14} /></button> : <span className="pk-chev" />}
+          onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); flip(r.id); }}><Icon icon="right" size={14} /></button> : <span className="pk-chev" />}
         <span className="pk-tick" aria-hidden /><span className="pk-title">{r.title}</span>
-        {r.video && <button type="button" tabIndex={i === tabStop ? 0 : -1} className="pk-video" aria-label={`Play ${r.video.title}`} title={r.video.title} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); r.video!.onOpen(); }}><Icon icon={PlayIcon} size={12} className="fill-current" />{r.video.length}</button>}
+        {r.video && <button type="button" tabIndex={i === tabStop ? 0 : -1} className="pk-video" aria-label={`Play ${r.video.title}`} title={r.video.title} onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); r.video!.onOpen(); }}><Icon icon="play" size={12} />{r.video.length}</button>}
         <span className="pk-pages">{r.pages}</span>
       </div>
       {isOpen && <div role="group" className="pk-kids">

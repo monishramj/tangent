@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { captionSize, stepPreference, uiZoom } from './displayPreferences';
+import { GLASS_KEY, applyGlass, captionSize, stepPreference, uiZoom } from './displayPreferences';
 
 afterEach(() => localStorage.clear());
 
@@ -19,4 +19,10 @@ it('recovers from an invalid size and clamps saved captions', () => {
   expect(localStorage.getItem(captionSize.key)).toBe('20');
   for (let i = 0; i < 20; i++) stepPreference(captionSize, -1);
   expect(localStorage.getItem(captionSize.key)).toBe('12');
+});
+
+it('keeps frosted glass on until it is turned off', () => {
+  const now = () => { applyGlass(); return document.documentElement.dataset.glass; };
+  expect(now()).toBe('on');
+  localStorage.setItem(GLASS_KEY, 'off'); expect(now()).toBe('off');
 });

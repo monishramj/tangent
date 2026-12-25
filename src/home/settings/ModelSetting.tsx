@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import Icon from "@/components/Icon";
 import Select from "@/components/ui/Select";
 import { getModelChoice, MODELS, setModelChoice, stepModel, type VideoStep } from "@/llm/models";
@@ -39,7 +38,7 @@ export default function ModelSetting({ provider }: { provider: ProviderName }) {
       <Select aria-label="Model" value={choice.main} onChange={e => save({ ...choice, main: e.target.value })}>{options}</Select>
     </label>
     <details>
-      <summary><Icon icon={ArrowDown01Icon} size={17} />Advanced</summary>
+      <summary><Icon icon="down" size={17} />Advanced</summary>
       {(Object.keys(STEPS) as VideoStep[]).map(step => <label className="tl-setting-row" key={step}>
         <span>{STEPS[step]}</span>
         <Select value={stepModel(provider, choice, step)} onChange={e => save({ ...choice, steps: { ...choice.steps, [step]: e.target.value } })}>
