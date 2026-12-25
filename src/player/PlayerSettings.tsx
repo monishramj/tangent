@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft01Icon, ArrowRight01Icon, Settings01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import Icon from "@/components/Icon";
 import Menu from "@/components/ui/Menu";
 import SizeSlider, { sizeLabel } from "@/components/SizeSlider";
@@ -28,13 +27,13 @@ export default function PlayerSettings({ open, onOpenChange, speed, onSpeed, qua
     came.current = page;
   }, [open, page]);
   const row = (name: Page, value: string) => <button type="button" role="menuitem" tabIndex={-1} data-keep data-page={name} aria-label={`${name}: ${value}`} onClick={() => setPage(name)}>
-    <span>{name}</span><span className="ui-menu-value">{value}<Icon icon={ArrowRight01Icon} size={16} /></span></button>;
+    <span>{name}</span><span className="ui-menu-value">{value}<Icon icon="right" size={16} /></span></button>;
   const option = (key: string, label: string, on: boolean, pick: () => void, note?: string) =>
     <button key={key} type="button" role="menuitemradio" tabIndex={-1} aria-checked={on} onClick={pick}>
-      <span>{label}{note && <small>{note}</small>}</span>{on && <Icon icon={Tick02Icon} size={16} />}</button>;
-  return <Menu label="Playback settings" trigger={<Icon icon={Settings01Icon} />} open={open} onOpenChange={onOpenChange} above triggerClassName={className}>
+      <span>{label}{note && <small>{note}</small>}</span>{on && <Icon icon="check" size={16} />}</button>;
+  return <Menu label="Playback settings" trigger={<Icon icon="gear" />} open={open} onOpenChange={onOpenChange} above triggerClassName={className}>
     <div ref={list} key={page} className="ui-menu-page">
-      {page ? <button type="button" role="menuitem" tabIndex={-1} data-keep className="ui-menu-back" onClick={() => setPage(null)}><span><Icon icon={ArrowLeft01Icon} size={16} />{page}</span></button> : <>
+      {page ? <button type="button" role="menuitem" tabIndex={-1} data-keep className="ui-menu-back" onClick={() => setPage(null)}><span><Icon icon="left" size={16} />{page}</span></button> : <>
         {row("Speed", speedLabel(speed))}{quality && row("Quality", chosen)}{row("Subtitle size", sizeLabel(captionSize, captions))}</>}
       {page === "Speed" && SPEEDS.map(r => option(String(r), speedLabel(r), r === speed, () => onSpeed(r)))}
       {page === "Quality" && <>{videoQualities.map(q => option(q, q, q === chosen, () => setVideoQuality(q), QUALITY_NOTES[q]))}

@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
-import { MinusSignIcon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import Page from "./PdfPage";
 import { pinchGeometry } from "./pinch";
 import Icon from "@/components/Icon";
@@ -228,9 +227,9 @@ export default function Textbook({ source, scenes, time, renderPage = pdfPage }:
     </div>
     <div role="toolbar" aria-label="Textbook zoom" className="absolute right-3 top-3 flex items-center gap-1 glass rounded-full p-1 text-xs text-fg">
       <span className="px-2 tabular-nums">p. {follow.following ? current.boxes[0]?.page ?? visiblePage : visiblePage}</span>
-      <button type="button" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => changeZoom(zoom / 1.25)} className="grid size-8 place-items-center rounded-full hover:bg-fg/10 disabled:opacity-30"><Icon icon={MinusSignIcon} size={16} /></button>
+      <button type="button" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => changeZoom(zoom / 1.25)} className="grid size-8 place-items-center rounded-full hover:bg-fg/10 disabled:opacity-30"><Icon icon="minus" size={16} /></button>
       <span className="min-w-10 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
-      <button type="button" aria-label="Zoom in" disabled={zoom >= 4} onClick={() => changeZoom(zoom * 1.25)} className="grid size-8 place-items-center rounded-full hover:bg-fg/10 disabled:opacity-30"><Icon icon={PlusSignIcon} size={16} /></button>
+      <button type="button" aria-label="Zoom in" disabled={zoom >= 4} onClick={() => changeZoom(zoom * 1.25)} className="grid size-8 place-items-center rounded-full hover:bg-fg/10 disabled:opacity-30"><Icon icon="plus" size={16} /></button>
       <button type="button" aria-pressed={zoomState.mode === "fit"} title="Zoom so the text fills the panel" onClick={() => { finishPinch.current(); modeRef.current = "fit"; applySize(fit.zoom); setZoomState({ mode: "fit", zoom: fit.zoom }); }} className={`rounded-full px-3 py-2 ${zoomState.mode === "fit" ? "bg-fg text-bg" : "hover:bg-fg/10"}`}>Fit width</button>
     </div>
     {showBackButton(follow, mapped && current.boxes.length > 0) && <button type="button" onClick={() => dispatch({ type: "backToCurrent" })}

@@ -1,6 +1,5 @@
 import { TextArea } from '@/components/ui/TextField';
 import { useState, type ReactNode } from "react";
-import { Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import Icon from "@/components/Icon";
 import ShinyText from "@/components/ShinyText";
@@ -49,7 +48,7 @@ export async function runGrade(cp: Checkpoint, response: string, provider: LLMPr
 export function QuizCover({ label, children, line, onClose }: { label: string; children: ReactNode; line?: ReactNode; onClose?: () => void }) {
   return <section aria-label={label} className="pl-cover fade-in"><div className="pl-cover-in">
     {(line || onClose) && <div className="pl-cover-line"><span>{line}</span>
-      {onClose && <button type="button" className="tl-text-button" onClick={onClose}><Icon icon={Cancel01Icon} size={16} />Close quiz</button>}</div>}
+      {onClose && <button type="button" className="tl-text-button" onClick={onClose}><Icon icon="close" size={16} />Close quiz</button>}</div>}
     {children}
   </div></section>;
 }
@@ -72,7 +71,7 @@ export function Question({ checkpoint: cp, state, onAnswer, onSubmit, children }
         const right = !!grade && c === cp.answer, wrong = !!grade && c === answer && !right;
         return <button key={c} type="button" role="radio" aria-checked={answer === c} disabled={!!grade || grading} onClick={() => onSubmit(c)}
           data-s={right ? "right" : wrong ? "wrong" : grade ? "off" : undefined}>
-          <i aria-hidden>{right ? <Icon icon={Tick02Icon} size={16} /> : wrong ? <Icon icon={Cancel01Icon} size={16} /> : LETTERS[i]}</i>
+          <i aria-hidden>{right ? <Icon icon="check" size={16} /> : wrong ? <Icon icon="close" size={16} /> : LETTERS[i]}</i>
           <span>{c}{wrong && <small>Your answer</small>}</span></button>;
       })}</div>
       : <form className="pl-typed" onSubmit={e => { e.preventDefault(); onSubmit(answer); }}>

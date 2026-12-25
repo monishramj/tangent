@@ -36,7 +36,7 @@ const sceneEvent = (id = "s1"): Extract<PipelineEvent, { type: "scene" }> => ({ 
 const mcq: Checkpoint = { id: "cp1", afterScene: 0, kind: "mcq", prompt: "Which child swaps?", choices: ["The bigger", "The smaller"], answer: "The bigger", explanation: "Bigger keeps the heap valid.", source: "generated" };
 
 /** A stream the test drives by hand. */
-function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJsonStore>; passages?: PlayerProps["passages"]; textbook?: PlayerProps["textbook"]; progress?: Progress; getEndNavigation?: PlayerProps["getEndNavigation"]; } = {}) {
+function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJsonStore>; passages?: PlayerProps["passages"]; textbook?: PlayerProps["textbook"]; progress?: Progress; startAt?: number; getEndNavigation?: PlayerProps["getEndNavigation"]; } = {}) {
   const audios: FakeAudio[] = [];
   vi.stubGlobal("Audio", class extends EventTarget {
     currentTime = 0; readyState = 4; preload = "";
@@ -57,7 +57,7 @@ function setup(opts: { provider?: LLMProvider; store?: ReturnType<typeof memoryJ
   const store = opts.store ?? memoryJsonStore();
   const complete = vi.fn().mockResolvedValue(JSON.stringify({ answer: "Because the bigger child keeps the heap valid.", annotations: [] }));
   const provider = opts.provider ?? { complete };
-  const props = { stream, passages: opts.passages, textbook: opts.textbook, progress: opts.progress, getEndNavigation: opts.getEndNavigation, title: "Heapify", videoId: "vid1", store, provider, onBack: vi.fn() };
+  const props = { stream, passages: opts.passages, textbook: opts.textbook, progress: opts.progress, getEndNavigation: opts.getEndNavigation, startAt: opts.startAt, title: "Heapify", videoId: "vid1", store, provider, onBack: vi.fn() };
   const view = render(<PlayerScreen {...props} />);
   return { ...props, complete, audios, push, end, view };
 }
@@ -109,6 +109,15 @@ it("keeps generation percent between playback and a later wait", async () => {
   await act(async () => { s.audios[0].dispatchEvent(new Event("waiting")); });
   expect(screen.getByText("Updating video, 52%")).toBeTruthy();
   expect(screen.getByText("Narrating scene 2 of 8")).toBeTruthy();
+});
+
+it("opens at a part of the video once that scene has arrived", async () => {
+  const at = timeline.totalSec + DEFAULT_GAP_SEC;
+  const s = setup({ startAt: at });
+  await startWithScene(s);
+  expect(Number((screen.getByRole("slider") as HTMLInputElement).value)).toBe(0);
+  await s.push(sceneEvent("s2"));
+  expect(Number((screen.getByRole("slider") as HTMLInputElement).value)).toBeCloseTo(at, 1);
 });
 
 it("play and pause buttons drive the audio", async () => {

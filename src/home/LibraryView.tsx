@@ -1,8 +1,8 @@
 import { plainError } from '../plainError';
 import { isPhotoSource } from "../gen/transcribe";
 import { useEffect, useMemo, useState } from 'react';
-import { Add01Icon, File02Icon, Folder01Icon, MoreHorizontalIcon, PencilEdit02Icon, PinIcon, PlayIcon, Search01Icon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
+import { colorStyle } from '../storage/courseColors';
 import ShinyText from '@/components/ShinyText';
 import { arrowFocus, useContextMenu, type MenuItem } from '@/components/ui/ContextMenu';
 import { narrationLines, nowSayingAt } from '@/tutor/narration';
@@ -27,13 +27,13 @@ export type SourceSummary = {
   thumbnailUrl?: string; pageCount?: number;
 };
 /** Home, a course, or a folder inside a course. */
-export type LibraryScope = { kind: 'home' } | { kind: 'course'; id: string; name: string; emoji?: string; pinned?: boolean; hidden?: boolean } | { kind: 'folder'; id: string; name: string; course: { id: string; name: string; emoji?: string } };
+export type LibraryScope = { kind: 'home' } | { kind: 'course'; id: string; name: string; emoji?: string; color?: string; pinned?: boolean; hidden?: boolean } | { kind: 'folder'; id: string; name: string; course: { id: string; name: string; emoji?: string; color?: string } };
 export type MoveTarget = { id: string | null; name: string; indent?: boolean };
 type Mutation = void | Promise<void>;
 export type LibraryViewProps = {
   scope: LibraryScope;
   /** The folders of a course; on Home, the courses, last used first. */
-  folders?: { id: string; name: string; count: number; emoji?: string; pinned?: boolean; hidden?: boolean }[];
+  folders?: { id: string; name: string; count: number; emoji?: string; color?: string; pinned?: boolean; hidden?: boolean }[];
   /** On screen; the player covers it otherwise. */
   active?: boolean;
   appearances?: Appearances;
@@ -43,7 +43,9 @@ export type LibraryViewProps = {
   /** Files directly here: outside any course on Home, outside folders in a course. */
   sources: SourceSummary[]; videos: VideoBundle[];
   videoCounts?: Map<string, number>; moveTargets?: MoveTarget[];
-  onOpenFolder: (id: string) => void; onOpenSource: (id: string) => void; onOpenVideo: (video: VideoBundle) => void;
+  onOpenFolder: (id: string) => void; onOpenSource: (id: string) => void; onOpenVideo: (video: VideoBundle, at?: number) => void;
+  /** Ids of the paragraphs in some sections of a file. */
+  passageIds?: (sourceId: string, sectionIds: string[]) => string[];
   onChooseSections?: (id: string, sectionId?: string) => void;
   onAddFiles: () => void; onFolderAction: (action: FolderAction) => void;
   uploads?: IngestItem<unknown>[]; onRetryUpload?: (path: string) => void;
@@ -58,7 +60,7 @@ export type LibraryViewProps = {
 };
 
 export const kindLabel = (s: SourceSummary) => /\.pptx$/i.test(s.pdfPath) ? 'Slides' : isOfficeSource(s.pdfPath) ? 'Document' : isPhotoSource(s.pdfPath) ? 'Photo' : `PDF${s.pageCount ? `, ${s.pageCount} pages` : ''}`;
-export const Cover = ({ source }: { source: SourceSummary }) => <span className="tl-cover-page">{source.thumbnailUrl ? <img src={source.thumbnailUrl} alt="" draggable={false} /> : <Icon icon={File02Icon} size={20} />}</span>;
+export const Cover = ({ source }: { source: SourceSummary }) => <span className="tl-cover-page">{source.thumbnailUrl ? <img src={source.thumbnailUrl} alt="" draggable={false} /> : <Icon icon="file" size={20} />}</span>;
 
 export default function LibraryView(props: LibraryViewProps) {
   const { scope, sources, videos, folders = [] } = props;
@@ -104,7 +106,7 @@ export default function LibraryView(props: LibraryViewProps) {
         </button>
         {props.heldPhotos?.includes(s.pdfPath) && !upload && <button className="tl-quiet" aria-label={`Transcribe ${s.name} again`} onClick={() => props.onTranscribe?.(s.pdfPath)}>Transcribe again</button>}
         {upload?.status === 'failed' && <button className="tl-quiet" aria-label={`Retry ${s.name}`} title={upload.failure?.reason} onClick={() => props.onRetryUpload?.(s.pdfPath)}>Retry</button>}
-        <button className="tl-icon-button" aria-haspopup="menu" aria-label={`Actions for ${s.name}`} onClick={e => show(e.currentTarget, `${s.name} actions`, sourceMenu(s))}><Icon icon={MoreHorizontalIcon} size={18} /></button>
+        <button className="tl-icon-button" aria-haspopup="menu" aria-label={`Actions for ${s.name}`} onClick={e => show(e.currentTarget, `${s.name} actions`, sourceMenu(s))}><Icon icon="more" size={18} /></button>
         {confirmDelete === s.id && <div className="tl-confirm" role="group" aria-label={`Delete ${s.name}`}><span>Remove {s.name} and its videos from Tangent? The file stays on your computer.</span>
           <button className="tl-primary" disabled={busy} onClick={() => void mutate(async () => { await props.onDeleteSource!(s.id); setConfirmDelete(null); })}>Delete</button><button className="tl-text-button" disabled={busy} onClick={() => setConfirmDelete(null)}>Keep</button></div>}
       </li>; })}
@@ -118,9 +120,9 @@ export default function LibraryView(props: LibraryViewProps) {
     <HomePage {...props} alert={alert} loadingView={loading} fileRows={fileRows} actions={actions}
       courses={folders.length > 0 && <section className="tl-section"><h2>Recent courses</h2><ul className="tl-folders" aria-label="Recent courses" onKeyDown={e => arrowFocus(e, '.tl-folder')}>{folders.slice(0, 4).map(c => {
         const inside = videos.filter(v => props.appearances?.get(v.source.pdfPath)?.course?.id === c.id), made = inside.length;
-        return <li key={c.id}><button className="tl-folder" onClick={() => props.onOpenFolder(c.id)} onContextMenu={e => show(e, `${c.name} actions`, courseMenu(c, props.onFolderAction))} {...drop(c.id, c.id)}>
+        return <li key={c.id}><button className="tl-folder tl-tint" style={colorStyle(c.color)} onClick={() => props.onOpenFolder(c.id)} onContextMenu={e => show(e, `${c.name} actions`, courseMenu(c, props.onFolderAction))} {...drop(c.id, c.id)}>
           <span className="tl-folder-back" />{inside.slice(0, 3).map(v => <span key={v.id} className="tl-folder-peek" aria-hidden><VideoThumb video={v} bar={false} drawing={courseDrawing(c.name, c.emoji)} /></span>)}
-          <span className="tl-folder-front"><CourseDrawing drawing={courseDrawing(c.name, c.emoji)} size={30} stroke={2.5} /><span className="tl-row-text"><strong>{c.name}</strong><small>{c.count} {c.count === 1 ? 'file' : 'files'}{made > 0 && `, ${made} ${made === 1 ? 'video' : 'videos'}`}</small></span>{c.pinned && <Icon icon={PinIcon} size={15} />}</span></button></li>; })}</ul></section>} />
+          <span className="tl-folder-front"><CourseDrawing drawing={courseDrawing(c.name, c.emoji)} size={30} stroke={2.5} /><span className="tl-row-text"><strong>{c.name}</strong><small>{c.count} {c.count === 1 ? 'file' : 'files'}{made > 0 && `, ${made} ${made === 1 ? 'video' : 'videos'}`}</small></span>{c.pinned && <Icon icon="pin" size={15} />}</span></button></li>; })}</ul></section>} />
     {menu}
   </div>;
 
@@ -133,15 +135,15 @@ export default function LibraryView(props: LibraryViewProps) {
   const pending = props.pendingSources?.filter(s => props.studySources?.some(x => x.id === s.id)) ?? [];
   const unread = props.studySources?.filter(s => props.heldPhotos?.includes(s.pdfPath)) ?? [];
   const files = !props.studySources?.length ? 'No files yet' : `${props.studySources?.length ?? 0} ${props.studySources?.length === 1 ? 'file' : 'files'}`;
-  return <div className="tl-page">
+  return <div className="tl-page" style={colorStyle(scope.kind === 'folder' ? scope.course.color : scope.color)}>
     <PageHead title={scope.name} icon={scope.kind === 'course' ? <CourseDrawing drawing={drawing} size={44} stroke={2.3} /> : undefined}
       crumbs={scope.kind === 'folder' ? [{ label: scope.course.name, onClick: () => props.onOpenFolder(scope.course.id) }] : []}
       meta={props.loading ? '' : counts.all && showing !== 'sources' ? counts.made ? `${counts.made} of ${counts.all} sections made, ${counts.watched} watched` : `${counts.all} ${counts.all === 1 ? 'section' : 'sections'}, no videos yet. Tick a section to make the first one.` : files}>
-      {page === 'playlist' && showing === 'playlist' && lesson >= 0 && <button className="tl-primary" onClick={() => props.onOpenVideo(playlist[lesson])}><Icon icon={PlayIcon} size={16} className="fill-current" />Resume lesson {lesson + 1}</button>}
-      <button className="tl-icon-button tl-filled" aria-label="Search this course" title="Search" onClick={() => setFinding(true)}><Icon icon={Search01Icon} size={18} /></button>
-      <button className="tl-quiet" onClick={props.onAddFiles}><Icon icon={Add01Icon} size={17} />Add source</button>
-      {scope.kind === 'course' && <button className="tl-quiet" onClick={() => props.onFolderAction({ kind: 'edit', folderId: scope.id })}><Icon icon={PencilEdit02Icon} size={16} />Edit course</button>}
-      <button className="tl-icon-button tl-filled" aria-haspopup="menu" aria-label={scope.kind === 'course' ? 'Course actions' : 'Folder actions'} onClick={e => show(e.currentTarget, `${scope.name} actions`, scopeMenu())}><Icon icon={MoreHorizontalIcon} size={19} /></button>
+      {page === 'playlist' && showing === 'playlist' && lesson >= 0 && <button className="tl-primary" onClick={() => props.onOpenVideo(playlist[lesson])}><Icon icon="play" size={16} />Resume lesson {lesson + 1}</button>}
+      <button className="tl-icon-button tl-filled" aria-label="Search this course" title="Search" onClick={() => setFinding(true)}><Icon icon="search" size={18} /></button>
+      <button className="tl-quiet" onClick={props.onAddFiles}><Icon icon="plus" size={17} />Add source</button>
+      {scope.kind === 'course' && <button className="tl-quiet" onClick={() => props.onFolderAction({ kind: 'edit', folderId: scope.id })}><Icon icon="edit" size={16} />Edit course</button>}
+      <button className="tl-icon-button tl-filled" aria-haspopup="menu" aria-label={scope.kind === 'course' ? 'Course actions' : 'Folder actions'} onClick={e => show(e.currentTarget, `${scope.name} actions`, scopeMenu())}><Icon icon="more" size={19} /></button>
     </PageHead>
     <div className="tl-tabs" role="group" aria-label="Course view">
       <button aria-pressed={showing === page} onClick={() => setView('main')}>{page === 'map' ? scope.kind === 'course' ? 'Course map' : 'Map' : 'Lessons'}</button>
@@ -154,15 +156,15 @@ export default function LibraryView(props: LibraryViewProps) {
         <button className="tl-quiet" onClick={() => unread.forEach(s => props.onTranscribe?.(s.pdfPath))}>Read {unread.length === 1 ? 'it' : 'them'}</button></div>}
       {showing !== 'sources' && pending.length > 0 && <div className="tl-pending">{fileRows(pending, 'Being read')}</div>}
       {showing === 'map' && (counts.all || groups.some(g => g.extra.length)
-        ? <Trail key={scopeId} course={scope.name} groups={groups} make={props.make} drawing={drawing} {...actions} onChoose={props.onChooseSections ?? props.onOpenSource} onOpenSource={props.onOpenSource} />
+        ? <Trail key={scopeId} course={scope.name} groups={groups} make={props.make} passageIds={props.passageIds} drawing={drawing} {...actions} onChoose={props.onChooseSections ?? props.onOpenSource} onOpenSource={props.onOpenSource} />
         : !groups.length ? <DropHere name={scope.name} onAddFiles={props.onAddFiles} />
           : !pending.length && <p className="tl-empty">No sections to show yet. Open a file under Sources to see what’s in it.</p>)}
       {showing === 'playlist' && (playlist.length ? <VideoList layout="playlist" videos={playlist} {...actions} appearances={props.appearances} label="Lessons" />
         : groups.length ? <p className="tl-empty">No lessons yet. Choose “Make a video” and tick a section.</p> : !pending.length && <DropHere name={scope.name} onAddFiles={props.onAddFiles} />)}
       {showing === 'sources' && <>
         {folders.length > 0 && <section className="tl-section"><h2>Folders</h2><ul className="tl-rows" aria-label="Folders">{folders.map(f => <li key={f.id} onContextMenu={e => show(e, `${f.name} actions`, folderMenu(f))} {...drop(f.id, f.id)}>
-          <button className="tl-file-open" onClick={() => props.onOpenFolder(f.id)}><span className="tl-folder-icon"><Icon icon={Folder01Icon} size={22} /></span><span className="tl-row-text"><strong>{f.name}</strong><small>{f.count} {f.count === 1 ? 'file' : 'files'}</small></span></button>
-          <button className="tl-icon-button" aria-haspopup="menu" aria-label={`Actions for ${f.name}`} onClick={e => show(e.currentTarget, `${f.name} actions`, folderMenu(f))}><Icon icon={MoreHorizontalIcon} size={18} /></button></li>)}</ul></section>}
+          <button className="tl-file-open" onClick={() => props.onOpenFolder(f.id)}><span className="tl-folder-icon"><Icon icon="folder" size={22} /></span><span className="tl-row-text"><strong>{f.name}</strong><small>{f.count} {f.count === 1 ? 'file' : 'files'}</small></span></button>
+          <button className="tl-icon-button" aria-haspopup="menu" aria-label={`Actions for ${f.name}`} onClick={e => show(e.currentTarget, `${f.name} actions`, folderMenu(f))}><Icon icon="more" size={18} /></button></li>)}</ul></section>}
         <section className="tl-section" aria-label="Files"><h2>Files</h2>
           {sources.length ? fileRows(sources) : folders.length ? <p className="tl-empty">Nothing outside folders. Drop files here to add them to {scope.name}.</p> : <DropHere name={scope.name} onAddFiles={props.onAddFiles} />}</section>
       </>}
@@ -190,12 +192,12 @@ function HomePage({ studySources = [], sources, videos, appearances, pendingSour
   const courseOf = (path: string) => appearances?.get(path)?.course;
   // Read on every render: coming back from the player must not show the old position.
   const resume = videos.flatMap(video => { const p = readWatchProgress(video.id); return p?.position && !p.watched ? [{ video, progress: p }] : []; }).sort((a, b) => b.progress.updatedAt - a.progress.updatedAt)[0];
-  const add = <button className="tl-quiet" onClick={onAddFiles}><Icon icon={Add01Icon} size={17} />Add a textbook</button>;
+  const add = <button className="tl-quiet" onClick={onAddFiles}><Icon icon="plus" size={17} />Add a textbook</button>;
   if (loadingView) return <><PageHead title="Home" />{alert}{loadingView}</>;
   if (!studySources.length && !videos.length && !courses) return <>
     <PageHead title="Welcome to Tangent" meta="Turn a textbook into short videos, drawn in chalk and read aloud." />{alert}
     <section className="tl-drop"><img className="tl-book" src={book} alt="" draggable={false} /><h2>Start with a textbook</h2><p>Drop a PDF, slides, a Word doc or photos anywhere in this window. Your files stay on this computer.</p>
-      <button className="tl-primary" onClick={onAddFiles}><Icon icon={Add01Icon} size={17} />Choose files</button></section>
+      <button className="tl-primary" onClick={onAddFiles}><Icon icon="plus" size={17} />Choose files</button></section>
     <ol className="tl-steps"><li><h3>Tangent reads it</h3><p>A long book takes a few minutes. You’ll see its chapters when it’s done.</p></li><li><h3>You tick sections</h3><p>Pick one, or a few that belong together.</p></li><li><h3>It draws the video</h3><p>You can start watching while the rest is being drawn.</p></li></ol></>;
   const shown = videos.filter(v => (filter === 'all' || (filter === 'watched') === !!readWatchProgress(v.id)?.watched)
     && (!query || matchesSearch(query, v.title, courseOf(v.source.pdfPath)?.name)));
@@ -210,7 +212,7 @@ function HomePage({ studySources = [], sources, videos, appearances, pendingSour
     <section aria-label="Video library">
       <div className="tl-tools"><h2>{query ? 'Videos' : 'Your videos'}</h2>
         <div className="tl-tabs" role="group" aria-label="Show videos">{FILTERS.map(([id, label]) => <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div>
-        <label className="tl-find"><Icon icon={Search01Icon} size={17} /><input type="search" aria-label="Search videos and sections" placeholder="Search videos and sections" value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && search) { e.stopPropagation(); setSearch(''); } }} /></label></div>
+        <label className="tl-find"><Icon icon="search" size={17} /><input type="search" aria-label="Search videos and sections" placeholder="Search videos and sections" value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && search) { e.stopPropagation(); setSearch(''); } }} /></label></div>
       {shown.length ? <VideoList key={`${filter}${query}`} videos={shown} {...actions} appearances={appearances} label="All videos" />
         : <p className="tl-empty" role="status">{query ? 'No matching videos.' : filter === 'watched' ? 'Nothing watched to the end yet.' : videos.length ? 'You’ve watched everything.' : 'No videos yet. Open a course and tick a section to make the first one.'}</p>}
     </section>
@@ -220,15 +222,15 @@ function HomePage({ studySources = [], sources, videos, appearances, pendingSour
   </>;
 }
 
-function ResumeCard({ video, progress, course, actions }: { video: VideoBundle; progress: WatchProgress; course?: { id: string; name: string; emoji?: string }; actions: { onOpen: (video: VideoBundle) => void; onDelete?: (id: string) => Mutation; onShowCourse: (id: string) => void } }) {
+function ResumeCard({ video, progress, course, actions }: { video: VideoBundle; progress: WatchProgress; course?: { id: string; name: string; emoji?: string; color?: string }; actions: { onOpen: (video: VideoBundle) => void; onDelete?: (id: string) => Mutation; onShowCourse: (id: string) => void } }) {
   const said = useMemo(() => { try { return nowSayingAt(narrationLines(video.scenes), progress.position); } catch { return ''; } }, [video, progress.position]);
   const { show, menu } = useContextMenu();
-  return <section className="tl-card tl-resume" aria-label="Continue watching" onContextMenu={e => show(e, `${video.title} actions`, [{ label: 'Play', onSelect: () => actions.onOpen(video) }, ...(course ? [{ label: 'Show in course', onSelect: () => actions.onShowCourse(course.id) }] : [])])}>
+  return <section className="tl-card tl-resume tl-tint" style={colorStyle(course?.color)} aria-label="Continue watching" onContextMenu={e => show(e, `${video.title} actions`, [{ label: 'Play', onSelect: () => actions.onOpen(video) }, ...(course ? [{ label: 'Show in course', onSelect: () => actions.onShowCourse(course.id) }] : [])])}>
     <button className="tl-resume-picture" tabIndex={-1} aria-hidden onClick={() => actions.onOpen(video)}><VideoThumb video={video} bar={false} drawing={courseDrawing(course?.name ?? '', course?.emoji)} /></button>
     <div>
       <p>{[course?.name, video.source.sectionTitle !== video.title && video.source.sectionTitle].filter(Boolean).join(', ')}</p>
       <h2>{video.title}</h2>{said && <q>“{said}”</q>}
       <progress className="tl-bar" value={progress.position / progress.duration} max={1} aria-label="Watch progress" />
-      <div className="tl-resume-row"><button className="tl-primary" aria-label={`Resume ${video.title}`} onClick={() => actions.onOpen(video)}><Icon icon={PlayIcon} size={16} className="fill-current" />Resume</button><span>{minutesLeft(progress)} of {durationLabel(video)}</span></div>
+      <div className="tl-resume-row"><button className="tl-primary" aria-label={`Resume ${video.title}`} onClick={() => actions.onOpen(video)}><Icon icon="play" size={16} />Resume</button><span>{minutesLeft(progress)} of {durationLabel(video)}</span></div>
     </div>{menu}</section>;
 }

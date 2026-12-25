@@ -11,13 +11,13 @@ No direct dependency uses a non-permissive (copyleft) licence. Two weight downlo
 | Name | Licence | URL |
 | --- | --- | --- |
 | @hugeicons/core-free-icons | MIT | https://hugeicons.com |
-| @hugeicons/react | MIT | https://hugeicons.com |
 | @tailwindcss/vite | MIT | https://tailwindcss.com |
 | @tauri-apps/api | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri |
 | @tauri-apps/plugin-dialog | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace |
 | @tauri-apps/plugin-process | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace |
 | @tauri-apps/plugin-updater | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace |
 | katex | MIT | https://katex.org |
+| Lucide (icon shapes, redrawn in chalk) | ISC, some MIT; text in `src/components/icons/LICENSE` | https://lucide.dev |
 | motion | MIT | https://github.com/motiondivision/motion |
 | pixi.js | MIT | https://pixijs.com |
 | react | MIT | https://react.dev |

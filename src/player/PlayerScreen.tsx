@@ -1,10 +1,9 @@
 import { readWatchProgress, saveWatchProgress, WATCHED_FRACTION } from "../storage/watchProgress";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { ArrowLeft02Icon, BookOpen01Icon, BubbleChatIcon, CheckListIcon, ClosedCaptionIcon, FullScreenIcon, GoBackward10SecIcon, GoForward10SecIcon, PauseIcon, PlayIcon, PlayListIcon } from "@hugeicons/core-free-icons";
 import useKeybinds from "@/hooks/useKeybinds";
 import { syncMenu } from "@/menu";
-import Icon from "@/components/Icon";
+import Icon, { type IconName } from "@/components/Icon";
 import Stage from "@/Stage";
 import FilmStage from "@/film/FilmStage";
 import { useVideoQuality, type VideoQualityStatus } from "@/film/videoQuality";
@@ -83,13 +82,15 @@ export type PlayerProps = {
   onBack?: () => void;
   autoPlay?: boolean;
   trackWatch?: boolean;
+  /** Seconds to open at, instead of where it was left. */
+  startAt?: number;
   getEndNavigation?: () => EndNavigation;
   textbook?: TextbookSource;
   /** More than one source: the textbook panel follows the beat's source. */
   followSources?: FollowSource[];
 };
 
-export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, getEndNavigation }: PlayerProps) {
+export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, startAt: openAt, getEndNavigation }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
@@ -216,7 +217,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
     let finished = false;
     let clean = true;
     const saved = trackWatch && videoId ? readWatchProgress(videoId) : undefined;
-    const startAt = saved?.watched ? 0 : saved?.position ?? 0;
+    const startAt = openAt ?? (saved?.watched ? 0 : saved?.position ?? 0);
     let waitingToResume = startAt > 0;
     let lastPosition = startAt;
     let lastDuration = saved?.duration;
@@ -288,7 +289,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
       queue.dispose();
       void it?.return?.().catch(() => {});
     };
-  }, [stream, queue, autoPlay, videoId, trackWatch]);
+  }, [stream, queue, autoPlay, videoId, trackWatch, openAt]);
 
   useEffect(() => { queue.setRate(speed); }, [queue, speed]);
 
@@ -531,11 +532,11 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   useScenePictures(scenes, thumbs, !playing && (tab === "sections" || covered), keepPicture);
   const sections = <Sections scenes={scenes} offsets={offsets} current={sceneIndex} pictures={thumbs}
     onOpen={i => { setActiveCp(null); seek(offsets[i] ?? 0); }} making={generationHint} />;
-  const tools: [Tab, string, string, typeof CheckListIcon][] = [
-    ...(checkpoints.length ? [["checks", `Quiz, ${answered} of ${checkpoints.length} answered`, "Quiz", CheckListIcon] as [Tab, string, string, typeof CheckListIcon]] : []),
-    ["ask", "Chat", "Ask a question", BubbleChatIcon],
-    ...(textbook ? [["textbook", "Textbook", "Textbook", BookOpen01Icon] as [Tab, string, string, typeof CheckListIcon]] : []),
-    ["sections", "Sections", "Sections of this video", PlayListIcon],
+  const tools: [Tab, string, string, IconName][] = [
+    ...(checkpoints.length ? [["checks", `Quiz, ${answered} of ${checkpoints.length} answered`, "Quiz", "quiz"] as [Tab, string, string, IconName]] : []),
+    ["ask", "Chat", "Ask a question", "chat"],
+    ...(textbook ? [["textbook", "Textbook", "Textbook", "book"] as [Tab, string, string, IconName]] : []),
+    ["sections", "Sections", "Sections of this video", "sections"],
   ];
   const cpIndex = activeCp ? checkpoints.findIndex(c => c.id === activeCp.id) : -1;
 
@@ -581,7 +582,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
               aria-label={playing ? "Pause video" : "Play video"} onClick={toggle}
               className="absolute inset-0 z-[3] grid place-items-center focus-visible:-outline-offset-4">
               {!playing && !buffering && <span className="play-glass grid size-[72px] place-items-center rounded-full text-fg">
-                <Icon icon={PlayIcon} size={30} className="translate-x-0.5 fill-current" /></span>}
+                <Icon icon="play" size={30} className="translate-x-0.5" /></span>}
             </button>}
           </div>
 
@@ -598,7 +599,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
 
       <header data-hidden={!chrome || undefined} data-tauri-drag-region data-panel={!!tab || undefined} className="chrome pl-top">
         <div {...chromeHover} className="pl-pill pl-pill-title">
-          <button type="button" aria-label="Back" title="Back" onClick={back} className={iconBtn}><Icon icon={ArrowLeft02Icon} /></button>
+          <button type="button" aria-label="Back" title="Back" onClick={back} className={iconBtn}><Icon icon="back" /></button>
           <div data-tauri-drag-region className="min-w-0"><h1 className="round truncate" title={`${kicker}, ${title}`}>{title}</h1></div>
         </div>
         <div {...chromeHover} className="pl-pill">
@@ -640,15 +641,15 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
         </div>
         <div className="pointer-events-auto flex items-center gap-0.5 text-sm text-fg/80 tabular-nums">
           <button type="button" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause" : "Play"} disabled={!canPlay} onClick={toggle} className={iconBtn}>
-            <Icon icon={playing ? PauseIcon : PlayIcon} className="fill-current" /></button>
-          <button type="button" aria-label="Back 10 seconds" title="Back 10 seconds" disabled={!canPlay} onClick={() => seek(time - 10)} className={iconBtn}><Icon icon={GoBackward10SecIcon} /></button>
-          <button type="button" aria-label="Forward 10 seconds" title="Forward 10 seconds" disabled={!canPlay} onClick={() => seek(time + 10)} className={iconBtn}><Icon icon={GoForward10SecIcon} /></button>
+            <Icon icon={playing ? "pause" : "play"} /></button>
+          <button type="button" aria-label="Back 10 seconds" title="Back 10 seconds" disabled={!canPlay} onClick={() => seek(time - 10)} className={iconBtn}><Icon icon="back10" /></button>
+          <button type="button" aria-label="Forward 10 seconds" title="Forward 10 seconds" disabled={!canPlay} onClick={() => seek(time + 10)} className={iconBtn}><Icon icon="forward10" /></button>
           <span title={generationHint || undefined} className="ml-1 whitespace-nowrap">{clock(time)} <span className="text-fg/50">/ {clock(duration)}</span></span>
           <div className="ml-auto flex items-center gap-0.5">
-            <button type="button" aria-label="Captions" aria-pressed={cc} title="Captions" onClick={toggleCc} className={iconBtn}><Icon icon={ClosedCaptionIcon} /></button>
+            <button type="button" aria-label="Captions" aria-pressed={cc} title="Captions" onClick={toggleCc} className={iconBtn}><Icon icon="captions" /></button>
             <PlayerSettings open={settingsOpen} onOpenChange={setSettingsOpen} speed={speed} onSpeed={changeSpeed} className={iconBtn}
               quality={current?.film && { status: qualityStatus?.sceneId === current.sceneId && qualityStatus.status.requested === quality ? qualityStatus.status : undefined }} />
-            <button type="button" aria-label="Toggle fullscreen" title="Fullscreen" onClick={fullscreen} className={iconBtn}><Icon icon={FullScreenIcon} size={20} /></button>
+            <button type="button" aria-label="Toggle fullscreen" title="Fullscreen" onClick={fullscreen} className={iconBtn}><Icon icon="fullscreen" size={20} /></button>
           </div>
         </div>
       </div>
