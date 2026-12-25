@@ -18,6 +18,7 @@ const devCsp = Object.entries({ ...csp, "script-src": `${csp["script-src"]} 'uns
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@motion": path.resolve(import.meta.dirname, "packages/motion/src"), "@": path.resolve(import.meta.dirname, "src") } },
+  build: { rollupOptions: { input: ["index.html", "setup.html"] } },
   test: { environment: "jsdom" },
   clearScreen: false,
   server: {

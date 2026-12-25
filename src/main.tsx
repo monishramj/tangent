@@ -5,6 +5,7 @@ import App from "./App";
 import Showcase from "./dev/Showcase";
 import "./index.css";
 import "./devlog";
+import { lift } from "./opening";
 import { checkForUpdate } from "./update";
 import { isTauri } from "@tauri-apps/api/core";
 
@@ -16,3 +17,4 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     {import.meta.env.DEV && /showcase|reel/.test(location.search) ? <Showcase /> : <App />}
   </React.StrictMode>,
 );
+void lift();

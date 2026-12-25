@@ -479,7 +479,6 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .manage(State_::default())
         .manage(bootstrap::Setup::default())
-        .register_uri_scheme_protocol("setup", |_, request| bootstrap::response(request))
         .on_menu_event(|app, event| menu::on_click(app, event.id().0.as_str()))
         .setup(|app| {
             let data = app.path().app_data_dir()?;
@@ -504,12 +503,10 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == "bootstrap" && matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
-                // A successful setup shows main before closing the setup window.
-                if bootstrap::runtime().is_err() { window.app_handle().exit(0); }
-            }
+            // Opening the app takes the setup window away without asking it to close.
+            if window.label() == "bootstrap" && matches!(event, tauri::WindowEvent::CloseRequested { .. }) { window.app_handle().exit(0); }
         })
-        .invoke_handler(tauri::generate_handler![bootstrap::bootstrap_status, bootstrap::bootstrap_start, bootstrap::bootstrap_cancel, checks::launch_checks, pages::pdf_page, sidecar_call, video_making, llm::llm_complete, begin_request, cancel_request, devmode::dev_log, devmode::dev_mode, devmode::dev_log_tail, devmode::set_dev_mode, videos::save_video_bundle, videos::list_video_bundles, videos::load_video_bundle, videos::delete_video_bundle, store::store_read, store::store_write, store::store_delete, store::get_secret, store::set_secret, menu::sync_menu, menu::open_link])
+        .invoke_handler(tauri::generate_handler![bootstrap::bootstrap_info, bootstrap::bootstrap_status, bootstrap::bootstrap_start, bootstrap::bootstrap_open, bootstrap::bootstrap_tuck, bootstrap::bootstrap_quit, checks::launch_checks, pages::pdf_page, sidecar_call, video_making, llm::llm_complete, begin_request, cancel_request, devmode::dev_log, devmode::dev_mode, devmode::dev_log_tail, devmode::set_dev_mode, videos::save_video_bundle, videos::list_video_bundles, videos::load_video_bundle, videos::delete_video_bundle, store::store_read, store::store_write, store::store_delete, store::get_secret, store::set_secret, menu::sync_menu, menu::open_link])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, e| {
