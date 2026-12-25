@@ -161,6 +161,17 @@ it('course map: counts, the chapter in use open, and videos in book order', () =
   expect(p.onOpenVideo).toHaveBeenCalledWith(p.videos[1]);
 });
 
+it('a section inside a longer video shows as a small picture that opens the video at that part', () => {
+  const p = course();
+  const scene = (id: string) => ({ timeline: { totalSec: 60, events: [] }, passageIds: [[id]] });
+  const long = { ...video('second', 'Second video', '/0.pdf', '1.2'), scenes: [scene('laws'), scene('cont')] } as unknown as VideoBundle;
+  long.source = { ...long.source, sectionId: '1.2+1.3' };
+  render(<LibraryView {...p} videos={[p.videos[0], long]} passageIds={(_, ids) => ids.flatMap(id => ({ '1.2': 'laws', '1.3': 'cont' })[id] ?? [])} />);
+  const part = screen.getByRole('button', { name: /Continuity.*Part 2 of 2, from 1:00/ });
+  fireEvent.click(part);
+  expect(p.onOpenVideo).toHaveBeenCalledWith(long, expect.closeTo(60.6, 5));
+});
+
 it('chapter strip: one bar per section with its state; a chapter opens from it', () => {
   render(<LibraryView {...course()} />);
   const strip = screen.getByRole('navigation', { name: 'Chapters' });

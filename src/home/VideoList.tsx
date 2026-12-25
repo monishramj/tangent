@@ -1,5 +1,4 @@
 import { createContext, useContext, useMemo, useState } from 'react';
-import { MoreHorizontalIcon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import { arrowFocus, useContextMenu, type MenuItem } from '@/components/ui/ContextMenu';
 import { useThumb } from '@/media/thumbs';
@@ -7,11 +6,12 @@ import { plainError } from '../plainError';
 import { videoDuration, type VideoBundle } from '../storage/videos';
 import { readWatchProgress, watchFraction, type WatchProgress } from '../storage/watchProgress';
 import type { Job } from '../pipeline/jobs';
+import { colorStyle } from '../storage/courseColors';
 import { CourseDrawing, courseDrawing, type Drawing } from './drawings';
 
 /** Where each file's videos belong: their course name and its drawing. */
-export type Appearances = ReadonlyMap<string, { course?: { id: string; name: string; emoji?: string } }>;
-export type VideoActions = { onOpen: (video: VideoBundle) => void; onDelete?: (id: string) => void | Promise<void>; onShowCourse?: (id: string) => void };
+export type Appearances = ReadonlyMap<string, { course?: { id: string; name: string; emoji?: string; color?: string } }>;
+export type VideoActions = { /** `at`: seconds, to open it at one of its parts. */ onOpen: (video: VideoBundle, at?: number) => void; onDelete?: (id: string) => void | Promise<void>; onShowCourse?: (id: string) => void };
 
 export const durationLabel = (v: VideoBundle) => {
   const seconds = Math.floor(videoDuration(v));
@@ -39,8 +39,8 @@ export function VideoThumb({ video, drawing = 'book', bar = true }: { video: Vid
 }
 
 /** One box per video: picture, title, course, length, progress. `row` lays the same things side by side. */
-export function VideoCard({ video, onOpen, onDelete, onShowCourse, course, drawing, number, row = false, current }: VideoActions & {
-  video: VideoBundle; drawing?: Drawing; course?: { id: string; name: string; emoji?: string }; number?: number; row?: boolean; current?: boolean;
+export function VideoCard({ video, onOpen, onDelete, onShowCourse, course, drawing, number, row = false, current, parts }: VideoActions & {
+  video: VideoBundle; drawing?: Drawing; course?: { id: string; name: string; emoji?: string; color?: string }; number?: number; row?: boolean; current?: boolean; /** How many of the course's sections it covers. */ parts?: number;
 }) {
   const { show, menu } = useContextMenu();
   const [confirm, setConfirm] = useState(false);
@@ -59,15 +59,15 @@ export function VideoCard({ video, onOpen, onDelete, onShowCourse, course, drawi
   ];
   const job = useContext(JobsShown).find(j => j.id === video.id);
   const state = [job ? jobLabel(job) : !video.complete && 'Partial', watchLabel(progress)].filter(Boolean).join(', ');
-  return <div className={`tl-card${row ? ' tl-card-row' : ''}`} onContextMenu={e => show(e, `${video.title} actions`, items())}>
+  return <div className={`tl-card${row ? ' tl-card-row' : course ? ' tl-tint' : ''}`} style={row ? undefined : colorStyle(course?.color)} onContextMenu={e => show(e, `${video.title} actions`, items())}>
     {number !== undefined && <span className="tl-number" aria-hidden>{number}</span>}
     <VideoThumb video={video} drawing={drawing ?? courseDrawing(course?.name ?? '', course?.emoji)} />
     <span className="tl-card-text">
       <button className="tl-cover" title={video.title} aria-current={current || undefined} onClick={() => onOpen(video)}>{video.title}</button>
-      <span className="tl-card-meta">{course && !row && <span>{course.name}</span>}{(!course || row) && <span>{durationLabel(video)}</span>}<span>{state}{state && course && !row && ', '}{course && !row && durationLabel(video)}</span></span>
+      <span className="tl-card-meta">{course && !row && <span>{course.name}</span>}{(!course || row) && <span>{durationLabel(video)}{parts && parts > 1 && `, ${parts} sections`}</span>}<span>{state}{state && course && !row && ', '}{course && !row && durationLabel(video)}</span></span>
       {error && <span className="tl-card-error" role="alert">{error}</span>}
     </span>
-    <button className="tl-dots" aria-haspopup="menu" aria-label={`Actions for ${video.title}`} onClick={e => show(e.currentTarget, `${video.title} actions`, items())}><Icon icon={MoreHorizontalIcon} size={18} /></button>
+    <button className="tl-dots" aria-haspopup="menu" aria-label={`Actions for ${video.title}`} onClick={e => show(e.currentTarget, `${video.title} actions`, items())}><Icon icon="more" size={18} /></button>
     {confirm && <div className="tl-card-confirm" role="group" aria-label={`Delete ${video.title}`}><span>Delete this saved video?</span>
       <span><button className="tl-primary" autoFocus disabled={deleting} onClick={() => void remove()}>Delete video</button><button className="tl-quiet" disabled={deleting} onClick={() => setConfirm(false)}>Keep</button></span></div>}
     {menu}

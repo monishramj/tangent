@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Search01Icon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import { arrowFocus } from '@/components/ui/ContextMenu';
 import type { VideoBundle } from '../storage/videos';
@@ -43,7 +42,7 @@ export default function CourseSearch({ name, sources, videos, groups, drawing, o
   }
   return <dialog ref={dialog} className="tl-search" aria-label={`Search ${name}`} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === dialog.current) onClose(); }}
     onKeyDown={e => arrowFocus(e, 'input, .tl-hits button')}>
-    <label className="tl-find"><Icon icon={Search01Icon} size={18} /><input type="search" autoFocus aria-label={`Search ${name}`} placeholder={`Search ${name}`} value={text} onChange={e => setText(e.target.value)}
+    <label className="tl-find"><Icon icon="search" size={18} /><input type="search" autoFocus aria-label={`Search ${name}`} placeholder={`Search ${name}`} value={text} onChange={e => setText(e.target.value)}
       onKeyDown={e => { if (e.key === 'Enter') dialog.current!.querySelector<HTMLElement>('.tl-hits button')?.click(); }} /></label>
     {rows.length > 0 ? <ul className="tl-hits" aria-label={query ? 'Results' : 'Latest videos'}>{rows}</ul>
       : <p className="tl-empty" role="status">{query ? `Nothing in ${name} matches “${text.trim()}”.` : 'Search sections, videos and files.'}</p>}

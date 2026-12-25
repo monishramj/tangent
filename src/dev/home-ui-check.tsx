@@ -42,7 +42,7 @@ const biology: Outline = ['Introduction to biology', 'The chemical foundation of
   .map((name, c) => [`${c + 1} ${name}`, c === 11 ? ['Innate immune response', 'How vaccines work', 'Antibodies', 'Antigen presentation', 'Immune memory'] : Array.from({ length: 4 + c % 3 }, (_, i) => ['Overview and key terms', 'How it is built', 'What makes it change', 'Measuring it in the lab', 'Worked problems', 'Where it goes wrong'][i])]);
 let page = 1;
 const book = (outline: Outline): IR => ({ outline_version: 1, sections: outline.map(([title, names], c) => ({ id: `c${c + 1}`, title, level: 1, anchors: [{ page }],
-  children: names.map((name, i): SectionIR => ({ id: `c${c + 1}s${i + 1}`, title: `${c + 1}.${i + 1} ${name}`, level: 2, anchors: [{ page }, { page: page += 6 + (i * 5 + c) % 9 }], children: [], markdown: name, passages: [] })), passages: [] })) });
+  children: names.map((name, i): SectionIR => ({ id: `c${c + 1}s${i + 1}`, title: `${c + 1}.${i + 1} ${name}`, level: 2, anchors: [{ page }, { page: page += 6 + (i * 5 + c) % 9 }], children: [], markdown: name, passages: [{ id: `p${c + 1}-${i + 1}`, markdown: name, boxes: [] }] })), passages: [] })) });
 const names = { calculus: 'Calculus Volume 1.pdf', caches: 'Computer Organization.pdf', biology: 'Biology 2e.pdf', notes: 'Lecture 7 notes.docx', matrices: 'Matrices worksheet.pdf' };
 const books: Partial<Record<keyof typeof names, IR>> = { calculus: book(calculus), caches: book(caches), biology: book(biology), notes: book([['Interval estimates', []]]), ...(reading ? {} : { matrices: book([['Row reduction', []], ['Determinants', []]]) }) };
 const path = (k: keyof typeof names) => `/books/${names[k]}`;
@@ -72,6 +72,10 @@ const tour = { ...makeVideo('tour', 'Slopes in five parts', 'calculus', 'c3s4', 
   checkpoints: [ask(0, 'What does the steepness of the curve tell you?', ['How fast the ball moves', 'How heavy the ball is', 'How long the hill is'], 'How fast the ball moves'), ask(2, 'In your own words, why do we move the two points closer together?', undefined, 'So the average becomes the slope at one point.'),
     ask(3, 'Which of these is the slope at a point?', ['The limit of the average slopes as the gap shrinks to zero', 'The average of every slope on the curve, from the first point to the last', 'The height of the curve at that point', 'The length of the curve between the two points'], 'The limit of the average slopes as the gap shrinks to zero')] };
 if (at === 'ending') videos.push(tour as VideoBundle);
+
+// One video over three sections, whose scenes say which one they are about.
+const wide = videos.find(v => v.id === 'd3')!, [head, rest] = wide.scenes;
+wide.scenes = [{ ...head, passageIds: [['p3-4']] }, ...[['p3-5', 95], ['p3-6', 120], ['p3-6', 119]].map(([id, sec], i) => ({ ...rest, sceneId: `rest-${i}`, passageIds: [[id as string]], durationSec: sec as number, timeline: { ...rest.timeline, totalSec: sec as number } }))];
 
 const none = at === 'empty';
 const flat = (items: SectionIR[]): SectionIR[] => items.flatMap(s => [s, ...flat(s.children)]);

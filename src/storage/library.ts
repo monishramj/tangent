@@ -1,5 +1,6 @@
 import { newId, sourceFor, type JsonStore, type Source } from './store';
 import type { VideoBundle } from './videos';
+import { colorCourses, type CourseColor } from './courseColors';
 
 /** Outlines saved before this are tidied once more (sidecar `outline.py`). */
 export const OUTLINE_VERSION = 2;
@@ -7,18 +8,18 @@ export const isOfficeSource = (path: string) => /\.(pptx|docx)$/i.test(path);
 export const isSourceFile = (path: string) => /\.(pdf|pptx|docx)$/i.test(path);
 export type LibrarySource = Source & { folderId?: string | null; thumbnailUrl?: string; pageCount?: number; relinkedPath?: string };
 /** A folder without parentId is a course; a course holds folders one level deep (parentId = the course). */
-export type LibraryFolder = { id: string; name: string; emoji: string; openedAt: number; pinned?: boolean; hidden?: boolean; parentId?: string | null };
+export type LibraryFolder = { id: string; name: string; emoji: string; color?: CourseColor; openedAt: number; pinned?: boolean; hidden?: boolean; parentId?: string | null };
 export type Library = { folders: LibraryFolder[]; sources: LibrarySource[] };
 export const emptyLibrary = (): Library => ({ folders: [], sources: [] });
 export const readLibrary = async (store: JsonStore): Promise<Library> => {
   const saved = await store.read<Partial<Library>>('library');
-  return { folders: Array.isArray(saved?.folders) ? saved.folders : [], sources: Array.isArray(saved?.sources) ? saved.sources : [] };
+  return { folders: colorCourses(Array.isArray(saved?.folders) ? saved.folders : []), sources: Array.isArray(saved?.sources) ? saved.sources : [] };
 };
 export const saveLibrary = (store: JsonStore, library: Library) => store.write('library', library);
-export function addFolder(library: Library, name: string, emoji = '📚', parentId: string | null = null): Library {
+export function addFolder(library: Library, name: string, emoji = '📚', parentId: string | null = null, color?: CourseColor): Library {
   if (!name.trim()) throw new Error(parentId ? 'Give the folder a name.' : 'Give the course a name.');
   if (parentId && !library.folders.some(f => f.id === parentId && !f.parentId)) throw new Error('That course no longer exists.');
-  return { ...library, folders: [...library.folders, { id: newId('f'), name: name.trim(), emoji, openedAt: Date.now(), ...(parentId ? { parentId } : {}) }] };
+  return { ...library, folders: [...library.folders, { id: newId('f'), name: name.trim(), emoji, openedAt: Date.now(), ...(color ? { color } : {}), ...(parentId ? { parentId } : {}) }] };
 }
 /** Deleting a course also deletes its folders; their PDFs go to Home. A folder's PDFs go up to its course. */
 export function deleteFolder(library: Library, id: string): Library {

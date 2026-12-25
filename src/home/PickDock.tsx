@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { ArrowDown01Icon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import { DETAIL_LEVELS, type DetailLevel } from '../gen/script';
 
@@ -24,7 +23,7 @@ export default function PickDock({ count, detail, onDetail, minutesFor, starting
   return <div className="tl-dock" role="region" aria-label="Picked sections">
     <strong aria-live="polite">{count} {count === 1 ? 'section' : 'sections'} picked</strong>
     <details ref={levels} onKeyDown={e => { if (e.key === 'Escape' && levels.current?.open) { e.stopPropagation(); e.preventDefault(); levels.current.open = false; levels.current.querySelector('summary')?.focus(); } }}>
-      <summary aria-label={`Detail level: ${LEVELS[detail][0]}${length(detail) && `, ${length(detail)}`}`}>{LEVELS[detail][0]}<span>{length(detail)}</span><Icon icon={ArrowDown01Icon} size={16} /></summary>
+      <summary aria-label={`Detail level: ${LEVELS[detail][0]}${length(detail) && `, ${length(detail)}`}`}>{LEVELS[detail][0]}<span>{length(detail)}</span><Icon icon="down" size={16} /></summary>
       <div role="radiogroup" aria-label="Detail level">{DETAIL_LEVELS.map(d => <label key={d}>
         <input type="radio" name="video-detail" value={d} checked={detail === d} aria-label={`${LEVELS[d][0]}${length(d) && `, ${length(d)}`}`} onChange={() => onDetail(d)} />
         <b>{LEVELS[d][0]}</b><span>{length(d)}</span><small>{LEVELS[d][1]}</small></label>)}</div>

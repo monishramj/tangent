@@ -1,7 +1,6 @@
 import { plainError } from '../plainError';
 import { isPhotoSource, MAX_TRANSCRIBE_PAGES, readerName, TRANSCRIPTION_LABEL } from "../gen/transcribe";
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { File02Icon, Moon02Icon, Sun03Icon } from '@hugeicons/core-free-icons';
 import Icon from '@/components/Icon';
 import ShinyText from '@/components/ShinyText';
 import LoadingCircle from '@/components/LoadingCircle';
@@ -141,9 +140,9 @@ function PdfPages({ source, renderPage }: { source: SourceSummary; renderPage: R
   return <>
     <div className="tl-pdf-tools"><button type="button" className="tl-icon-button" aria-label="Dark pages" title={dark ? 'Original colors' : 'Dark pages'} aria-pressed={dark}
       onClick={() => { const next = !dark; setDark(next); try { localStorage.setItem('tangent.pdfDark', String(next)); } catch { /* Storage can be unavailable. */ } }}>
-      <Icon icon={dark ? Sun03Icon : Moon02Icon} size={18} />
+      <Icon icon={dark ? "sun" : "moon"} size={18} />
     </button></div>
-    {failure ? <div className="tl-pdf-empty"><Icon icon={File02Icon} size={34} /><PdfProblem path={source.pdfPath} failure={failure} findFile={findFile} /></div>
+    {failure ? <div className="tl-pdf-empty"><Icon icon="file" size={34} /><PdfProblem path={source.pdfPath} failure={failure} findFile={findFile} /></div>
       : count ? <div ref={scroller} aria-label="Original PDF pages" tabIndex={0} className={`tl-pdf-pages${dark ? ' tl-pdf-dark' : ''}`} style={{ '--page-w': '360px' } as React.CSSProperties}>
         {Array.from({ length: count }, (_, i) => <Page key={`${source.pdfPath}:${i + 1}`} path={source.pdfPath} page={i + 1} first={i === 0} aspect={aspect} width={width} onAspect={setAspect} root={scroller} renderPage={renderPage} />)}
       </div> : <div className="tl-pdf-empty"><LoadingCircle label="Loading PDF pages" /></div>}

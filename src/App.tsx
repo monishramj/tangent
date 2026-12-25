@@ -25,7 +25,7 @@ import { checksPassed, markChecksPassed } from "./firstLaunch/checks";
 type Screen =
   | LibraryRoute
   | { s: "making"; id: string; back?: LibraryRoute }
-  | { s: "watch"; video: VideoBundle; back?: LibraryRoute };
+  | { s: "watch"; video: VideoBundle; /** Seconds: open at one of its parts. */ at?: number; back?: LibraryRoute };
 
 export default function App({ provider, store = tauriJsonStore, videoStore = tauriVideoStore, initial = { s: "home" } }: { provider?: LLMProvider; store?: JsonStore; videoStore?: VideoStore; initial?: Screen }) {
   const [ready, setReady] = useState(checksPassed);
@@ -59,19 +59,19 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
   // PlayerScreen pushes its own (more detailed) state while mounted; this just disables
   // Playback/Panels again once it isn't.
   useEffect(() => { if (inLibrary) syncMenu({ player: false }); }, [inLibrary]);
-  const open = (video: VideoBundle) => setScreen(jobs.snapshot().some(j => j.id === video.id)
-    ? { s: 'making', id: video.id, back: libraryRoute } : { s: 'watch', video, back: libraryRoute });
+  const open = (video: VideoBundle, at?: number) => setScreen(jobs.snapshot().some(j => j.id === video.id)
+    ? { s: 'making', id: video.id, back: libraryRoute } : { s: 'watch', video, at, back: libraryRoute });
   if (!ready) return <FirstLaunch onContinue={() => { try { markChecksPassed(); } catch { /* this session still continues */ } setReady(true); }} />;
   return <PdfRelinkContext.Provider value={findPdf}>
     <div hidden={!inLibrary}><Home store={videoStore} jsonStore={store} provider={provider} route={libraryRoute} active={inLibrary} onNavigate={setScreen} courseNameRef={courseName} courseEndRef={courseEnd} pdfRelinkRef={pdfRelink}
-      jobs={jobs} onOpenVideo={video => open(video)}
+      jobs={jobs} onOpenVideo={open}
       onStart={async (sectionIds, ir, meta, extras = []) => {
         const parts = [{ pdfPath: meta.pdfPath, sectionIds, name: meta.pdfPath.split(/[\\/]/).pop()!, ir }, ...extras].filter(p => p.sectionIds.length);
         const id = await jobs.start({ title: meta.title, detail: meta.detail, parts });
         // Behind another one there is nothing to watch yet: stay here, the sidebar shows it waiting.
         if (jobs.snapshot().find(j => j.id === id)?.state === "making") setScreen(current => 'back' in current ? current : { s: "making", id, back: libraryRoute });
       }} /></div>
-    {screen.s === 'watch' && <Player key={screen.video.id} id={screen.video.id} title={screen.video.title} source={screen.video.source} video={screen.video}
+    {screen.s === 'watch' && <Player key={screen.video.id} id={screen.video.id} title={screen.video.title} source={screen.video.source} video={screen.video} startAt={screen.at}
       kicker={kicker(screen.video.source.pdfPath)} provider={provider} store={store} videoStore={videoStore} endNavigation={endNavigation} onBack={() => setScreen(libraryRoute)} />}
     {screen.s === 'making' && <Making key={screen.id} jobs={jobs} id={screen.id} kicker={kicker} provider={provider} store={store} videoStore={videoStore} endNavigation={endNavigation}
       onBack={() => setScreen(libraryRoute)} onStartedAgain={id => setScreen({ ...screen, id })} />}
@@ -101,10 +101,10 @@ function Making({ jobs, id, kicker, onStartedAgain, ...shared }: Shared & { jobs
 }
 
 /** The player, with the text and pages its video was made from. */
-function Player({ id, title, kicker, source: from, video, stream: live, progress, hold, provider, store, videoStore, onBack, endNavigation }: Shared & {
+function Player({ id, title, kicker, source: from, video, startAt, stream: live, progress, hold, provider, store, videoStore, onBack, endNavigation }: Shared & {
   id: string; title: string; kicker: string; source: VideoBundle["source"]; progress?: Progress; hold?: PlayerProps["hold"];
   /** Saved, or its events while it is being made. */
-  video?: VideoBundle; stream?: AsyncIterable<PipelineEvent>;
+  video?: VideoBundle; startAt?: number; stream?: AsyncIterable<PipelineEvent>;
 }) {
   const stream = useMemo(() => live ?? replayStream(video!), [live, video]);
   const playing = useMemo(() => newId("p"), [stream]); // eslint-disable-line react-hooks/exhaustive-deps -- another stream is another player
@@ -152,5 +152,5 @@ function Player({ id, title, kicker, source: from, video, stream: live, progress
     return () => { live = false; };
   }, [from, title, store, readingFormulas]);
   return <PlayerScreen key={playing} stream={stream} title={title} kicker={kicker} progress={progress} hold={hold}
-    textbook={{ pdfPath: from.pdfPath, pages }} followSources={followSources} videoId={id} section={source.markdown} passages={source.passages} provider={provider} store={store} videoStore={videoStore} autoPlay trackWatch onBack={onBack} getEndNavigation={() => endNavigation(id, from)} />;
+    textbook={{ pdfPath: from.pdfPath, pages }} followSources={followSources} videoId={id} section={source.markdown} passages={source.passages} provider={provider} store={store} videoStore={videoStore} autoPlay trackWatch startAt={startAt} onBack={onBack} getEndNavigation={() => endNavigation(id, from)} />;
 }

@@ -1,10 +1,9 @@
-import { Cancel01Icon, MinusSignIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import ChalkCircle from "@/components/ChalkCircle";
 import Icon from "@/components/Icon";
 import type { Checkpoint } from "@/gen/checkpoints";
 
 export type CheckStatus = "upcoming" | "right" | "wrong" | "skipped";
-const MARKS = { right: Tick02Icon, wrong: Cancel01Icon, skipped: MinusSignIcon };
+const MARKS = { right: "check", wrong: "close", skipped: "minus" } as const;
 const NOTES: Partial<Record<CheckStatus, string>> = { wrong: "Not right yet", skipped: "Skipped" };
 
 /** The Quiz tab: every question in full, with its number in a chalk circle, and one button to go through them. */

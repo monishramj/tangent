@@ -1,6 +1,5 @@
 import { TextArea } from '@/components/ui/TextField';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowLeft02Icon, ArrowUp02Icon, Cancel01Icon, PlayIcon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import Icon from "@/components/Icon";
 import ShinyText from "@/components/ShinyText";
 import type { Thread } from "@/storage/store";
@@ -104,7 +103,7 @@ export default function SidePanel(p: Props) {
       <header data-tauri-drag-region className="flex min-h-15 items-center gap-4 border-b border-line pt-[calc(0.5rem+var(--wtop))] pr-3 pb-2 pl-4.5">
         <div role="tablist" aria-label="Side panel" className="tl-tabs flex-wrap" onKeyDown={moveTab}>{tabs.map(([value, label]) =>
           <button key={value} type="button" role="tab" aria-selected={p.tab === value} tabIndex={p.tab === value ? 0 : -1} onClick={() => p.onTab(value)}>{label}</button>)}</div>
-        <button type="button" aria-label="Close panel" onClick={p.onClose} className="ml-auto grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon={Cancel01Icon} size={18} /></button>
+        <button type="button" aria-label="Close panel" onClick={p.onClose} className="ml-auto grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon="close" size={18} /></button>
       </header>
       {p.tab === "ask" && <Ask {...p} />}
       {p.tab === "sections" && p.sections}
@@ -127,14 +126,14 @@ function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, on
         {thread ? (
           <div className="flex flex-col gap-2 pb-3">
             <div className="flex items-center gap-1">
-              <button type="button" aria-label="All questions" onClick={() => onSelectThread(null)} className="grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-fg/10"><Icon icon={ArrowLeft02Icon} size={18} /></button>
+              <button type="button" aria-label="All questions" onClick={() => onSelectThread(null)} className="grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-fg/10"><Icon icon="back" size={18} /></button>
               <button type="button" className={chip} onClick={() => onSeek(thread.t)}>▶ {clock(thread.t)}</button>
             </div>
             {thread.messages.map((m, i) => (
               <div key={i} className={`fade-up flex flex-col gap-0.5 ${m.role === "user" ? "items-end" : "items-start"}`}>
                 <p className={`max-w-[92%] rounded-2xl px-3 py-1.5 text-[14px] leading-[1.5] ${m.role === "user" ? "whitespace-pre-line bg-fg text-bg" : "bg-surface-2 text-fg"}`}>
                   {m.role === "tutor" ? <RichText text={m.text} /> : m.text}</p>
-                {m.role === "tutor" && i === thread.messages.length - 1 && <button type="button" onClick={() => onResume(thread.t)} className="flex h-7 items-center gap-1 rounded-full px-2 text-xs round mt-1 font-semibold text-fg transition-colors hover:bg-surface-2"><Icon icon={PlayIcon} size={12} className="fill-current" />Resume the video</button>}
+                {m.role === "tutor" && i === thread.messages.length - 1 && <button type="button" onClick={() => onResume(thread.t)} className="flex h-7 items-center gap-1 rounded-full px-2 text-xs round mt-1 font-semibold text-fg transition-colors hover:bg-surface-2"><Icon icon="play" size={12} />Resume the video</button>}
               </div>
             ))}
             {thinking && <p role="status" aria-label="Thinking" className="text-sm"><ShinyText text="Thinking…" color="#b4b890" shineColor="#fefae0" /></p>}
@@ -152,12 +151,12 @@ function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, on
         ) : <p className="pt-6 text-center text-sm text-subtle">Paused at {clock(time)}. Ask about what's on screen or what was just said.<br />Your questions stay here as threads you can come back to.</p>}
       </div>
       <form className="flex items-end gap-2 border-t border-line p-3" onSubmit={e => { e.preventDefault(); submit(); }}>
-        {thread && <button type="button" aria-label="New question" onClick={() => onSelectThread(null)} className="grid size-11 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon={PlusSignIcon} size={18} /></button>}
+        {thread && <button type="button" aria-label="New question" onClick={() => onSelectThread(null)} className="grid size-11 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon="plus" size={18} /></button>}
         <TextArea aria-label={thread ? "Reply in thread" : "Ask about this moment"} rows={1} value={draft} autoFocus
           onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
           placeholder={thread ? "Ask a follow-up" : "Ask about this moment"}
           className="max-h-32 flex-1 rounded-2xl bg-bg/60 px-4" />
-        <button type="submit" aria-label="Send" disabled={thinking || !draft.trim()} className="grid size-11 shrink-0 place-items-center rounded-full bg-fg text-bg transition-transform hover:scale-105 active:scale-95 disabled:opacity-40 disabled:hover:scale-100"><Icon icon={ArrowUp02Icon} size={20} /></button>
+        <button type="submit" aria-label="Send" disabled={thinking || !draft.trim()} className="grid size-11 shrink-0 place-items-center rounded-full bg-fg text-bg transition-transform hover:scale-105 active:scale-95 disabled:opacity-40 disabled:hover:scale-100"><Icon icon="up" size={20} /></button>
       </form>
     </>
   );

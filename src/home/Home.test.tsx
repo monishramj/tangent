@@ -103,7 +103,7 @@ it('lists saved bundles only and opens the full saved bundle without generating'
   const { onOpenVideo, onStart } = setup({ store: fakeVideoStore([video]) });
   const list = await screen.findByRole('list', { name: 'All videos' });
   fireEvent.click(within(list).getByText('Saved heaps'));
-  await waitFor(() => expect(onOpenVideo).toHaveBeenCalledWith(expect.objectContaining({ id: 'v1' })));
+  await waitFor(() => expect(onOpenVideo).toHaveBeenCalledWith(expect.objectContaining({ id: 'v1' }), undefined));
   expect(onStart).not.toHaveBeenCalled(); expect(screen.queryByText('Ghost')).toBeNull();
 });
 it('delete requires confirmation and removes the stored bundle', async () => {
@@ -550,7 +550,7 @@ it('a section being made says so on the trail and opens its video instead of bei
   expect(screen.queryByRole('checkbox', { name: /^Heaps/ })).toBeNull();
   expect(screen.getByRole('checkbox', { name: /Heapify/ })).toBeTruthy();
   fireEvent.click(within(document.querySelector('.tl-trail') as HTMLElement).getByRole('button', { name: /Heaps.*Being made/ }));
-  expect(onOpenVideo).toHaveBeenCalledWith(expect.objectContaining({ id: jobs.snapshot()[0].id }));
+  expect(onOpenVideo).toHaveBeenCalledWith(expect.objectContaining({ id: jobs.snapshot()[0].id }), undefined);
 });
 it('deleting a file while its video is made ends the making and leaves nothing behind', async () => {
   const { jobs, ask, signals, ...given } = makingSetup();
@@ -590,17 +590,26 @@ it('lists pinned courses first on Home and in the sidebar and hides videos owned
   expect(await screen.findByRole('heading', { name: 'Hidden', level: 1 })).toBeTruthy();
 });
 
-it('edits a course in one sheet: name, drawing, pin and hide', async () => {
+it('edits a course in one sheet: name, drawing, colour, pin and hide', async () => {
   const jsonStore = memoryJsonStore({ library: { folders: [{ id: 'a', name: 'Algebra', emoji: 'curve', openedAt: 10 }], sources: [] } });
   setup({ jsonStore });
   fireEvent.click(await within(await screen.findByRole('navigation', { name: 'Library' })).findByRole('button', { name: 'Algebra' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Edit course' }));
   const sheet = within(screen.getByRole('dialog', { name: 'Edit course' }));
+  const look = sheet.getByRole('button', { name: 'Icon and colour: Curve, Sky' });
+  expect(document.activeElement).toBe(sheet.getByLabelText('Course name'));
+  expect(sheet.queryByRole('radio')).toBeNull();
+  fireEvent.click(look);
   expect((sheet.getByRole('radio', { name: 'Curve' }) as HTMLInputElement).checked).toBe(true);
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' }); // closes the panel, not the sheet
+  expect(sheet.queryByRole('radio')).toBeNull(); expect(document.activeElement).toBe(look);
+  fireEvent.click(look); fireEvent.click(sheet.getByRole('radio', { name: 'Gold' }));
   fireEvent.change(sheet.getByLabelText('Course name'), { target: { value: 'Algebra II' } });
   fireEvent.click(sheet.getByRole('radio', { name: 'Matrix' }));
+  fireEvent.pointerDown(sheet.getByLabelText('Course name'));
+  expect(sheet.queryByRole('radio')).toBeNull();
   fireEvent.click(sheet.getByRole('switch', { name: 'Pin to the top' }));
   fireEvent.click(sheet.getByRole('button', { name: 'Save' }));
   await screen.findByRole('heading', { name: 'Algebra II' });
-  expect((jsonStore.data.get('library') as { folders: unknown[] }).folders[0]).toMatchObject({ name: 'Algebra II', emoji: 'matrix', pinned: true, hidden: false });
+  expect((jsonStore.data.get('library') as { folders: unknown[] }).folders[0]).toMatchObject({ name: 'Algebra II', emoji: 'matrix', color: 'gold', pinned: true, hidden: false });
 });

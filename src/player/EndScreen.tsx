@@ -1,4 +1,3 @@
-import { ArrowReloadHorizontalIcon, PlayIcon } from "@hugeicons/core-free-icons";
 import Icon from "@/components/Icon";
 import type { EndedPlayback, VideoPart } from "./endedPlayback";
 
@@ -22,9 +21,9 @@ export default function EndScreen({ title, state: { scenes, quiz, next, replay, 
     <ol className="pl-parts" aria-label="Parts of this video">{scenes.map(p => <li key={p.index}><button type="button" onClick={p.rewatch}>
       <PartThumb part={p} /><b>{p.title}</b>{quiz?.missed.includes(p.index) && <small>Missed a question</small>}</button></li>)}</ol>
     <div className="pl-actions">
-      {next && <button type="button" autoFocus className="tl-primary" onClick={() => void next.open()}>{next.kind === "video" && <Icon icon={PlayIcon} size={17} className="fill-current" />}<span className="truncate">Next: {next.title}</span></button>}
+      {next && <button type="button" autoFocus className="tl-primary" onClick={() => void next.open()}>{next.kind === "video" && <Icon icon="play" size={17} />}<span className="truncate">Next: {next.title}</span></button>}
       {!next && backToCourse && <button type="button" autoFocus className="tl-primary" onClick={backToCourse}>Back to the course</button>}
-      <button type="button" className="tl-quiet" onClick={replay}><Icon icon={ArrowReloadHorizontalIcon} size={18} />Replay</button>
+      <button type="button" className="tl-quiet" onClick={replay}><Icon icon="replay" size={18} />Replay</button>
       {quiz && (left > 0 || quiz.missed.length > 0) && <button type="button" className="tl-quiet" onClick={quiz.take}>{left > 0 ? "Take the quiz" : "Take the quiz again"}</button>}
       {next && backToCourse && <button type="button" className="tl-text-button" onClick={backToCourse}>Back to the course</button>}
     </div>

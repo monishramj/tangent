@@ -27,3 +27,10 @@ export function useStepPreference(p: StepPreference) {
     return () => window.removeEventListener(p.key, listener);
   }, () => read(p));
 }
+
+/** Frosted glass, on unless turned off in Settings. The page's root carries it for the CSS. */
+export const GLASS_KEY = 'tangent.glass';
+export function applyGlass() {
+  try { document.documentElement.dataset.glass = localStorage.getItem(GLASS_KEY) ?? 'on'; } catch { /* settings unavailable */ }
+}
+applyGlass();
