@@ -201,7 +201,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display
 .pl-top { position:absolute;inset:0 0 auto;z-index:20;display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);justify-items:center;gap:12px;padding:max(4px,calc(28px / var(--zoom) - 22px)) 8px 14px; }
 .pl-top>:first-child { justify-self:start; } .pl-top>:last-child { justify-self:end; } .pl-top:not([data-panel])>:last-child { margin-right:var(--wbtn); }
 .pl-pill { display:flex;align-items:center;gap:2px;flex:none;height:44px;padding:0 2px;border-radius:22px; }
-.pl-pill-close { padding-left:calc(var(--lights) + 2px); } .pl-pill-title { min-width:0;max-width:100%;padding:0 20px; } .pl-pill h1 { font-size:14.5px;line-height:44px;font-weight:600;pointer-events:none; }
+.pl-pill-close { padding-left:calc(var(--lights) + 2px); } .pl-pill-title { gap:9px;min-width:0;max-width:100%;padding:0 20px; } .pl-pill-title>svg { flex:none;margin-left:-3px;color:var(--c,currentColor); } .pl-pill h1 { font-size:14.5px;line-height:44px;font-weight:600;pointer-events:none; }
 .pl-window { position:absolute;top:0;right:0;z-index:25; } .pl-window .wb { overflow:hidden;border-radius:0 0 0 12px;background:var(--glass);-webkit-backdrop-filter:var(--frost);backdrop-filter:var(--frost); } :is(.pl-window[data-panel],[data-os=linux] .pl-window) .wb { background:none;-webkit-backdrop-filter:none;backdrop-filter:none; }
 
 /* Films leave their bottom tenth free for captions, so that part may sit behind them and the picture gets bigger. */
