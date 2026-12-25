@@ -5,7 +5,6 @@ import { saveWatchProgress } from '../storage/watchProgress';
 import type { VideoBundle } from '../storage/videos';
 import { SOURCE_DRAG, Sidebar } from './Shell';
 
-vi.mock('@/components/ShinyText', () => ({ default: ({ text }: { text: string }) => <span>{text}</span> }));
 const props = (over: Partial<LibraryViewProps> = {}): LibraryViewProps => ({
   scope: { kind: 'course', id: 'stat', name: 'STAT 350' },
   folders: [{ id: 'unit1', name: 'Unit 1', count: 2 }],
@@ -18,6 +17,18 @@ beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 const openSources = () => fireEvent.click(screen.getByRole('button', { name: 'Sources' }));
 const row = (name: RegExp) => screen.getByRole('button', { name }).closest('li')!;
+
+it('holds a place on the course map until the sections are available', () => {
+  const p = props();
+  const file = p.sources[0];
+  const view = render(<LibraryView {...p} studySources={[file]} sectionsLoading />);
+  expect(screen.getByRole('status', { name: 'Loading sections' })).toBeTruthy();
+  view.rerender(<LibraryView {...p} studySources={[{ ...file, sections: [
+    { id: 'one', title: 'One', level: 1, anchors: [{ page: 1 }] },
+  ] }]} />);
+  expect(screen.queryByRole('status', { name: 'Loading sections' })).toBeNull();
+  expect(screen.getByText('One')).toBeTruthy();
+});
 
 it('right-click opens one menu with move targets; picking one moves the file', () => {
   const p = props();

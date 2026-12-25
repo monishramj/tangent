@@ -1,7 +1,8 @@
 import { TextArea } from '@/components/ui/TextField';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import Icon, { type IconName } from "@/components/Icon";
-import ShinyText from "@/components/ShinyText";
+import ChalkPlaceholder from "@/components/ChalkPlaceholder";
+import LoadingCircle from "@/components/LoadingCircle";
 import type { Thread } from "@/storage/store";
 import RichText from "./RichText";
 
@@ -17,7 +18,7 @@ const chip = "inline-flex min-h-8 items-center rounded-full border border-line p
 type Props = {
   tab: Tab; onTab: (t: Tab) => void; onClose: () => void; time: number;
   threads: Thread[]; activeThread: string | null; onSelectThread: (id: string | null) => void;
-  onSend: (q: string, threadId: string | null) => void; thinking: boolean;
+  onSend: (q: string, threadId: string | null) => void; thinking: boolean; threadsLoading?: boolean;
   onSeek: (t: number) => void; onResume: (t: number) => void;
   /** The Quiz tab's content; the tab shows only when given. */
   checks?: ReactNode;
@@ -115,7 +116,7 @@ export default function SidePanel(p: Props) {
   );
 }
 
-function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, onSeek, onResume }: Props) {
+function Ask({ threads, activeThread, onSelectThread, onSend, thinking, threadsLoading, time, onSeek, onResume }: Props) {
   const thread = threads.find(t => t.id === activeThread);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView?.({ block: "end" }); }, [thread?.messages.length, thinking]);
@@ -137,7 +138,7 @@ function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, on
                 {m.role === "tutor" && i === thread.messages.length - 1 && <button type="button" onClick={() => onResume(thread.t)} className="flex h-7 items-center gap-1 rounded-full px-2 text-xs round mt-1 font-semibold text-fg transition-colors hover:bg-surface-2"><Icon icon="play" size={12} />Resume the video</button>}
               </div>
             ))}
-            {thinking && <p role="status" aria-label="Thinking" className="text-sm"><ShinyText text="Thinking…" color="#b4b890" shineColor="#fefae0" /></p>}
+            {thinking && thread.messages[thread.messages.length - 1]?.role === "user" && <p className="flex items-center gap-2 text-sm text-subtle fade-in"><LoadingCircle label="Thinking" size={18} />Thinking</p>}
             <div ref={end} />
           </div>
         ) : threads.length ? (
@@ -149,7 +150,7 @@ function Ask({ threads, activeThread, onSelectThread, onSend, thinking, time, on
               </button>
             </li>)}
           </ul>
-        ) : <p className="pt-6 text-center text-sm text-subtle">Paused at {clock(time)}. Ask about what's on screen or what was just said.<br />Your questions stay here as threads you can come back to.</p>}
+        ) : threadsLoading ? <ChalkPlaceholder label="Loading questions" shape="row" count={3} /> : <p className="fade-in pt-6 text-center text-sm text-subtle">Paused at {clock(time)}. Ask about what's on screen or what was just said.<br />Your questions stay here as threads you can come back to.</p>}
       </div>
       <form className="flex items-end gap-2 border-t border-line p-3" onSubmit={e => { e.preventDefault(); submit(); }}>
         {thread && <button type="button" aria-label="New question" onClick={() => onSelectThread(null)} className="grid size-11 shrink-0 place-items-center rounded-full border border-line text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon="plus" size={18} /></button>}

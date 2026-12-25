@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Progress } from "@/pipeline/streamVideo";
 
-// Same open stroke as the library preparation ring (LibraryView PreparationOverlay).
-const RING = "M16 4C9 3 4 9 4 16s5 12 12 12 12-5 12-12S23 4 16 4";
+import LoadingCircle from "@/components/LoadingCircle";
 
 /** Script is 20%; each ready scene earns its share of the remaining 80%.
  * An animation event proves that scene's narration (60% of its work) finished.
@@ -38,26 +37,14 @@ export function stageLabel(progress?: Progress): string {
   return "Building scenes";
 }
 
-const reducedNow = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-export default function Loading({ progress, percent, compact = false }: { progress?: Progress; percent?: number; compact?: boolean }) {
-  const [reduced, setReduced] = useState(reducedNow);
-  useEffect(() => {
-    if (typeof matchMedia !== "function") return;
-    const mq = matchMedia("(prefers-reduced-motion: reduce)");
-    const on = () => setReduced(mq.matches);
-    mq.addEventListener?.("change", on);
-    return () => mq.removeEventListener?.("change", on);
-  }, []);
-  const label = stageLabel(progress);
+export default function Loading({ progress, percent, compact = false, message }: { progress?: Progress; percent?: number; compact?: boolean; message?: string }) {
+  const title = message ?? (compact ? "Updating video" : "Generating video");
   return (
-    <div role="status" aria-live="polite" className="pointer-events-none absolute inset-0 z-[4] grid place-items-center">
-      <div className={`flex flex-col items-center gap-3 fade-in ${compact ? "fade-in-late" : ""} glass rounded-3xl px-5 py-4`}>
-        <svg data-testid="player-ring" data-reduced={reduced ? "true" : "false"} className="player-ring" viewBox="0 0 32 32" aria-hidden="true">
-          <path d={RING} />
-        </svg>
-        <p className="text-sm text-fg/90 tabular-nums">{compact ? "Updating video" : "Generating video"}{percent !== undefined ? `, ${percent}%` : ""}</p>
-        {progress && <p className="text-xs text-fg/50 tabular-nums">{label}</p>}
+    <div className="pointer-events-none absolute inset-0 z-[4] grid place-items-center">
+      <div className="flex flex-col items-center gap-2 glass rounded-3xl px-5 py-4 fade-in fade-in-late">
+        <LoadingCircle label={title} size={44} />
+        <p className="text-sm text-fg/90 tabular-nums">{title}{percent !== undefined ? `, ${percent}%` : ""}</p>
+        {progress && <p className="text-xs text-fg/50 tabular-nums">{stageLabel(progress)}</p>}
       </div>
     </div>
   );

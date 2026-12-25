@@ -113,27 +113,59 @@ body {
 .fade-up { animation: fade-up 320ms both var(--ease); }
 @keyframes fade-in { from { opacity: 0; } }
 .fade-in { animation: fade-in 200ms ease-out both; }
-.fade-in-late { animation-delay: 300ms; } /* a wait this short shows nothing */
+.fade-in-late { animation-delay: 200ms; } /* a wait this short shows nothing */
 
 
 @keyframes captions-in { from { opacity: 0; } }
 .captions-in { animation: captions-in 160ms ease-out both; }
 
-/* Drawn ring while the player waits. Same stroke as the library preparation overlay. */
-.player-ring { width: 44px; height: 44px; overflow: visible; }
-.player-ring path {
-  fill: none; stroke: var(--fg-bright); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
-  stroke-dasharray: 42 36; animation: player-ring-draw 2.4s ease-in-out infinite;
+.chalk-spinner { display:inline-grid;flex:none;place-items:center; }
+.chalk-spinner > i {
+  width:100%;height:100%;background:conic-gradient(transparent 10%,var(--fg));
+  -webkit-mask:url(./components/icons/rings.png) 0 0/400% 100% no-repeat;
+  mask:url(./components/icons/rings.png) 0 0/400% 100% no-repeat;
+  animation:chalk-turn 1s steps(12) infinite;
 }
-@keyframes player-ring-draw {
-  0% { stroke-dashoffset: 78; opacity: .45; }
-  50% { opacity: 1; }
-  100% { stroke-dashoffset: 0; opacity: .45; }
+@keyframes chalk-turn { to { transform:rotate(1turn); } }
+@media (prefers-reduced-motion:reduce) {
+  .chalk-spinner > i { animation:none; }
+  .fade-in-late { animation-delay:200ms !important; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .player-ring path { animation: none !important; opacity: .75; stroke-dashoffset: 0; }
+
+.chalk-placeholder { display:grid;gap:8px;pointer-events:none; }
+.chalk-placeholder > span { display:block;position:relative; }
+.chalk-placeholder:not([data-shape=line]) > span {
+  border:18px solid transparent;
+  border-image:url(./home/chalk/frame.png) 120 / 18px / 0 round;
 }
-.player-ring[data-reduced="true"] path { animation: none; opacity: .75; stroke-dashoffset: 0; }
+.chalk-placeholder[data-shape=frame] > span { min-height:0; }
+.chalk-placeholder[data-shape=page] > span { aspect-ratio:var(--placeholder-aspect,.75);min-height:0; }
+.chalk-placeholder[data-shape=row] > span { height:var(--placeholder-row,48px); }
+.chalk-placeholder[data-shape=card] > span::before {
+  content:"";display:block;aspect-ratio:16/9;margin:-18px -18px 42px;
+}
+.chalk-placeholder[data-shape=card] > span::after {
+  content:"";position:absolute;left:0;bottom:6px;width:55%;height:6px;
+}
+.chalk-placeholder[data-shape=folder] > span { height:128px; }
+.chalk-placeholder[data-shape=folder] > span::before {
+  content:"";position:absolute;left:-18px;top:-31px;width:104px;height:18px;
+  border:12px solid transparent;border-image:url(./home/chalk/frame.png) 120 / 12px / 0 round;
+  clip-path:inset(0 0 4px 0);
+}
+.chalk-placeholder[data-shape=line] > span,
+.chalk-placeholder:is([data-shape=row],[data-shape=card]) > span::after {
+  background:var(--dim);opacity:.48;
+  -webkit-mask:url(./home/chalk/h.png) center/auto 100% repeat-x;
+  mask:url(./home/chalk/h.png) center/auto 100% repeat-x;
+}
+.chalk-placeholder[data-shape=line] > span { width:92%;height:6px;margin-block:5px; }
+.chalk-placeholder[data-shape=line] > span:nth-child(2n) { width:75%; }
+.chalk-placeholder[data-shape=line] > span:last-child { width:56%; }
+.chalk-placeholder[data-shape=row] > span::after {
+  content:"";position:absolute;left:10px;top:calc(50% - 3px);width:55%;height:6px;
+}
+.chalk-placeholder-cover { position:absolute;inset:0; }
 
 /* Player chrome over the video: fades with opacity only (no layout shift, no canvas resize). */
 .chrome { transition: opacity 260ms ease-out, visibility 0s; animation: fade-in 180ms 300ms ease-out backwards; }

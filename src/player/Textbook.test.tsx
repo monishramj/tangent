@@ -158,12 +158,14 @@ it("WebKit gestures prevent page zoom, take over wheel without doubling, and cla
   } finally { cleanup(); vi.useRealTimers(); }
 });
 
-it("shows a loading circle until the first image arrives and preserves the error message", async () => {
+it("shows a chalk page outline until the first image arrives and preserves the error message", async () => {
   const pending = vi.fn<RenderPage>(() => new Promise(() => {}));
   const view = render(<Textbook source={source} scenes={mapped} time={0.5} renderPage={pending} />);
   expect(screen.getByRole("status", { name: "Loading page 12" })).toBeTruthy();
   view.rerender(<Textbook source={source} scenes={mapped} time={0.5} renderPage={renderPage} />);
-  await screen.findByAltText("Page 12");
+  const image = await screen.findByAltText("Page 12");
+  expect(screen.getByRole("status", { name: "Loading page 12" })).toBeTruthy();
+  fireEvent.load(image);
   expect(screen.queryByRole("status", { name: "Loading page 12" })).toBeNull();
   cleanup();
   render(<Textbook source={source} scenes={mapped} time={0.5} renderPage={async () => { throw new Error("offline"); }} />);

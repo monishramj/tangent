@@ -74,7 +74,10 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
   const source = library.sources.find(s => s.id === sourceId);
   const job = uploads.find(item => item.path === source?.pdfPath);
   const content = job?.value;
-  const loading = !content && source && isPreparing(job) ? preparationLabel(job!) : '';
+  const loading = !content && source
+    ? job?.status === 'reading' && isPhotoSource(source.pdfPath) ? 'Transcribing photo'
+      : isPreparing(job) || (!job && !ready) ? 'Loading sections' : ''
+    : '';
   const progress = job?.status === 'reading' ? job.progress : undefined;
   // Scanned PDFs (no text layer) get a "Read with Claude" offer until they are transcribed.
   const [scan, setScan] = useState<{ path: string; pages: number } | null>(null);
@@ -294,7 +297,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       onGenerate={(ids, detail) => { void (async () => { await startPicks([{ sourceId: source.id, sectionIds: ids }], detail); })().catch(e => setError(`Couldn't make the video. ${plainError(e)}`)); }} />
     : <LibraryView key={folder?.id ?? 'home'} scope={scope}
       folders={scope.kind === 'course' ? courses.find(c => c.id === scope.id)?.folders : scope.kind === 'home' ? recentCourses() : undefined}
-      appearances={appearances} pendingSources={pendingSources} studySources={folder ? inFolder : inFolder.filter(s => !hiddenPaths.has(s.pdfPath))}
+      appearances={appearances} pendingSources={pendingSources} sectionsLoading={!!folder && !ready} studySources={folder ? inFolder : inFolder.filter(s => !hiddenPaths.has(s.pdfPath))}
       sources={library.sources.filter(s => folder ? s.folderId === folder.id : inScope(s))}
       onChooseSections={(id, sectionId) => { setError(''); navigate({ s: 'source', sourceId: id, folderId: folder?.id, seedSelection: sectionId ? [sectionId] : [] }); }}
       videos={folder ? folderVideos : folderVideos.filter(v => !hiddenPaths.has(v.source.pdfPath))} videoCounts={videoCounts} moveTargets={moveTargets}
@@ -307,7 +310,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
       uploads={uploads} onRetryUpload={path => { queue.retry(path); }}
       heldPhotos={held} onTranscribe={path => { setHeld(h => h.filter(p => p !== path)); queue.enqueue(path, true); }}
       onMoveSource={(id, target) => update(current => moveSource(current, id, target))} onDeleteSource={deleteSource}
-      loading={!shown && !error ? 'Opening your library…' : ''} error={error} onRetry={error ? () => { setError(''); if (!ready) setLoadAttempt(n => n + 1); } : undefined} />;
+      loading={!shown && !error ? 'Opening your library' : ''} error={error} onRetry={error ? () => { setError(''); if (!ready) setLoadAttempt(n => n + 1); } : undefined} />;
   // Pages slide a little the way you went: deeper from the right, back from the left.
   const depth = route.s === 'home' ? 0 : route.s === 'folder' ? folder?.parentId ? 2 : 1 : route.s === 'source' ? 3 : 4;
   const at = active ? JSON.stringify([route.s, folder?.id, sourceId]) : 'player';
@@ -328,7 +331,7 @@ export default function Home({ onStart = () => {}, onOpenVideo = () => {}, store
         await update(current => deleteFolder(current, gone.id));
         if (folder && (folder.id === gone.id || folder.parentId === gone.id)) { if (gone.parentId) openFolder(gone.parentId); else home(); }
       }} />}
-    {route.s !== 'settings' && <Sidebar courses={courses} loading={!shown} active={folder ? folder.id : 'home'}
+    {route.s !== 'settings' && <Sidebar courses={courses} loading={!shown && !error} active={folder ? folder.id : 'home'}
       reading={reading && readingSource && !hiddenPaths.has(readingSource.pdfPath) ? { name: readingSource.name, label: reading.progress?.label ?? preparationLabel(reading), onOpen: () => navigate({ s: 'source', sourceId: readingSource.id }) } : undefined} jobs={making.filter(j => !hiddenPaths.has(j.parts[0].pdfPath))} onJob={onJob}
       onHome={home} onOpenFolder={openFolder} onSettings={() => navigate({ s: 'settings' })} onFolderAction={onFolderAction} onDropSource={moveTo} />}
     <TitleBar />

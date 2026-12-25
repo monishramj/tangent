@@ -49,20 +49,13 @@ it("retains percentage across waits while the loader is unmounted", () => {
 
 it("centers the drawn ring, shows generation copy and uses tabular figures", () => {
   const view = render(<Loading progress={prog()} percent={0} />);
-  const status = screen.getByRole("status");
-  expect(status.getAttribute("aria-live")).toBe("polite");
-  expect(status.className).toContain("inset-0");
-  expect(status.className).toContain("place-items-center");
+  const status = screen.getByRole("status", { name: "Generating video" });
+  expect(status.className).toContain("chalk-spinner");
+  expect(status.className).toContain("fade-in-late");
   expect(screen.getByText("Generating video, 0%").className).toContain("tabular-nums");
   expect(screen.getByText("Writing script")).toBeTruthy();
   expect(stageLabel(prog({ step: "formulas", formulas: 12 }))).toBe("Reading formulas, 12");
   expect(stageLabel(prog({ step: "animation" }))).toBe("Building scenes");
   view.rerender(<Loading compact />);
-  expect(status.textContent).toBe("Updating video");
-});
-
-it("reduced motion holds the ring still", () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-  render(<Loading />);
-  expect(screen.getByTestId("player-ring").getAttribute("data-reduced")).toBe("true");
+  expect(screen.getByRole("status", { name: "Updating video" })).toBeTruthy();
 });

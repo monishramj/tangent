@@ -1,3 +1,4 @@
+import ChalkPlaceholder from "@/components/ChalkPlaceholder";
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import Icon from '@/components/Icon';
 import TextField from '@/components/ui/TextField';
@@ -76,7 +77,7 @@ export function Sidebar({ courses, active, reading, jobs = [], loading, onJob = 
       <button className="tl-pin tl-tint" title={c.name} {...course(c)}><CourseDrawing drawing={courseDrawing(c.name, c.emoji)} size={20} stroke={3} /><span>{c.name}</span></button></li>)}</ul>}
     {openPin && folders(openPin)}
     <div className="tl-side-label"><h2>Courses</h2><button className="tl-side-add" aria-label="New course" title="New course" onClick={() => onFolderAction({ kind: 'create', parentId: null })}><Icon icon="plus" size={18} /></button></div>
-    {plain.length ? list(plain) : !loading && !courses.length && <p className="tl-side-empty">No courses yet. Add one for each class.</p>}
+    {plain.length ? list(plain) : loading ? <ChalkPlaceholder label="Loading courses" shape="row" count={3} className="tl-side-placeholder" /> : !courses.length && <p className="tl-side-empty">No courses yet. Add one for each class.</p>}
     {hidden.length > 0 && <><button className="tl-side-item tl-side-hidden" aria-label={`Hidden courses, ${hidden.length}`} aria-expanded={showHidden} onClick={() => setOpen(!showHidden)}><Icon icon="down" size={17} /><span className="tl-side-name">Hidden</span><span>{hidden.length}</span></button>
       {showHidden && list(hidden)}</>}
     <div className="tl-side-foot">

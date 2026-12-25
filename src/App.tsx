@@ -7,6 +7,7 @@ import { useWindowFrame } from "./components/TitleBar";
 import useKeybinds from "./hooks/useKeybinds";
 import { startMenuBridge, syncMenu } from "./menu";
 import Home, { type CourseName, type CourseEndNavigation, type LibraryRoute } from "./home/Home";
+import Loading from "./player/Loading";
 import PlayerScreen, { type PlayerProps } from "./player/PlayerScreen";
 import type { FollowSource } from "./player/SourceFollow";
 import { cachedSectionText, sectionPages, sectionsPassages, sectionsText, type Passage } from "./home/api";
@@ -105,7 +106,7 @@ function Making({ jobs, id, course, onStartedAgain, ...shared }: Shared & { jobs
   const { onBack } = shared, gone = !last.current;
   useEffect(() => { if (gone) onBack(); }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
   const source = useMemo(() => last.current && sourceOf(last.current.job), [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!last.current || !source) return null;
+  if (!last.current || !source) return <main className="relative h-screen bg-bg"><Loading message="Opening video" /></main>;
   const { job } = last.current, first = all.find(j => j.state === "making");
   const hold = now?.state === "paused" ? { text: now.reason ?? "Paused.", action: now.lost
     ? { label: "Start again", run: () => { void jobs.startAgain(id).then(next => { if (next) onStartedAgain(next); }, e => devlog(`start again failed: ${String(e)}`)); } }
@@ -122,6 +123,7 @@ function Player({ id, title, course, source: from, video, startAt, stream: live,
 }) {
   const stream = useMemo(() => live ?? replayStream(video!), [live, video]);
   const playing = useMemo(() => newId("p"), [stream]); // eslint-disable-line react-hooks/exhaustive-deps -- another stream is another player
+  const [sourceLoading, setSourceLoading] = useState(true);
   const [pages, setPages] = useState<number[]>([]);
   const [followSources, setFollowSources] = useState<FollowSource[] | undefined>();
   const [source, setSource] = useState<{ markdown: string; passages: Passage[] }>({ markdown: title, passages: [] });
@@ -148,11 +150,12 @@ function Player({ id, title, course, source: from, video, startAt, stream: live,
           const text = stripWatermarks(await sectionsText(ir, ids).catch(() => ids.map(id => cachedSectionText(ir, id)).join("\n\n")));
           markdown += (markdown && text ? "\n\n" : "") + text;
         }
-        if (live) { setFollowSources(loaded); setPages([]); setSource({ markdown: markdown || title, passages: loaded.flatMap(s => s.passages) }); }
+        if (live) { setSourceLoading(false); setFollowSources(loaded); setPages([]); setSource({ markdown: markdown || title, passages: loaded.flatMap(s => s.passages) }); }
       })();
       return () => { live = false; };
     }
-    void irCache(store).get(sourceFor(path).id).then(async ir => {
+    void irCache(store).get(sourceFor(path).id).catch(() => null).then(async ir => {
+      if (live) setSourceLoading(false);
       if (!ir || !Array.isArray(ir.sections)) return;
       const ids = from.sectionId.split("+");
       const passages = sectionsPassages(ir, ids);
@@ -166,5 +169,5 @@ function Player({ id, title, course, source: from, video, startAt, stream: live,
     return () => { live = false; };
   }, [from, title, store, readingFormulas]);
   return <PlayerScreen key={playing} stream={stream} title={title} course={course} progress={progress} hold={hold}
-    textbook={{ pdfPath: from.pdfPath, pages }} followSources={followSources} videoId={id} section={source.markdown} passages={source.passages} provider={provider} store={store} videoStore={videoStore} autoPlay trackWatch startAt={startAt} onBack={onBack} getEndNavigation={() => endNavigation(id, from)} />;
+    textbook={{ pdfPath: from.pdfPath, pages }} followSources={followSources} sourceLoading={sourceLoading} videoId={id} section={source.markdown} passages={source.passages} provider={provider} store={store} videoStore={videoStore} autoPlay trackWatch startAt={startAt} onBack={onBack} getEndNavigation={() => endNavigation(id, from)} />;
 }

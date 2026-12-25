@@ -15,7 +15,6 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
 vi.mock('@tauri-apps/api/webview', () => ({ getCurrentWebview: vi.fn() }));
 vi.mock('../library', async orig => ({ ...(await orig<typeof import('../library')>()), loadIr: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn().mockResolvedValue(null) }));
-vi.mock('@/components/ShinyText', () => ({ default: ({ text }: { text: string }) => <span>{text}</span> }));
 globalThis.IntersectionObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof IntersectionObserver;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 window.matchMedia ??= ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
@@ -39,7 +38,7 @@ function setup(options: Partial<Parameters<typeof Home>[0]> = {}) {
   return { ...result, jsonStore: store, onStart, onOpenVideo };
 }
 async function upload(container: HTMLElement, path = '/book.pdf') {
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [{ name: 'book.pdf', path }] } });
   // The row moves from Uploads to Files once it is read; open it there.
   await screen.findByRole('button', { name: /^book.pdf/ });
@@ -52,8 +51,10 @@ async function upload(container: HTMLElement, path = '/book.pdf') {
 it('has a dropzone, a first page that says how to start, and no demo', async () => {
   setup();
   expect(screen.getByTestId('dropzone')).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Loading courses' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /demo/i })).toBeNull();
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
+  expect(screen.queryByRole('status', { name: 'Loading courses' })).toBeNull();
   expect(screen.getByRole('heading', { name: 'Welcome to Tangent' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Choose files' })).toBeTruthy();
 });
@@ -117,7 +118,7 @@ it('delete requires confirmation and removes the stored bundle', async () => {
 });
 it('creates a course and a folder inside it, imports there, renames and deletes without deleting the PDF', async () => {
   const { container, jsonStore } = setup();
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.click(screen.getByRole('button', { name: 'New course' }));
   fireEvent.change(screen.getByLabelText('Course name'), { target: { value: 'CS 251' } });
   fireEvent.click(screen.getByRole('button', { name: 'Create course' }));
@@ -160,7 +161,7 @@ it('falls back to parser titles after cleanup failure and offers retry', async (
 });
 it('rejects non PDFs, reports ingest errors and retries the source', async () => {
   const { container } = setup();
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [{ name: 'a.txt' }] } });
   expect((await screen.findByRole('alert')).textContent).toContain("isn't a PDF");
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -243,7 +244,7 @@ it("shows gif on/off from the local flag without reading the secret", async () =
 it('shows honest progress while ingest is pending', async () => {
   vi.mocked(loadIr).mockImplementation((_path, report) => { report?.({ fraction: .4, label: 'Reading 12 pages · ~8 s' }); return new Promise(() => {}); });
   const { container } = setup();
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [{ name: 'book.pdf', path: '/book.pdf' }] } });
   expect((await screen.findAllByText('Reading 12 pages · ~8 s')).length).toBeGreaterThan(0);
   expect((screen.getByRole('progressbar', { name: 'Reading book.pdf' }) as HTMLProgressElement).value).toBe(.4);
@@ -253,7 +254,7 @@ it('shows parser titles while tidying, retains partial success and retries only 
   let finish!: (value: string) => void;
   provider.complete.mockImplementationOnce(() => new Promise<string>(resolve => { finish = resolve; }));
   const { container, jsonStore } = setup();
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [{ name: 'book.pdf', path: '/book.pdf' }] } });
   fireEvent.click(await screen.findByRole('button', { name: /^book.pdf/ }));
   expect(await screen.findByText('Tidying section titles…')).toBeTruthy();
@@ -300,7 +301,7 @@ it('multi-drops PDFs immediately, skips duplicates and rejects other files while
   const existing = sourceFor('/book.pdf');
   const preparedStore = memoryJsonStore({ library: { folders: [], sources: [{ ...existing, pageCount: 8, thumbnailUrl: 'page.png' }] }, [`ir-${existing.id}`]: { ...ir, outline_version: 2 }, [`titles-${existing.id}`]: { signature: JSON.stringify(flat.map(s => [s.id, s.title])), titles: flat.map(s => s.title) } });
   setup({ jsonStore: preparedStore, store: fakeVideoStore([video]) });
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [
     { name: 'a.pdf', path: '/a.pdf' }, { name: 'b.PDF', path: '/b.PDF' },
     { name: 'a.pdf', path: '/a.pdf' }, { name: 'notes.txt' }, { name: 'book.pdf', path: '/book.pdf' },
@@ -325,7 +326,7 @@ it('multi-selects into the current folder and failure leaves the next file usabl
   const jsonStore = memoryJsonStore({ library: { folders: [{ id: 'f1', name: 'Course', emoji: '📚', openedAt: 1 }], sources: [] } });
   vi.mocked(loadIr).mockRejectedValueOnce(new Error('bad PDF'));
   const { container } = setup({ jsonStore, route: { s: 'folder', folderId: 'f1' } });
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   const input = container.querySelector('input[type="file"]') as HTMLInputElement;
   expect(input.multiple).toBe(true);
   fireEvent.change(input, { target: { files: [{ name: 'a.pdf', path: '/a.pdf' }, { name: 'b.pdf', path: '/b.pdf' }] } });
@@ -341,7 +342,7 @@ it('opening a queued PDF shares the background job instead of starting another i
   let finish!: (value: typeof ir) => void;
   vi.mocked(loadIr).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   setup();
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [{ name: 'a.pdf', path: '/a.pdf' }, { name: 'b.pdf', path: '/b.pdf' }] } });
   fireEvent.click(await screen.findByRole('button', { name: /^b.pdf/ }));
   await waitFor(() => expect(vi.mocked(loadIr)).toHaveBeenCalledTimes(1)); // reading starts a moment after the row shows
@@ -356,7 +357,7 @@ it('requests native multi-selection and imports every returned PDF', async () =>
   vi.mocked(getCurrentWebview).mockReturnValue({ onDragDropEvent: vi.fn().mockResolvedValue(() => {}) } as unknown as ReturnType<typeof getCurrentWebview>);
   vi.mocked(open).mockResolvedValue(['/a.pdf', '/b.pdf']);
   setup();
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.click(screen.getByRole('button', { name: 'Choose files' }));
   await screen.findByText('b.pdf');
   expect(open).toHaveBeenCalledWith({ multiple: true, filters: [{ name: 'Documents and photos', extensions: ['pdf', 'pptx', 'docx', 'jpg', 'jpeg', 'png', 'heic', 'webp'] }] });
@@ -368,7 +369,7 @@ it('native multi-drop passes all paths through validation and the queue', async 
   let drop!: (event: { payload: { type: string; paths: string[] } }) => void;
   vi.mocked(getCurrentWebview).mockReturnValue({ onDragDropEvent: vi.fn(callback => { drop = callback; return Promise.resolve(() => {}); }) } as unknown as ReturnType<typeof getCurrentWebview>);
   setup();
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   act(() => drop({ payload: { type: 'drop', paths: ['/a.pdf', '/b.pdf', '/bad.txt'] } }));
   await screen.findByText('b.pdf');
   expect(screen.getByRole('alert').textContent).toContain("isn't a PDF");
@@ -385,7 +386,7 @@ it('opens a cached source immediately while an upload remains running and anothe
   let finish!: (value: typeof ir) => void;
   vi.mocked(loadIr).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   setup({ jsonStore });
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [
     { name: 'a.pdf', path: '/a.pdf' }, { name: 'b.pdf', path: '/b.pdf' },
   ] } });
@@ -412,7 +413,7 @@ it('resumes unfinished library sources at startup without opening them', async (
 
 it('library shortcuts open the new course sheet, file picker and Settings', async () => {
   const { container } = setup();
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.keyDown(window, { key: 'n', ctrlKey: true, shiftKey: true });
   expect(screen.getByRole('dialog', { name: 'Create course' })).toBeTruthy();
   const picker = vi.spyOn(container.querySelector('input[type="file"]') as HTMLInputElement, 'click');
@@ -425,7 +426,7 @@ it('library shortcuts open the new course sheet, file picker and Settings', asyn
 });
 it('accepts slides and Word docs and still rejects other files', async () => {
   setup();
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { files: [
     { name: 'deck.pptx', path: '/deck.pptx' }, { name: 'notes.DOCX', path: '/notes.DOCX' }, { name: 'pic.gif', path: '/pic.gif' },
   ] } });
@@ -438,7 +439,7 @@ it('accepts slides and Word docs and still rejects other files', async () => {
 it('hidden Home ignores library and app shortcuts', async () => {
   const onNavigate = vi.fn();
   setup({ active: false, onNavigate });
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.keyDown(window, { key: ',', ctrlKey: true });
   fireEvent.keyDown(window, { key: 'n', ctrlKey: true, shiftKey: true });
   expect(onNavigate).not.toHaveBeenCalled();
@@ -447,7 +448,7 @@ it('hidden Home ignores library and app shortcuts', async () => {
 
 it('counts unique photos before starting and cancels without saving or reading them', async () => {
   const { container, jsonStore } = setup();
-  await waitFor(() => expect(screen.queryByText('Opening your library…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   const input = container.querySelector('input[type="file"]') as HTMLInputElement;
   for (const ext of ['.jpg', '.jpeg', '.png', '.heic', '.webp']) expect(input.accept).toContain(ext);
   fireEvent.change(input, { target: { files: [{ name: 'a.jpg', path: '/a.jpg' }, { name: 'b.png', path: '/b.png' }, { name: 'a.jpg', path: '/a.jpg' }] } });
