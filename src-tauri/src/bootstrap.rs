@@ -394,6 +394,40 @@ pub async fn bootstrap_open(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn bootstrap_tuck(window: WebviewWindow, on: bool) -> Result<(), String> { tuck(&window, on).map_err(|e| e.to_string()) }
 
+/// Makes the window `height` tall from its top edge, for a menu that opens under the buttons, or as tall as the screen allows.
+/// Returns how tall that is. Never shorter than the board, so 0 puts it back. Only while needed: the clear part catches clicks.
+#[tauri::command]
+pub fn bootstrap_stretch(window: WebviewWindow, height: f64) -> Result<f64, String> {
+    // Linux tells no window where it is.
+    if cfg!(target_os = "linux") { return Ok(BOARD.height); }
+    stretch(&window, height).map_err(|e| e.to_string())
+}
+fn stretch(window: &WebviewWindow, height: f64) -> tauri::Result<f64> {
+    let Some(screen) = window.current_monitor()? else { return Ok(BOARD.height) };
+    let (area, scale) = (screen.work_area(), screen.scale_factor());
+    let room = room_under(area.position.y as f64, area.size.height as f64, window.outer_position()?.y as f64, scale);
+    resize_down(window, LogicalSize::new(BOARD.width, height.clamp(BOARD.height, room)))?;
+    Ok(room)
+}
+/// From the window's top to the bottom of the screen's free area, in points.
+fn room_under(area_top: f64, area_height: f64, top: f64, scale: f64) -> f64 { ((area_top + area_height - top) / scale).max(BOARD.height) }
+
+#[cfg(not(target_os = "macos"))]
+fn resize_down(window: &WebviewWindow, size: LogicalSize<f64>) -> tauri::Result<()> { window.set_size(size) }
+/// The Mac keeps a window's bottom edge where it is, so `set_size` would throw the board up. One step for size and place.
+#[cfg(target_os = "macos")]
+fn resize_down(window: &WebviewWindow, size: LogicalSize<f64>) -> tauri::Result<()> {
+    let target = window.clone();
+    window.run_on_main_thread(move || {
+        let Ok(raw) = target.ns_window() else { return };
+        let native = unsafe { &*raw.cast::<objc2_app_kit::NSWindow>() };
+        let mut frame = native.frame();
+        frame.origin.y += frame.size.height - size.height;
+        frame.size.height = size.height;
+        native.setFrame_display(frame, true);
+    })
+}
+
 const BOARD: LogicalSize<f64> = LogicalSize::new(720.0, 620.0);
 const PILL: LogicalSize<f64> = LogicalSize::new(290.0, 130.0);
 
@@ -625,6 +659,10 @@ chmod +x "$UV_PROJECT_ENVIRONMENT/bin/python"
     fn voice_progress_counts_on_and_a_missing_voice_does_not_block_the_app() {
         assert_eq!(voice_progress("voice 512000000 2390171130"), Some(TOOLS + 512_000_000));
         assert_eq!(voice_progress("timing 1000000 2000000"), Some(TOOLS + caramel_files() + 1_000_000));
+        // A menu under the buttons gets what is left of the screen, also on a second one and at 2x.
+        assert_eq!(room_under(66.0, 1898.0, 232.0, 2.0), 866.0);
+        assert_eq!(room_under(-1080.0, 1080.0, -900.0, 1.0), 900.0);
+        assert_eq!(room_under(0.0, 700.0, 300.0, 1.0), BOARD.height);
         assert_eq!((voice_size("caramel"), voice_size("neutts")), (3_652_218_544, 79_509_807));
         for junk in ["", "voice", "voice x y", "Loading 1 2"] { assert!(voice_progress(junk).is_none()); }
         let uv = FakeUv::new(); let mut tries = 0;

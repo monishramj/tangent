@@ -14,6 +14,7 @@ const answers: Record<string, (args: Record<string, string>) => unknown> = {
     if (failed && part > .4) { failed = false; return { status: 'failed', phase, message: 'Download or install failed. Check your connection and try again.', done, total }; }
     return { status: part === 1 ? 'complete' : 'installing', phase, message: '', done, total };
   },
+  bootstrap_stretch: () => innerHeight, // the page is the screen: a low one opens the voices upwards
   bootstrap_open: () => { document.body.dataset.said = 'opened'; },
   bootstrap_quit: () => { document.body.dataset.said = 'quit'; },
   launch_checks: async ({ provider }) => {

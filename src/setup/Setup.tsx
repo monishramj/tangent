@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { INSTALL, checksPassed, markChecksPassed, type LaunchChecks } from '@/firstLaunch/checks';
 import { setChoice } from '@/llm/registry';
@@ -14,6 +14,8 @@ export type Info = { best: VoiceName; fits: Record<VoiceName, boolean>; sizes: R
 export type Progress = { status: 'needed' | 'installing' | 'retrying' | 'failed' | 'cancelled' | 'complete'; phase: 'python' | 'packages' | 'voice'; message: string; done: number; total: number };
 
 const HERE = /Mac/.test(navigator.userAgent) ? 'this Mac' : 'this computer';
+/** Between the buttons and the menu that opens from them. */
+const GAP = 8;
 const STEPS = ['Welcome', 'How it works', 'Voice', 'Your AI', 'Download'];
 
 type Shell = { step: number; far: number; go: (step: number) => void; voice: VoiceName; /** Who speaks in it. */ speaker: string; voiceReader: Reader; setVoice: (voice: VoiceName, speaker?: string) => void; info: Info; quiet: boolean; setQuiet: (on: boolean) => void; first: boolean };
@@ -121,15 +123,24 @@ function PickVoice() {
   const tooBig = (name: VoiceName) => !info.fits[name];
   const note = (name: VoiceName) => tooBig(name) ? `Too big for ${HERE}` : `${name === info.best ? `Best for ${HERE}, ` : ''}${voiceSize(info.sizes[name])}`;
   const rank = (name: VoiceName) => name === info.best ? 0 : tooBig(name) ? 2 : 1, names = [...voiceNames].sort((a, b) => rank(a) - rank(b));
+  // The menu opens down, over the desktop: the window grows for it and shrinks again after. Up only where the screen has no room for it.
+  const list = useRef<HTMLDivElement>(null), [way, setWay] = useState<'down' | 'up'>();
+  useLayoutEffect(() => {
+    if (!open) return;
+    let live = true;
+    const menu = list.current!.parentElement!, need = menu.offsetHeight, from = menu.parentElement!.closest('.su-pill')!.getBoundingClientRect().bottom + GAP;
+    const settle = (height: number) => { if (!live) return; const room = height - from - 12, down = room >= Math.min(need, 240); if (down) menu.style.maxHeight = `${Math.min(330, room)}px`; setWay(down ? 'down' : 'up'); };
+    void invoke<number>('bootstrap_stretch', { height: from + need + 48 }).then(settle, () => settle(0));
+    return () => { live = false; setWay(undefined); void invoke('bootstrap_stretch', { height: 0 }).catch(() => {}); };
+  }, [open]);
   // However long the list is, the picked voice and its speakers are in view.
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (open) list.current!.querySelector('[data-on]')?.scrollIntoView?.({ block: 'nearest' }); }, [open, voice]);
+  useEffect(() => { if (way) list.current!.querySelector('[data-on]')?.scrollIntoView?.({ block: 'nearest' }); }, [way, voice]);
   const chips = (name: VoiceName) => <div className="su-chips" role="radiogroup" aria-label={`${VOICES[name].title} speaker`}>{speakersOf(name).map(([id, label]) =>
     <button type="button" role="radio" key={id} aria-checked={speaker === id} onClick={() => read(name, id)}>{label}</button>)}</div>;
   return <Board title="Pick the voice that reads to you" picture={<div className="su-scene"><div className="su-throw"><Ink name="throw" width={460} ms={1300} /><div ref={ball}><Ink name="ball" width={42} ms={200} delay={900} /></div></div></div>} caption={caption && <Said>{caption}</Said>}>
-    <Menu form above open={open} onOpenChange={setOpen} label={`Voice: ${VOICES[voice].title}, ${label}`} menuLabel="Voices" triggerClassName="su-voice"
-      trigger={<><span><b>{VOICES[voice].title}<Bars /></b><small>{label}. {note(voice)}</small></span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 11 9 6.5l4.5 4.5" /></svg></>}>
-      <div ref={list} className="su-voices" role="radiogroup" aria-label="Voices" onKeyDown={e => arrowFocus(e, 'button')}>{names.map(name => <div key={name} data-on={name === voice || undefined}>
+    <Menu form above={way === 'up'} open={open} onOpenChange={setOpen} label={`Voice: ${VOICES[voice].title}, ${label}`} menuLabel="Voices" triggerClassName="su-voice"
+      trigger={<><span><b>{VOICES[voice].title}<Bars /></b><small>{label}. {note(voice)}</small></span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7" /></svg></>}>
+      <div ref={list} data-way={way} className="su-voices" role="radiogroup" aria-label="Voices" onKeyDown={e => arrowFocus(e, 'button')}>{names.map(name => <div key={name} data-on={name === voice || undefined}>
         <button type="button" role="radio" aria-checked={name === voice} onClick={() => { if (name !== voice) read(name); }}><span><b>{VOICES[name].title}</b><small>{VOICES[name].about}</small></span><small>{note(name)}</small></button>
         {name === voice && chips(name)}</div>)}</div>
     </Menu>
