@@ -11,9 +11,13 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - A screen for when a video ends: every part at a glance, what to watch next, and a little confetti (can be turned off in Settings).
 - Video quality from 720p to 4K, in one settings menu with speed and subtitle size.
 - A size slider for the whole app and one for subtitles. Cmd + and Cmd - work too.
+- 28 more drawings to choose from for a course.
 - A PDF that did not load can be tried again, or found where it was moved to.
 
 ### Changed
+- New colours in the app and in every video: black, olive and cream, with red for what is picked or playing.
+- Menus, sheets and the bars that float over the page or the video are frosted glass, and box outlines are much quieter.
+- Smoother opening of sheets, the quiz and the side panel.
 - The window has no plain title bar any more: the app reaches the top edge on Mac, Windows and Linux.
 - The quiz has a new look, and can repeat only the questions you missed.
 - Sections in the player show their number beside the picture.

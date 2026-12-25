@@ -226,7 +226,7 @@ export default function Textbook({ source, scenes, time, renderPage = pdfPage }:
         width={renderWidth} onAspect={setAspect} root={scroller} renderPage={renderPage} boxes={current.boxes.filter(b => b.page === page)} />)}
       </div>
     </div>
-    <div role="toolbar" aria-label="Textbook zoom" className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-fg/20 bg-bg/95 p-1 text-xs text-fg shadow-lg">
+    <div role="toolbar" aria-label="Textbook zoom" className="absolute right-3 top-3 flex items-center gap-1 glass rounded-full p-1 text-xs text-fg">
       <span className="px-2 tabular-nums">p. {follow.following ? current.boxes[0]?.page ?? visiblePage : visiblePage}</span>
       <button type="button" aria-label="Zoom out" disabled={zoom <= 0.5} onClick={() => changeZoom(zoom / 1.25)} className="grid size-8 place-items-center rounded-full hover:bg-fg/10 disabled:opacity-30"><Icon icon={MinusSignIcon} size={16} /></button>
       <span className="min-w-10 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
@@ -234,6 +234,6 @@ export default function Textbook({ source, scenes, time, renderPage = pdfPage }:
       <button type="button" aria-pressed={zoomState.mode === "fit"} title="Zoom so the text fills the panel" onClick={() => { finishPinch.current(); modeRef.current = "fit"; applySize(fit.zoom); setZoomState({ mode: "fit", zoom: fit.zoom }); }} className={`rounded-full px-3 py-2 ${zoomState.mode === "fit" ? "bg-fg text-bg" : "hover:bg-fg/10"}`}>Fit width</button>
     </div>
     {showBackButton(follow, mapped && current.boxes.length > 0) && <button type="button" onClick={() => dispatch({ type: "backToCurrent" })}
-      className="absolute bottom-4 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-fg/20 bg-bg px-4 py-2 text-sm text-fg shadow-lg transition-transform active:scale-95">Back to current</button>}
+      className="absolute bottom-4 left-1/2 -translate-x-1/2 whitespace-nowrap glass rounded-full px-4 py-2 text-sm text-fg transition-transform active:scale-95">Back to current</button>}
   </div>;
 }

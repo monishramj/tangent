@@ -34,6 +34,6 @@ export default function TextSource({ passages, scenes, time, transcribed = false
         className={active.has(p.id) ? "rounded-md bg-fg/12 px-2 py-1 outline outline-1 outline-fg/40" : "px-2 py-1"}>{p.markdown}</p>)}
     </div>
     {showBackButton(follow, ids.length > 0) && <button type="button" onClick={() => dispatch({ type: "backToCurrent" })}
-      className="absolute bottom-4 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-fg/20 bg-bg px-4 py-2 text-sm text-fg shadow-lg">Back to current</button>}
+      className="absolute bottom-4 left-1/2 -translate-x-1/2 whitespace-nowrap glass rounded-full px-4 py-2 text-sm text-fg">Back to current</button>}
   </div>;
 }

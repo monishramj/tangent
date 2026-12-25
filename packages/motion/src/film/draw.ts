@@ -2,6 +2,7 @@ import type { Pair } from "./art";
 import { edgeFade, FADE_STEPS } from "./audit";
 import {
   BACKGROUND as BG,
+  painted,
   CHALK_PAD as PAD,
   CHALK_VARIANTS as VAR,
 } from "./bake";
@@ -154,7 +155,7 @@ export function createDraw(
       // Fading: drawn whole on a layer first, or his limbs would show through his body.
       layer = alpha < 0.995 ? layerFor(ctx.getTransform()) : null,
       on = layer ?? ctx,
-      colours = { white: tone("#F5F5F4", highlight), grey: tone("#C9C9C7", highlight), ink: "#0C0C0D", gap: BG };
+      colours = { white: tone("#F5F5F4", highlight), grey: tone("#C9C9C7", highlight), ink: BG, gap: BG };
     drawMascot(body).forEach((shape, i) => {
       on.fillStyle = colours[shape.tone];
       rough(on, shape.points, shape.tone === "ink" ? 0.55 : shape.tone === "gap" ? 0 : 1.7, i * 17);
@@ -245,7 +246,7 @@ export function createDraw(
       ctx.fill();
     }
   }
-  const tone = (c: string, k: number) => (k > 0 ? hexmix(c, accent, k) : c),
+  const tone = (c: string, k: number) => (k > 0 ? hexmix(painted(c), accent, k) : painted(c)),
     hexmix = (a: string, b: string, p: number) =>
       "#" +
       [1, 3, 5]
@@ -885,7 +886,7 @@ export function createDraw(
       const origin = pose(effect.item, effect.at),
         size = (effect.item.w || 120) * effect.item.s,
         eased = E.out(progress);
-      ctx.fillStyle = burst ? "#F5F5F4" : "#8A8A88";
+      ctx.fillStyle = tone(burst ? "#F5F5F4" : "#8A8A88", 0);
       ctx.globalAlpha = burst ? 0.95 : 0.5 * (1 - progress);
       for (let i = 0; i < (burst ? 6 : 4); i++) {
         const angle = burst ? (i / 6) * 6.283 + 0.3 : i / 3 - 0.5,

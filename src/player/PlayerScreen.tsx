@@ -569,13 +569,13 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
               } : {})} />)}
             {hold && (waiting || (buffering && !activeCp)) && <div role="status" className="absolute inset-0 z-[4] grid place-items-center bg-black/60 p-6 text-center">
               <div><p className="max-w-[46ch] text-fg/90">{hold.text}</p>
-                {hold.action && <button type="button" onClick={hold.action.run} className="mt-3 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">{hold.action.label}</button>}</div>
+                {hold.action && <button type="button" onClick={hold.action.run} className="mt-3 rounded-full bg-surface-2 px-4.5 py-2 hover:bg-surface-3">{hold.action.label}</button>}</div>
             </div>}
             {!hold && waiting && <Loading percent={generationPercent} progress={progress} />}
             {!hold && buffering && current && !activeCp && <Loading percent={generationPercent} progress={progress} compact />}
             {error && <div className="absolute inset-0 grid place-items-center p-6 text-center">
               <div><p role="alert" className="text-muted">{error}</p>
-                {current && <button type="button" onClick={() => { setError(null); play(); }} className="mt-3 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">Resume</button>}</div>
+                {current && <button type="button" onClick={() => { setError(null); play(); }} className="mt-3 rounded-full bg-surface-2 px-4.5 py-2 hover:bg-surface-3">Resume</button>}</div>
             </div>}
             {canPlay && !covered && !(hold && buffering) && <button type="button"
               aria-label={playing ? "Pause video" : "Play video"} onClick={toggle}
@@ -607,14 +607,14 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
       </header>
       <div data-hidden={!chrome || covered || undefined} inert={covered} {...chromeHover} className="chrome scrim-bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 px-2 pt-10 pb-1.5 sm:px-3">
         <div className="group pointer-events-auto relative" onPointerMove={hoverMove} onPointerLeave={() => setHover(null)}>
-          {hover && <span role="tooltip" data-testid="scrub-preview" className="pointer-events-none absolute bottom-full left-0 z-10 mb-1 max-w-[20rem] truncate whitespace-nowrap rounded-md bg-black/80 px-2 py-1 text-xs text-fg"
+          {hover && <span role="tooltip" data-testid="scrub-preview" className="pointer-events-none absolute bottom-full left-0 z-10 mb-1 max-w-[20rem] truncate whitespace-nowrap glass rounded-lg px-2 py-1 text-xs text-fg"
             style={{ transform: `translateX(${hover.x}px) translateX(-50%)` }}>{clock(hover.t)}{(hover.label || generationHint) && `, ${hover.label || generationHint}`}</span>}
           <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-fg/25 transition-transform duration-150 ease-out group-hover:scale-y-150">
             {generating && <div aria-hidden data-testid="seek-generating" className="seek-generating absolute inset-y-0 right-0 overflow-hidden" style={{ width: `${(1 - playable) * 100}%` }} />}
             <div aria-hidden data-testid="seek-playable" className="absolute inset-y-0 left-0 bg-fg/30" style={{ width: `${playable * 100}%` }} />
-            <div className="relative h-full w-full origin-left bg-orange" style={{ transform: `scaleX(${p / 100})` }} />
+            <div className="relative h-full w-full origin-left bg-pick" style={{ transform: `scaleX(${p / 100})` }} />
           </div>
-          <span aria-hidden className="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-orange" style={{ left: `${p}%` }} />
+          <span aria-hidden className="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-pick" style={{ left: `${p}%` }} />
           <input type="range" aria-label="Seek" aria-valuetext={`${clock(time)} of ${clock(duration)}`} min={0} max={duration || 0} step="any" value={time}
             // Drag = pause once, seek silently, play once on release. play/pause/seek per input event deadlocks WebKit's AVFoundation media stack.
             onPointerDown={() => { scrubResume.current = queue.playing; queue.pause(); }}

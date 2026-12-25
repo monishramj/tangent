@@ -128,8 +128,8 @@ export function FolderDialog({ action, folder, isCourse, onCreate, onEdit, onDel
       <div className="tl-form-actions"><button className="tl-primary" disabled={busy} onClick={() => void run(onDelete)}>{title}</button><button className="tl-text-button" disabled={busy} onClick={onClose}>Cancel</button></div></>
       : <form onSubmit={e => { e.preventDefault(); if (name.trim()) void run(() => create ? onCreate(name.trim(), drawing) : onEdit({ name: name.trim(), ...(edit && { emoji: drawing, pinned, hidden }) })); }}>
         <label>{Noun} name<TextField autoFocus required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder={isCourse ? 'e.g. STAT 350' : 'e.g. Exam 2'} /></label>
-        {(create || edit) && isCourse && <fieldset className="tl-draw-pick"><legend>Drawing</legend>{drawings.map(d => <label key={d} title={drawingLabel(d)}>
-          <input type="radio" name="course-drawing" aria-label={drawingLabel(d)} checked={drawing === d} onChange={() => setPicked(d)} /><CourseDrawing drawing={d} size={24} stroke={2.4} /></label>)}</fieldset>}
+        {(create || edit) && isCourse && <fieldset className="tl-draw-pick"><legend>Drawing</legend><div ref={el => el?.querySelector('label:has(:checked)')?.scrollIntoView?.({ block: 'nearest' })}>{drawings.map(d => <label key={d} title={drawingLabel(d)}>
+          <input type="radio" name="course-drawing" aria-label={drawingLabel(d)} checked={drawing === d} onChange={() => setPicked(d)} /><CourseDrawing drawing={d} size={24} stroke={2.4} /></label>)}</div></fieldset>}
         {edit && <div>
           <label className="tl-setting-row"><span>Pin to the top</span><input type="checkbox" role="switch" className="tl-switch" checked={pinned} onChange={e => setPinned(e.target.checked)} /></label>
           <label className="tl-setting-row"><span>Hide this course<small>It moves to “Hidden” in the sidebar. Nothing is deleted.</small></span><input type="checkbox" role="switch" aria-label="Hide this course" className="tl-switch" checked={hidden} onChange={e => setHidden(e.target.checked)} /></label></div>}

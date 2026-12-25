@@ -527,7 +527,7 @@ const reviewRules = promptKnob("review", "Visual check", `You are the last check
 
 /** The supervisor: a cheap vision model looks at frames of the finished scene and lists what a viewer would notice. */
 export async function reviewFrames({ image, beats, timing, provider }: { image: string; beats: Beat[]; timing: FilmTiming; provider: LLMProvider }): Promise<string[]> {
-  const answer = await ask(provider, "check", `The image shows frames of an animated explainer, each with its time above it. The look is meant to be minimal: white shapes and quiet grey outlines on black, one orange accent. The bottom strip is left empty on purpose.
+  const answer = await ask(provider, "check", `The image shows frames of an animated explainer, each with its time above it. The look is meant to be minimal: cream shapes and quiet olive-grey outlines on black, one red accent. The bottom strip is left empty on purpose.
 ${dataRule(["narration"])}
 ${dataBlock("narration", beats.map((b, i) => `${timing.segs[i][0].toFixed(1)}-${timing.segs[i][1].toFixed(1)} s: ${timing.says[i]} [${b.visualIntent} Then: ${planOf(b).duringBreath}]`).join("\n"))}
 ${dataReminder(["narration"])}

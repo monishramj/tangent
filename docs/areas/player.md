@@ -43,6 +43,7 @@ Visuals are scheduled *to* the audio, never the reverse.
 - `Stage` keeps one Pixi app across scenes. `Player` smooths the coarse `currentTime` between updates (capped at 0.25 s) but ends scenes on the raw clock.
 
 ## Log
+- 2026-12-24 The player's top pills, play button, quiz and end screen are frosted glass. The controls get `visibility: hidden` once faded, so the blur costs nothing while a video plays. The quiz's words start after the picture has faded, and the side panel keeps its full width inside while it slides open.
 - 2026-12-24 New player screens (Monish picked them from five mock-ups each, `docs/rethink-2026-12/ui-options.html`): questions and the quiz cover the picture under the unchanged top bar; the Quiz tab shows numbers in chalk circles; the score lists parts worth another look and can repeat only the missed questions; the end screen shows every part, with one burst of confetti (Settings turns it off); one gear holds speed, quality and subtitle size. Films may use the caption strip with their free bottom tenth, so the picture is bigger.
 - 2026-12-24 The player exposes a typed ended state after the audio boundary, completed stream and final checkpoint. Replay and seeking leave it. The state carries the quiz result, rewatch targets and course navigation. A short WAV still ends at the logical scene boundary.
 - 2026-12-24 The video click target is a native button, and a shared cursor rule covers enabled controls and keyboard-operable rows. The same rule covers the developer panel’s checkbox labels and excludes disabled controls.

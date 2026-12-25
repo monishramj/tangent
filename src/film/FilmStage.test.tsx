@@ -8,6 +8,7 @@ import type { FilmScene } from "./types";
 
 vi.mock("@motion/film", () => ({
   MASCOT_ART: "<svg id='mascot'></svg>",
+  ACCENT: "#BC4749",
   LETTER_CHALK: 0.65,
   mountFilm: vi.fn(),
   parseFilm: vi.fn(),
