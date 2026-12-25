@@ -52,7 +52,7 @@ export default function Loading({ progress, percent, compact = false }: { progre
   const label = stageLabel(progress);
   return (
     <div role="status" aria-live="polite" className="pointer-events-none absolute inset-0 z-[4] grid place-items-center">
-      <div className="flex flex-col items-center gap-3 fade-in glass rounded-3xl px-5 py-4">
+      <div className={`flex flex-col items-center gap-3 fade-in ${compact ? "fade-in-late" : ""} glass rounded-3xl px-5 py-4`}>
         <svg data-testid="player-ring" data-reduced={reduced ? "true" : "false"} className="player-ring" viewBox="0 0 32 32" aria-hidden="true">
           <path d={RING} />
         </svg>

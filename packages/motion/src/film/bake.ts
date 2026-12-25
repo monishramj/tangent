@@ -1,5 +1,5 @@
 import { SVG_NS, type Pair } from "./art";
-import type { ArtNode, Raster } from "./state";
+import type { ArtNode, LiveItem, Raster } from "./state";
 
 export const CHALK_VARIANTS = 3;
 export const CHALK_PAD = 16;
@@ -14,8 +14,9 @@ function chalkFilter(
   variant: number,
   [x, y, width, height]: number[],
   strength: number,
+  id: string,
 ): string {
-  return `<filter id="c" x="${x}" y="${y}" width="${width}" height="${height}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+  return `<filter id="${id}" x="${x}" y="${y}" width="${width}" height="${height}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
 <feTurbulence type="fractalNoise" baseFrequency=".014" numOctaves="2" seed="${4 + variant}" result="a"/>
 <feDisplacementMap in="SourceGraphic" in2="a" scale="${7 * strength}" xChannelSelector="R" yChannelSelector="G" result="b"/>
 <feTurbulence type="fractalNoise" baseFrequency=".15" numOctaves="2" seed="${7 + variant}" result="n"/>
@@ -26,6 +27,18 @@ function chalkFilter(
 <feComponentTransfer in="m" result="d"><feFuncA type="linear" slope="3.4" intercept="0"/></feComponentTransfer>
 <feComposite in="r" in2="d" operator="in"/></filter>`;
 }
+
+/** How much the chalk work may take now: all it wants, only what a playing film leaves over, or nothing. */
+export type Pace = "full" | "gentle" | "wait";
+/** How far the chalk can move or blur a point, in film units. */
+const CHALK_REACH = 16;
+/** Beside a playing film: strips with this many pixels to work out (every shape counts its own), and this long at a time. */
+const STRIP_PIXELS = 30_000, SLICE_MS = 12;
+/** Just after a frame was drawn. A hidden window has no frames, so not later than that. */
+export const afterFrame = () => new Promise<void>((resolve) => {
+  const late = setTimeout(resolve, 100);
+  requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); resolve(); }));
+});
 
 export const emptyRaster = (): Raster => ({
   x: 0,
@@ -69,9 +82,25 @@ export function createBaker(
   );
   document.body.append(measuringSvg);
   const bank = new Map<string, Raster>();
-  const jobs: (() => Promise<void>)[] = [];
+  const jobs: { raster: Raster; variant: number; run: (gentle: boolean) => Promise<void> }[] = [];
+  /** Who uses a picture: the earliest one to come decides when it is made. */
+  const users = new Map<Raster, Set<LiveItem>>();
+  let owner: LiveItem | undefined;
+  /** Every piece of artwork is prepared for one item of the film. */
+  function forItem(item: LiveItem) { owner = item; }
+  function use(raster: Raster): Raster {
+    if (owner) users.set(raster, (users.get(raster) ?? new Set()).add(owner));
+    return raster;
+  }
   const cancel = new Set<() => void>();
   let destroyed = false;
+  let since = 0;
+  /** Beside a playing film: a few milliseconds of work after each frame, then the next frame first. */
+  async function breathe() {
+    if (performance.now() - since < SLICE_MS) return;
+    await afterFrame();
+    since = performance.now();
+  }
   let reservedPixels = 0;
 
   /** Light grey inside a bigger shape is shading, which outlines leave out. On its own it is the drawing (a grey sun). */
@@ -94,14 +123,15 @@ export function createBaker(
     strength = drawings,
   ): Raster {
     const cached = bank.get(key);
-    if (cached) return cached;
-    const raster = emptyRaster();
+    if (cached) return use(cached);
+    const raster = use(emptyRaster());
+    const reach = CHALK_REACH * Math.max(1, strength);
     bank.set(key, raster);
     let left = Infinity,
       top = Infinity,
       right = -Infinity,
       bottom = -Infinity;
-    const sources: { html: string; ink: boolean }[] = [];
+    const sources: { html: string; ink: boolean; area?: number[] }[] = [];
     const serializer = new XMLSerializer();
     for (const element of elements) {
       const bounds = element.getBBox();
@@ -130,8 +160,11 @@ export function createBaker(
             );
         }
       }
+      // The effect is only worked out around the shape. A moved shape has its bounds elsewhere, so that one gets the whole picture.
+      const around = reach / scale + 2 * Math.max(0, ...[...html.matchAll(/stroke-width="([\d.]+)"/g)].map((match) => +match[1]));
       sources.push({
         html,
+        ...(/transform=/.test(html) ? {} : { area: [bounds.x - around, bounds.y - around, bounds.width + 2 * around, bounds.height + 2 * around].map((value) => value * scale) }),
         ink:
           /#0C0C0D/i.test(html) &&
           !/#(F5F5F4|C9C9C7|6F6F6D|2A2A2C)/i.test(html),
@@ -165,66 +198,103 @@ export function createBaker(
       (value) => value * scale,
     );
 
-    function rasterize(variant: number, highlight: boolean): Promise<void> {
+    const across = width > height, longest = Math.max(width, height); // strips are cut from the long side
+    /** One strip of the picture as an image, with the edge the chalk needs around it. Undefined when it failed or was stopped. */
+    function strip(variant: number, highlight: boolean, from = 0, size = longest, some = sources): Promise<HTMLImageElement | undefined> {
       return new Promise((resolve) => {
         const image = document.createElement("img");
-        const stop = () => {
+        const stop = (done?: HTMLImageElement) => {
           image.onload = image.onerror = null;
           cancel.delete(stop);
-          resolve();
+          resolve(done);
         };
         cancel.add(stop);
-        image.onerror = () => {
-          problems.push("could not draw " + key.slice(0, 100));
-          stop();
-        };
-        image.onload = async () => {
-          const scratch = document.createElement("canvas");
-          let keepCanvas = false;
-          try {
-            scratch.width = width;
-            scratch.height = height;
-            const context = scratch.getContext("2d");
-            if (!context) throw new Error("canvas unavailable");
-            context.drawImage(image, 0, 0, width, height);
-            const bitmap = await document.defaultView
-              ?.createImageBitmap?.(scratch)
-              .catch(() => undefined);
-            if (destroyed) bitmap?.close();
-            else {
-              keepCanvas = !bitmap;
-              (highlight ? raster.highlighted : raster.normal)[variant] = bitmap ?? scratch;
-            }
-          } catch {
-            if (!destroyed)
-              problems.push("could not draw " + key.slice(0, 100));
-          } finally {
-            if (!keepCanvas) scratch.width = scratch.height = 0;
-            stop();
-          }
-        };
-        const body = sources
-          .map(({ html, ink }) => {
+        image.onerror = () => stop();
+        image.onload = () => stop(image);
+        const [x, y, w, h] = viewBox, zoom = Math.min(width / w, height / h);
+        const [wide, high] = across ? [size, height] : [width, size];
+        const box = size === longest ? viewBox
+          : [x - (width / zoom - w) / 2 + (across ? from / zoom : 0), y - (height / zoom - h) / 2 + (across ? 0 : from / zoom), wide / zoom, high / zoom];
+        let filters = "";
+        const body = some
+          .map(({ html, ink, area = box }, i) => {
             if (ink) return `<g transform="scale(${scale})">${painted(html)}</g>`;
             const paint = highlight
               ? html
                   .replace(/#F5F5F4|#8B8983/gi, accent)
                   .replace(/#C9C9C7/gi, shade)
               : html;
-            return `<g filter="url(#c)"><g transform="scale(${scale})">${painted(paint)}</g></g>`;
+            const left = Math.max(area[0], box[0]), up = Math.max(area[1], box[1]);
+            const right = Math.min(area[0] + area[2], box[0] + box[2]), down = Math.min(area[1] + area[3], box[1] + box[3]);
+            if (right <= left || down <= up) return "";
+            filters += chalkFilter(variant, [left, up, right - left, down - up], strength, "c" + i);
+            return `<g filter="url(#c${i})"><g transform="scale(${scale})">${painted(paint)}</g></g>`;
           })
           .join("");
         image.src =
           "data:image/svg+xml;charset=utf-8," +
           encodeURIComponent(
-            `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="${viewBox.join(" ")}"><defs>${chalkFilter(variant, viewBox, strength)}</defs>${body}</svg>`,
+            `<svg xmlns="${SVG_NS}" width="${wide}" height="${high}" viewBox="${box.join(" ")}"><defs>${filters}</defs>${body}</svg>`,
           );
       });
     }
 
+    async function rasterize(variant: number, highlight: boolean, gentle: boolean): Promise<void> {
+      const scratch = document.createElement("canvas");
+      let keepCanvas = false;
+      try {
+        scratch.width = width;
+        scratch.height = height;
+        const context = scratch.getContext("2d");
+        if (!context) throw new Error("canvas unavailable");
+        const bitmapOf = document.defaultView?.createImageBitmap?.bind(document.defaultView);
+        // Chalk is slow to draw: beside a playing film a big picture is made in strips, one between two frames.
+        const work = sources.map(({ ink, area }) => ink ? 0 : Math.min(width * height, area ? area[2] * area[3] * resolution ** 2 : Infinity));
+        const strips = gentle && bitmapOf ? Math.max(1, Math.min(8, Math.ceil(longest / (2 * reach * resolution)), Math.ceil(Math.max(...work) / STRIP_PIXELS))) : 1;
+        // Shapes lie on top of each other, so they can be drawn a few at a time too.
+        const groups = [sources.slice(0, gentle ? 0 : undefined)];
+        if (gentle) sources.forEach((source, i) => {
+          const group = groups[groups.length - 1];
+          const busy = group.reduce((sum, other) => sum + work[sources.indexOf(other)], 0) / strips;
+          if (group.length && busy + work[i] / strips > STRIP_PIXELS) groups.push([source]);
+          else group.push(source);
+        });
+        const long = Math.ceil(longest / strips), edge = Math.ceil(reach * resolution);
+        for (const group of groups) for (let from = 0; from < longest; from += long) {
+          if (gentle) await breathe();
+          if (destroyed) return;
+          const image = await (strips > 1 ? strip(variant, highlight, from - edge, long + 2 * edge, group) : strip(variant, highlight, 0, longest, group));
+          if (destroyed) return;
+          if (!image) throw new Error("image failed");
+          if (strips === 1) context.drawImage(image, 0, 0, width, height);
+          else {
+            context.save();
+            context.beginPath();
+            if (across) context.rect(from, 0, long, height);
+            else context.rect(0, from, width, long);
+            context.clip();
+            if (across) context.drawImage(image, from - edge, 0, long + 2 * edge, height);
+            else context.drawImage(image, 0, from - edge, width, long + 2 * edge);
+            context.restore();
+          }
+          if (strips * groups.length > 1) (await bitmapOf!(scratch, across ? from : 0, across ? 0 : from, 1, 1).catch(() => undefined))?.close(); // drawn now, not all at the end
+        }
+        const bitmap = await document.defaultView?.createImageBitmap?.(scratch).catch(() => undefined);
+        if (destroyed) bitmap?.close();
+        else {
+          keepCanvas = !bitmap;
+          (highlight ? raster.highlighted : raster.normal)[variant] = bitmap ?? scratch;
+        }
+      } catch {
+        if (!destroyed) problems.push("could not draw " + key.slice(0, 100));
+      } finally {
+        if (!keepCanvas) scratch.width = scratch.height = 0;
+      }
+    }
+
     for (let variant = 0; variant < CHALK_VARIANTS; variant++) {
-      jobs.push(() => rasterize(variant, false));
-      if (lit) jobs.push(() => rasterize(variant, true));
+      jobs.push({ raster, variant, run: (gentle) => rasterize(variant, false, gentle) });
+      if (lit) jobs.push({ raster, variant, run: (gentle) => rasterize(variant, true, gentle) });
     }
     return raster;
   }
@@ -274,11 +344,27 @@ export function createBaker(
     return { children };
   }
 
-  async function finish(): Promise<void> {
+  /**
+   * Draw everything. With `live`, what is on screen at that moment comes first (`usable` is called when it is there),
+   * then one chalk variant of the rest in the order it will be seen, then the other variants.
+   */
+  async function finish(live?: { pace: () => Pace; at: () => number; missing: Set<Raster>; probe: (at: number) => void }, usable = () => {}): Promise<void> {
     try {
-      for (let index = 0; index < jobs.length && !destroyed; index += 6) {
-        await Promise.all(jobs.slice(index, index + 6).map((job) => job()));
+      let shown = !live, probed: number | undefined;
+      while (jobs.length && !destroyed) {
+        const pace = live?.pace() ?? "full";
+        if (pace === "wait") { await new Promise((resolve) => setTimeout(resolve, 100)); continue; }
+        if (live) {
+          const at = live.at(), { missing } = live;
+          if (!shown && at !== probed) live.probe(probed = at);
+          const first = (raster: Raster) => Math.min(...[...users.get(raster) ?? []].map(({ firstShownAt = 1800 }) => Math.max(0, firstShownAt - at)));
+          const rank = new Map(jobs.map((job) => [job, missing.has(job.raster) && !job.variant ? -1 : (job.variant && 1) * 1e4 + first(job.raster)]));
+          jobs.sort((a, b) => rank.get(a)! - rank.get(b)!);
+          if (!shown && rank.get(jobs[0])! >= 0) { shown = true; usable(); await afterFrame(); continue; } // the film starts first
+        }
+        await Promise.all(jobs.splice(0, pace === "gentle" ? 1 : 6).map((job) => job.run(pace === "gentle")));
       }
+      if (!shown) usable();
     } finally {
       measuringSvg.remove();
     }
@@ -300,5 +386,5 @@ export function createBaker(
     jobs.length = 0;
   }
 
-  return { measuringSvg, bake, tree, finish, destroy };
+  return { measuringSvg, forItem, bake, tree, finish, destroy };
 }

@@ -88,6 +88,7 @@ function mount(
   tex?: FilmTex,
   reducedMotion = false,
   letterChalk?: number,
+  live?: NonNullable<Parameters<typeof mountFilm>[5]>["live"],
 ) {
   const canvas = document.createElement("canvas");
   canvas.width = 1600;
@@ -98,7 +99,7 @@ function mount(
     parseFilmArt(art),
     filmTiming,
     tex,
-    { reducedMotion, letterChalk },
+    { reducedMotion, letterChalk, live },
   );
   mounted.push(film);
   return film;
@@ -413,6 +414,16 @@ STEPS
     expect(document.querySelector("svg[style]")).toBeNull();
     expect(bitmapClose).not.toHaveBeenCalled();
   });
+});
+
+it("beside a playing film: draws what is on screen first, then the rest", async () => {
+  const film = mount("bar later 300 450 60 50 #FFFFFF\nbar tile 800 450 50 50 #FFFFFF\nSTEPS\n1 Start show tile\n1 finish show later", "",
+    timing, {}, false, undefined, { pace: () => "gentle", at: () => 0.5 });
+  await film.usable;
+  const first = vi.mocked(createImageBitmap).mock.calls.length;
+  await film.ready;
+  expect([first, vi.mocked(createImageBitmap).mock.calls.length]).toEqual([1, 6]);
+  expect([film.moving(0.5), film.moving(3)]).toEqual([true, false]);
 });
 
 describe("art and LaTeX", () => {
