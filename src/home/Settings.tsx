@@ -51,7 +51,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
         const value = e.target.value as CoursePage;
         if (save(COURSE_PAGE_KEY, value)) setCoursePage(value);
       }}><option value="map">Course map</option><option value="playlist">Playlist</option></Select></label>
-        <label className="tl-setting-row" htmlFor="glass"><span>Frosted glass<small>Blur behind menus, sheets and the player's buttons. Off is lighter on a slow computer.</small></span><Switch id="glass" checked={glass} onChange={on => { if (save(GLASS_KEY, on ? 'on' : 'off')) { setGlass(on); applyGlass(); } }} /></label></div>
+        <label className="tl-setting-row" htmlFor="glass"><span>Frosted glass<small>Blur behind menus, sheets and the player's buttons. Turns itself off if videos run slowly.</small></span><Switch id="glass" checked={glass} onChange={on => { if (save(GLASS_KEY, on ? 'on' : 'off')) { setGlass(on); applyGlass(); } }} /></label></div>
       <h2>Size</h2><div className="tl-box">
         <div className="tl-setting-row"><span>Whole app<small>{sizeLabel(uiZoom, zoom)}. Also {displayBinding(getBinding('zoomIn')[0] ?? '')} and {displayBinding(getBinding('zoomOut')[0] ?? '')}.</small></span><SizeSlider label="Whole app" size={uiZoom} /></div>
         <div className="tl-setting-row"><span>Subtitles<small>{sizeLabel(captionSize, captions)}</small></span><SizeSlider label="Subtitles" size={captionSize} /></div>

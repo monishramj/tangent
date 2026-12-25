@@ -22,6 +22,8 @@ type Props = {
   quality?: VideoQuality;
   onQuality?: (status: VideoQualityStatus) => void;
   onPresented?: () => void;
+  /** True once there is a picture to show, also while hidden; false when it is taken down. */
+  onReady?: (ready: boolean) => void;
   onError?: (error: unknown) => void;
 };
 
@@ -202,6 +204,7 @@ export default function FilmStage(props: Props) {
           box.replaceChildren(canvas);
           front = candidate;
           pending = undefined;
+          latest.current.onReady?.(true);
           if (latest.current.drawRef) present(candidate);
           return;
         } catch (failure) {
@@ -234,6 +237,7 @@ export default function FilmStage(props: Props) {
     void fit();
     return () => {
       disposed = true;
+      latest.current.onReady?.(false);
       observer.disconnect();
       clearTimeout(resize);
       cancelTrailing();

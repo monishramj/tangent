@@ -34,3 +34,21 @@ export function applyGlass() {
   try { document.documentElement.dataset.glass = localStorage.getItem(GLASS_KEY) ?? 'on'; } catch { /* settings unavailable */ }
 }
 applyGlass();
+const SLOW_MS = 40, WATCHED_FRAMES = 40, WATCHED_MS = 2500;
+/** Without a graphics chip the blur halves a film's speed (about 20 frames a second instead of 37). Watches a playing film's
+ *  frames and turns the glass off when most take longer than 40 ms. Never overrules a choice made in Settings. */
+export function dropGlassIfSlow() {
+  let chosen: string | null = 'on';
+  try { chosen = localStorage.getItem(GLASS_KEY); } catch { /* settings unavailable: leave it */ }
+  if (chosen) return;
+  const gaps: number[] = [];
+  let last = 0, spent = 0, frame = requestAnimationFrame(function tick(now) {
+    if (last) { gaps.push(now - last); spent += now - last; }
+    last = now;
+    if (gaps.length < WATCHED_FRAMES && spent < WATCHED_MS) { frame = requestAnimationFrame(tick); return; }
+    if (gaps.length < 5 || gaps.sort((a, b) => a - b)[gaps.length >> 1] <= SLOW_MS) return; // one long stall is not slowness
+    try { localStorage.setItem(GLASS_KEY, 'off'); } catch { /* settings unavailable */ }
+    applyGlass();
+  });
+  return () => cancelAnimationFrame(frame);
+}

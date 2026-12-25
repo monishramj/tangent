@@ -36,7 +36,7 @@ import SourceFollow, { type FollowSource } from "./SourceFollow";
 import { isPhotoSource } from "@/gen/transcribe";
 import type { TextbookSource } from "@/follow/types";
 import { isOfficeSource } from "@/storage/library";
-import { captionSize, useStepPreference } from "@/displayPreferences";
+import { captionSize, dropGlassIfSlow, useStepPreference } from "@/displayPreferences";
 import Captions, { captionCues, captionLayout } from "./Captions";
 import Sections, { sceneTitle, useScenePictures } from "./Sections";
 import type { EndedPlayback, EndNavigation, VideoPart } from "./endedPlayback";
@@ -93,6 +93,7 @@ export type PlayerProps = {
 export default function PlayerScreen({ stream, title, kicker = "Tangent", videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, startAt: openAt, getEndNavigation }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
+  const drawnFilms = useRef(new Set<string>()); // films with a picture to show; narration waits for its own
   const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -204,7 +205,9 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
       setBuffering(queue.buffering);
     },
     onError: e => { setError(plainError(e)); },
+    ready: s => !s.film || drawnFilms.current.has(s.sceneId),
   }));
+  const filmReady = (id: string, ready: boolean) => { if (ready) drawnFilms.current.add(id); else drawnFilms.current.delete(id); queue.refresh(); };
 
   // Each video gets a fresh AudioContext (swapped on the next click after this player closes).
   useEffect(() => { retireAudio(false); return () => retireAudio(); }, []);
@@ -445,7 +448,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   const filmStages = [
     outgoingFilm,
     current?.film ? current : null,
-    !outgoingFilm && nextScene?.film ? nextScene : null,
+    (!current?.film || presentedFilm === current) && nextScene?.film ? nextScene : null, // one at a time: the scene on screen comes first
   ];
   useEffect(() => {
     if (!current?.film) setPresentedFilm(null);
@@ -505,6 +508,8 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
   useEffect(() => { if (finished) setCelebrated(true); }, [finished]);
   const blocked = !!activeCp || !!quiz, covered = blocked || !!ended;
   const chrome = !playing || !idle || overChrome || settingsOpen || covered || buffering || !canPlay;
+  const glassOverFilm = chrome && playing && !buffering && canPlay && !!current?.film;
+  useEffect(() => glassOverFilm ? dropGlassIfSlow() : undefined, [glassOverFilm]);
   useKeybinds({
     playPause: blocked ? undefined : () => { poke(); toggle(); },
     seekBack: blocked ? undefined : () => { poke(); seek(time - 10); },
@@ -560,13 +565,13 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
             {isSkip(current) && <SkipCard />}
             {current && !current.film && !isSkip(current) && <Stage previous={previousScene?.film ? undefined : previousScene} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotateRef={annotateRef} timeRef={localTime} snapshotRef={snapshotRef} />}
             {filmStages.map(s => s?.film && <FilmStage key={s.sceneId} film={filmEdits[s.sceneId] ?? s.film}
-              quality={quality} hidden={s !== current && s !== outgoingFilm}
+              quality={quality} hidden={s !== current && s !== outgoingFilm} onReady={ready => filmReady(s.sceneId, ready)}
               {...(s === current ? {
                 drawRef: filmDrawRef, annotateRef: filmAnnotateRef, timeRef: localTime,
                 snapshotRef: filmSnapshotRef, visibleRef: filmVisibleRef, isPlaying: () => queue.playing,
                 onQuality: status => setQualityStatus({ sceneId: s.sceneId, status }),
                 onPresented: () => { setPresentedFilm(s); captureThumb(sceneIndex); },
-                onError: (err: unknown) => { queue.pause(); setError(plainError(err)); },
+                onError: (err: unknown) => { queue.pause(); setError(plainError(err)); filmReady(s.sceneId, true); }, // Resume still plays the narration
               } : {})} />)}
             {hold && (waiting || (buffering && !activeCp)) && <div role="status" className="absolute inset-0 z-[4] grid place-items-center bg-black/60 p-6 text-center">
               <div><p className="max-w-[46ch] text-fg/90">{hold.text}</p>

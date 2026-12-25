@@ -895,6 +895,26 @@ it("uses a focusable native button for the picture's play and pause action", asy
 });
 
 
+it("the narration waits until the film has a picture to show", async () => {
+  const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 790 } as DOMRect);
+  let drawn = () => {};
+  vi.mocked(mountFilm).mockImplementation(() => ({
+    ready: new Promise<void>(r => { drawn = r; }), draw: vi.fn(), destroy: vi.fn(), problems: [], audit: () => [], pose: () => undefined,
+    cameraAt: () => ({ x: 800, y: 450, z: 1 }), visible: () => [],
+  }));
+  try {
+    const s = setup();
+    await settle();
+    await s.push({ ...sceneEvent("film"), film: { sheet: "", art: "", timing: { says: [], segs: [], t: [] }, tex: {} } });
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    expect(s.audios[0].play).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toBeTruthy();
+    await act(async () => drawn());
+    expect(s.audios[0].play).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("status")).toBeNull();
+  } finally { rect.mockRestore(); vi.mocked(mountFilm).mockReset(); }
+});
+
 it("keeps the same playing audio and clock when film quality changes, and hides the option on Pixi", async () => {
   const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 790 } as DOMRect);
   vi.mocked(mountFilm).mockImplementation(() => ({

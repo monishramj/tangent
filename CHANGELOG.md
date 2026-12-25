@@ -10,7 +10,7 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - Search inside a course, and one sheet to change its name and drawing, pin it or hide it.
 - A screen for when a video ends: every part at a glance, what to watch next, and a little confetti (can be turned off in Settings).
 - Video quality from 720p to 4K, in one settings menu with speed and subtitle size.
-- Frosted glass can be turned off in Settings, for slow computers.
+- Frosted glass can be turned off in Settings. It also turns itself off on a computer where videos run slowly with it.
 - A size slider for the whole app and one for subtitles. Cmd + and Cmd - work too.
 - 28 more drawings to choose from for a course.
 - Every course has a colour. Its boxes on Home are tinted with it, and its course page draws the chalk line in it.
@@ -30,6 +30,9 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - The empty Home has a new chalk drawing and a chalk outline, and rounded boxes fit the buttons inside them.
 
 ### Fixed
+- The voice waits until the video's picture is ready. On slow computers it used to talk over a black screen for the first seconds.
+- The first picture of a video appears sooner on slow computers.
+- Windows and Linux no longer show a menu bar above the app.
 - Captions have a reserved space below the picture at every caption size, even when the playback controls appear.
 
 ## [0.3.0] - 2026-12-24
