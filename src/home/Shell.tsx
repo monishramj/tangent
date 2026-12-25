@@ -107,12 +107,16 @@ function LookPicker({ drawing, color, onDrawing, onColor }: { drawing: Drawing; 
   const root = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
-    const chosen = root.current!.querySelector<HTMLElement>('.tl-look-drawings :checked');
-    chosen?.focus({ preventScroll: true }); chosen?.parentElement!.scrollIntoView?.({ block: 'nearest' });
+    root.current!.querySelector<HTMLElement>('.tl-look-colors :checked')?.focus({ preventScroll: true }); // colours first, Tab goes on to the drawings
+    root.current!.querySelector('.tl-look-drawings :checked')?.parentElement!.scrollIntoView?.({ block: 'nearest' });
     const away = (e: Event) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
     // Escape closes this panel, not the sheet around it.
     const sheet = root.current!.closest('dialog'), stop = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); setOpen(false); button.current?.focus(); };
-    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); stop(e); } };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); stop(e); }
+      // Tabbing past the end closes it too. Not on blur: a Mac doesn't focus a clicked radio, so a click would look like leaving.
+      if (e.key === 'Tab') setTimeout(() => { if (!root.current?.contains(document.activeElement)) setOpen(false); });
+    };
     document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', escape, true); sheet?.addEventListener('cancel', stop, true);
     return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', escape, true); sheet?.removeEventListener('cancel', stop, true); };
   }, [open]);

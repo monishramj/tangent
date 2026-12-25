@@ -86,14 +86,15 @@ export default function Trail({ course = '', groups, make, passageIds, drawing, 
     const unmade = jobs.map(j => ({ job: j, id: j.id, title: j.title, createdAt: j.createdAt, complete: false, scenes: [], source: sourceOf(j) }));
     return new Map(buildTrail(courseMap(groups.map(g => g.source), unmade)).filter(c => !c.extra).flatMap(c => c.stops.flatMap(s => s.video ? [[s.key, unmade.find(v => v.id === s.video!.id)!] as const] : [])));
   }, [groups, jobs]);
-  // A video over several sections: which part each one is, and where that part starts.
+  // A video over several sections: which part each one is, and where that part starts. Worked out from that video alone,
+  // so its parts keep their numbers when one of them also has a video of its own.
   const partOf = useMemo(() => {
-    const covered = new Map<string, Stop[]>();
-    for (const s of chapters.filter(c => !c.extra).flatMap(c => c.stops)) if (s.video) covered.set(s.video.id, [...covered.get(s.video.id) ?? [], s]);
-    return new Map([...covered.values()].filter(stops => stops.length > 1).flatMap(stops => {
-      const { scenes, source } = stops[0].video!, from = (s: Stop) => source.also?.length ? `${s.sourceId}/` : '';
-      const starts = partStarts(scenes, stops.map(s => new Set((passageIds?.(s.sourceId, s.ids) ?? []).map(id => from(s) + id))));
-      return stops.map((s, i) => [s.key, { n: i + 1, of: stops.length, start: starts[i] }] as const);
+    const shown = new Map(chapters.filter(c => !c.extra).flatMap(c => c.stops.flatMap(s => s.video ? [[s.video.id, s.video] as const] : [])));
+    return new Map([...shown.values()].filter(v => v.source.also?.length || v.source.sectionId.includes('+')).flatMap(video => {
+      const stops = buildTrail(courseMap(groups.map(g => g.source), [video])).filter(c => !c.extra).flatMap(c => c.stops.filter(s => s.video));
+      if (stops.length < 2) return [];
+      const starts = partStarts(video.scenes, stops.map(s => new Set((passageIds?.(s.sourceId, s.ids) ?? []).map(id => (video.source.also?.length ? `${s.sourceId}/` : '') + id))));
+      return stops.map((s, i) => [`${video.id} ${s.key}`, { n: i + 1, of: stops.length, start: starts[i] }] as const);
     }));
   }, [chapters]); // eslint-disable-line react-hooks/exhaustive-deps
   // Until a chapter is folded by hand, the open ones follow the work (sections often arrive after the page does).
@@ -156,8 +157,8 @@ export default function Trail({ course = '', groups, make, passageIds, drawing, 
           <h2>{c.number && <span>{c.number}</span>}{c.title}</h2><span className="tl-fold-status">{status(c.stops)}</span><Icon icon="down" size={17} /></button>
           {make && keys.length > 1 && <button className="tl-all" onClick={() => { pick(keys, chosen < keys.length); if (chosen < keys.length) fold(c.key, true); }}>{chosen === keys.length ? 'Clear' : `Pick all ${keys.length}`}</button>}</header>
         {isOpen && <ul className="tl-stops">{c.stops.map(s => <li key={s.key} data-here={s === here || undefined}>
-          {s.video && !s.same ? <VideoCard video={s.video} drawing={drawing} parts={partOf.get(s.key)?.of} {...actions} />
-            : s.video ? <PartStop title={s.title} video={s.video} part={partOf.get(s.key)} drawing={drawing} onOpen={actions.onOpen} />
+          {s.video && !s.same ? <VideoCard video={s.video} drawing={drawing} parts={partOf.get(`${s.video.id} ${s.key}`)?.of} {...actions} />
+            : s.video ? <PartStop title={s.title} video={s.video} part={partOf.get(`${s.video.id} ${s.key}`)} drawing={drawing} onOpen={actions.onOpen} />
               : making.has(s.key) ? <button className="tl-stop tl-part" onClick={() => actions.onOpen(making.get(s.key)!)}><i><CourseDrawing drawing={drawing ?? 'book'} size={30} stroke={2.4} /></i><b>{s.title}</b><span>{jobLabel(making.get(s.key)!.job)}</span></button>
               : <label className="tl-stop" onContextMenu={e => show(e, `${s.title} actions`, [
                 ...(make ? [{ label: live.has(s.key) ? 'Clear' : 'Pick', onSelect: () => pick([s.key], !live.has(s.key)) }] : []),

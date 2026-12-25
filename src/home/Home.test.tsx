@@ -603,6 +603,9 @@ it('edits a course in one sheet: name, drawing, colour, pin and hide', async () 
   expect((sheet.getByRole('radio', { name: 'Curve' }) as HTMLInputElement).checked).toBe(true);
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' }); // closes the panel, not the sheet
   expect(sheet.queryByRole('radio')).toBeNull(); expect(document.activeElement).toBe(look);
+  fireEvent.click(look); expect(document.activeElement).toBe(sheet.getByRole('radio', { name: 'Sky' }));
+  fireEvent.keyDown(document.activeElement!, { key: 'Tab' }); act(() => sheet.getByRole('switch', { name: 'Pin to the top' }).focus());
+  await waitFor(() => expect(sheet.queryByRole('radio')).toBeNull());
   fireEvent.click(look); fireEvent.click(sheet.getByRole('radio', { name: 'Gold' }));
   fireEvent.change(sheet.getByLabelText('Course name'), { target: { value: 'Algebra II' } });
   fireEvent.click(sheet.getByRole('radio', { name: 'Matrix' }));

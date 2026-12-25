@@ -172,6 +172,15 @@ it('a section inside a longer video shows as a small picture that opens the vide
   expect(p.onOpenVideo).toHaveBeenCalledWith(long, expect.closeTo(60.6, 5));
 });
 
+it('parts keep their numbers when one section also has a video of its own', () => {
+  const p = course();
+  const long = video('long', 'Long video', '/0.pdf', '1.1+1.2+1.3'), own = { ...video('own', 'Own video', '/0.pdf', '1.1'), createdAt: 9 };
+  render(<LibraryView {...p} videos={[long, own]} />);
+  expect(screen.getByRole('button', { name: 'Own video' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Continuity.*Part 3 of 3/ })).toBeTruthy();
+  expect(screen.getByText(/3 sections/, { selector: 'small *, small, span' })).toBeTruthy();
+});
+
 it('chapter strip: one bar per section with its state; a chapter opens from it', () => {
   render(<LibraryView {...course()} />);
   const strip = screen.getByRole('navigation', { name: 'Chapters' });
