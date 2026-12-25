@@ -28,6 +28,7 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - Quitting stops every AI call and helper program.
 - Captions no longer cover labels in the picture.
 - Shapes drawn in light grey no longer go missing.
+- Drawings made with Codex are solid and detailed instead of a few thin outlines.
 - Animation scripts with Windows line endings are read correctly.
 
 ### Known limits
