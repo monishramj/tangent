@@ -110,7 +110,7 @@ export default function LibraryView(props: LibraryViewProps) {
       </li>; })}
   </ul>;
   const alert = (error || props.error) && <div className="tl-error" role="alert">{error || props.error}{props.onRetry && <button className="tl-quiet" onClick={props.onRetry}>Try again</button>}</div>;
-  const loading = props.loading && <div className="tl-loading" role="status"><ShinyText text={props.loading} color="#a6a5a0" shineColor="#fff" /></div>;
+  const loading = props.loading && <div className="tl-loading" role="status"><ShinyText text={props.loading} color="#a6a5a0" shineColor="#fefae0" /></div>;
   const actions = { onOpen: props.onOpenVideo, onDelete: props.onDeleteVideo, onShowCourse: props.onOpenFolder };
 
   const groups = useMemo(() => scope.kind === 'home' ? [] : courseMap(props.studySources ?? [], videos), [props.studySources, videos, scope.kind]);

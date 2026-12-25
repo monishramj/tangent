@@ -80,7 +80,7 @@ export function Question({ checkpoint: cp, state, onAnswer, onSubmit, children }
           onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); onSubmit(answer); } }} placeholder="Answer in a sentence" />
         {!grade && <button type="submit" disabled={!answer.trim() || grading} className="tl-primary">Check</button>}
       </form>}
-    {grading && <p role="status"><ShinyText text="Checking…" color="rgba(255,255,255,.5)" shineColor="#fff" /></p>}
+    {grading && <p role="status"><ShinyText text="Checking…" color="#b4b890" shineColor="#fefae0" /></p>}
     {grade && <div aria-live="polite" className="pl-feedback fade-in"><strong>{grade.correct ? "Right" : "Not quite"}</strong><p>{grade.feedback}</p>
       {cp.kind === "short" && !grade.correct && <p className="text-subtle">A good answer: {cp.answer}</p>}</div>}
     <div className="pl-actions">{children}</div>

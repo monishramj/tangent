@@ -15,7 +15,7 @@ import { mountFilm } from "@motion/film";
 
 const stage = vi.fn();
 vi.mock("@motion/film", () => ({
-  MASCOT_ART: "", LETTER_CHALK: 0.65, parseFilm: vi.fn(), parseFilmArt: vi.fn(), mountFilm: vi.fn(),
+  MASCOT_ART: "", ACCENT: "#BC4749", LETTER_CHALK: 0.65, parseFilm: vi.fn(), parseFilmArt: vi.fn(), mountFilm: vi.fn(),
 }));
 const snap = vi.hoisted(() => ({ image: "FRAMEPNG" as string | null }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async (command: string) => command === "pdf_page" ? { path: "/page.png", width: 600, height: 800 } : null), convertFileSrc: (p: string) => p }));

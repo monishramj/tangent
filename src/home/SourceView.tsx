@@ -82,7 +82,7 @@ export default function SourceView(props: SourceViewProps) {
     </div>
     <div className="tl-cols"><section>
       {tab === 'sections' ? <div role="tabpanel" id="source-panel-sections" aria-labelledby="source-tab-sections">
-        {props.loading ? <div className="tl-loading" role="status"><ShinyText text={props.loading} color="#a6a5a0" shineColor="#fff" />{props.progress && <><progress className="tl-bar" aria-label="Reading PDF" value={props.progress.fraction} max={1} /><small>{props.progress.label}</small></>}</div> : <>
+        {props.loading ? <div className="tl-loading" role="status"><ShinyText text={props.loading} color="#a6a5a0" shineColor="#fefae0" />{props.progress && <><progress className="tl-bar" aria-label="Reading PDF" value={props.progress.fraction} max={1} /><small>{props.progress.label}</small></>}</div> : <>
           {props.cleanupPending && <p className="tl-status" role="status">Tidying section titles…</p>}
           {!props.cleanupPending && props.warning && <p className="tl-status" role="status">{props.warning}</p>}
           {props.onRetryCleanup && !props.cleanupPending && <button className="tl-quiet" onClick={props.onRetryCleanup}>{props.sections.length ? 'Retry section titles' : 'Retry PDF'}</button>}

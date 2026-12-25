@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 export const CONFETTI_KEY = "tangent.confetti";
-const COLORS = ["#f3f2ee", "#ff7a3d", "#f0c04b", "#7fb77e", "#9cc3ea"];
+const COLORS = ["#fefae0", "#bc4749", "#f0958b", "#606c38", "#a9b665"];
 const SECONDS = 2.6;
 
 /** One burst of chalk bits from both lower corners, then nothing is left running. */

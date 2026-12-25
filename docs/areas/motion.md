@@ -76,6 +76,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Layout: shapes and Math pack 3 per row, and big components get their own row, with cell sizes (`cw`/`ch`) that shapes fit into. Arrows are trimmed to box edges and sit under the boxes, and boxes are opaque.
 
 ## Log
+- 2026-12-24 Films are drawn in the app's colours: black, cream, olive and red. Saved scripts and drawings keep their old colour codes; `painted()` in `bake.ts` changes them only when painting, so older videos change too. Stored pictures have a new key (`olive:`) and are drawn again once.
 - 2026-12-24 Fixed film quality bakes at the selected backing width. The stage holds the last frame while re-baking, frees the old rasters and canvas, and tries the next width when allocation fails. Auto keeps its 1424-pixel cap. Cache fixture, M4 Max, headless Chromium: 0.4 ms median draw submission across all five widths. Peak browser RSS delta rose from 140 MiB on Auto to 198 MiB at 4K.
 - 2026-12-24 A light grey shape (#C9C9C7) is left out of the outline look only when it lies inside a bigger shape. On its own it used to vanish, so a grey sun or moon was missing. Found in the packaged 0.3.0 test; films already saved are fixed too. Test in `film.test.ts`.
 - 2026-12-24 `parseFilm` reads Windows line endings; every step line was dropped before (found by the Windows checks). Test in `film.test.ts`.
