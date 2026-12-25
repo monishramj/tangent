@@ -129,6 +129,9 @@ Object.assign(window, { __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener()
     if (command === 'sidecar_call' && args.method === 'list_sections') return flat(args.params!.ir.sections).map(({ id, title, level, anchors }) => ({ id, title, level, anchors }));
     if (command === 'sidecar_call' && args.method === 'ingest_pdf') return new Promise(() => {});
     if (command === 'launch_checks') return { installed: 'ok', version: '2.1.0', signedIn: 'signed_out', installations: ['claude'] };
+    if (command === 'sidecar_call' && args.method === 'voice_status') return { using: 'caramel', best: 'caramel', old: 225.4e6, voices: [
+      { name: 'caramel', fits: true, ready: true, size: 3.65e9, disk: 3.65e9 }, { name: 'neutts', fits: true, ready: query.has('both'), size: 79.5e6, disk: query.has('both') ? 96e6 : 0 }] };
+    if (command === 'sidecar_call' && args.method === 'voice_download') return new Promise(() => {});
     if (command === 'sidecar_call') throw new Error('Not available on this page');
     return command.startsWith('plugin:event') ? 1 : null;
   },

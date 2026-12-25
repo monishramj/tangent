@@ -17,6 +17,7 @@ RATE = voices.SAMPLE_RATE
 @pytest.fixture(autouse=True)
 def computer(monkeypatch, tmp_path):
     monkeypatch.setenv("HF_HOME", str(tmp_path))
+    monkeypatch.setenv("TORCH_HOME", str(tmp_path / "torch"))
     monkeypatch.delenv("TANGENT_NARRATOR", raising=False)
     monkeypatch.setattr(voices, "apple_silicon", lambda: True)
     monkeypatch.setattr(voices, "memory", lambda: 16 * 1024 ** 3)

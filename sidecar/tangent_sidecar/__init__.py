@@ -4,6 +4,7 @@ from typing import Any, NotRequired, TypedDict
 
 from .limits import apply_limits, start_watchdog
 from .tts import tts_align, tts_warm
+from .voice_files import voice_delete, voice_download, voice_status, voice_use
 from .ingest import ingest_pdf, pdf_info, list_sections, section_text, repair_sections, enrich_formulas
 
 
@@ -22,11 +23,12 @@ class Response(TypedDict):
 HANDLERS = {"ping": lambda params: "pong", "tts_align": tts_align, "tts_warm": tts_warm,
             "ingest_pdf": ingest_pdf, "list_sections": list_sections,
             "section_text": section_text, "repair_sections": repair_sections, "pdf_info": pdf_info,
-            "enrich_formulas": enrich_formulas}
+            "enrich_formulas": enrich_formulas, "voice_status": voice_status, "voice_use": voice_use,
+            "voice_download": voice_download, "voice_delete": voice_delete}
 
 
 # Long work reports as it goes: the app takes a long silence for a hang.
-REPORTING = {"ingest_pdf", "tts_align", "tts_warm"}
+REPORTING = {"ingest_pdf", "tts_align", "tts_warm", "voice_download"}
 
 
 def handle(req: Request, progress=None) -> Response:
