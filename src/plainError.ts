@@ -1,11 +1,13 @@
 import { devlog } from "./devlog";
 import { Blocked } from "./llm/steady";
+import { noteError } from "./report";
 
 /** Plain user-facing text for a technical error; the raw detail goes to devlog only (principle 4). */
 export function plainError(e: unknown, fallback = "Something went wrong. Try again."): string {
   const raw = e instanceof Error ? e.message : String(e);
   devlog(`error ${raw}`);
   if (e instanceof Blocked) return e.message;
+  noteError(raw);
   if (/No space left|disk full|ENOSPC|os error (28|112)\b/i.test(raw)) return "Your disk is full. Free some space, then try again.";
   if (/sidecar (stopped|did not start)/i.test(raw)) return "The part of Tangent that reads and speaks stopped working. Try again. If it keeps happening, restart Tangent.";
   if (/^The library has not loaded/.test(raw)) return raw; // already plain, app-authored

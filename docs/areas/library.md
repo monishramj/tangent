@@ -23,6 +23,8 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Scrollbars hidden app-wide (`src/index.css`); scrolling still works.
 
 ## Log
+- 2026-12-25 Report a problem (`src/report.ts`, `components/ReportProblem.tsx`): `askReport()` opens the sheet from Settings, the Help menu and the player's error. `plainError` keeps the last five errors in memory; `scrub` takes out paths, file names, addresses and keys, because reports are public GitHub issues. Pages open through the `open_link` command, which only knows our repository and the install guides (`menu.rs`).
+  Evidence: `report.test.ts`, `ReportProblem.test.tsx`, `menu.rs` tests. Not verified: opening a browser on Windows and Linux.
 - 2026-12-25 Folders on Home and pinned courses, picked by Monish. A folder is one shape (body plus an SVG tab), a card with the course's drawing that slides up when pointed at, and a frosted front 5px inside it, so no two edges share a corner (that drew a light line). No video pictures in it. Home shows the three latest (two in a narrow window). Pinned courses are full-width rows in the course's colour. `--tint` and `--tint-frost` on `.tl-tint` are the coloured glass; both turn solid with the Frosted glass switch.
 - 2026-12-24 Two fixes from the check in the real Mac app. A part's number ("Part 3 of 3") is worked out from its own video alone, so it stays right when a section also has another video. In the drawing and colour panel, Tab past the end closes it; this is a key check and not `onBlur`, because Mac WebKit does not focus a clicked radio button, and a blur handler closed the panel before the click counted.
 - 2026-12-24 Windows and Linux: `menu::sync` hides the menu bar again after every `set_menu`, which brings it back. Shortcuts still work through the page.

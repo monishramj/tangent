@@ -6,6 +6,7 @@ import Select from "@/components/ui/Select";
 import { hasGiphyKey, saveGiphyKey } from "@/media/giphy";
 import { getVersion } from "@tauri-apps/api/app";
 import { checkForUpdate, installUpdate } from "@/update";
+import { askReport } from "@/report";
 import { version } from "../../package.json";
 
 import logo from "../../assets/tangent-icon.png";
@@ -173,5 +174,7 @@ function Updates() {
       </div>
       {error && <p role="alert">{error}</p>}
     </div> : <p className="tl-hint">Updates are available in the installed app</p>}
+    <div className="tl-box"><div className="tl-setting-row"><span>Something not working?<small>Say what happened. You see everything that is sent.</small></span>
+      <button type="button" className="tl-quiet" onClick={askReport}>Report a problem</button></div></div>
   </section>;
 }

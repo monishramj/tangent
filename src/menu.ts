@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { dispatchBinding, getBinding, subscribeKeybinds, type ActionId } from "./keybinds";
+import { askReport } from "./report";
 import { installUpdate } from "./update";
 
 /** Action ids with a native menu item; mirrors `KEYBIND_ACTIONS` in `src-tauri/src/menu.rs`. */
@@ -35,6 +36,7 @@ export function startMenuBridge() {
   subscribeKeybinds(() => syncMenu(last));
   void listen<string>("menu", event => {
     if (event.payload === "checkForUpdates") { void installUpdate(); return; }
+    if (event.payload === "reportProblem") { askReport(); return; }
     const binding = getBinding(event.payload as ActionId)[0];
     if (binding) dispatchBinding(binding);
   });
