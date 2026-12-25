@@ -101,7 +101,7 @@ function Field({ knob }: { knob: Knob }) {
   const changed = isChanged(knob.id);
   return <div className={knob.kind === "prompt" ? "flex flex-col gap-2" : "flex items-center justify-between gap-4"}>
     <div className="min-w-0">
-      <label htmlFor={knob.id} className={changed ? "text-accent" : ""}>{knob.label}</label>
+      <label htmlFor={knob.id} data-clickable={typeof knob.default === "boolean" || undefined} className={changed ? "text-accent" : ""}>{knob.label}</label>
       {changed && <button type="button" className="ml-2 text-xs text-subtle underline hover:text-fg" onClick={() => { clearTimeout(timer.current); pending.current = undefined; setDraft(undefined); setKnob(knob.id, undefined); }}>
         reset{knob.kind === "prompt" ? "" : ` to ${String(knob.default)}`}</button>}
       {knob.help && <p className="text-xs text-subtle">{knob.help}</p>}
@@ -166,7 +166,7 @@ function SceneEditor({ scene }: { scene: OpenScene }) {
       <button type="button" className={button} disabled={!!busy || typed || !scene.edited} onClick={run("Saving", async () => { await scene.save(film); setMessage("Saved to this video."); })}>Save to video</button>
     </div>
     <p role="status" className="text-xs text-subtle">{busy ? `${busy}…` : message || (typed ? "Apply to see your changes." : scene.edited ? "Changed, not saved yet." : film.plan ? "As it was made." : "Made before storyboards were saved: you can edit it, but not make it again.")}</p>
-    {notes && <details open={notes.length > 0 && notes.length < 6}><summary className="cursor-pointer">{notes.length ? `${notes.length} problem(s) found` : "No problems found"}</summary>
+    {notes && <details open={notes.length > 0 && notes.length < 6}><summary>{notes.length ? `${notes.length} problem(s) found` : "No problems found"}</summary>
       <ul className="mt-2 list-disc pl-5 text-xs text-muted">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul></details>}
     <label className="flex flex-col gap-2">Animation steps<textarea rows={22} spellCheck={false} value={sheet} onChange={e => setSheet(draft.sheet = e.target.value)} className={area} /></label>
     <label className="flex flex-col gap-2">Drawings (SVG)<textarea rows={14} spellCheck={false} value={art} onChange={e => setArt(draft.art = e.target.value)} className={area} /></label>
@@ -186,10 +186,10 @@ function CallRow({ call }: { call: Call }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(call.prompt);
   return <details className="rounded-md border border-line p-3" onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary className="cursor-pointer"><span className="font-medium">{call.step}</span>
+    <summary><span className="font-medium">{call.step}</span>
       <span className="ml-2 text-xs text-subtle">{[call.opts.model, call.opts.effort, seconds(call.ms), new Date(call.at).toLocaleTimeString(), call.error && "failed"].filter(Boolean).join(" · ")}</span></summary>
     {open && <div className="mt-3 flex flex-col gap-3">
-      {call.opts.system && <details><summary className="cursor-pointer text-xs text-muted">System prompt</summary><pre className="mt-2 text-xs whitespace-pre-wrap">{call.opts.system}</pre></details>}
+      {call.opts.system && <details><summary className="text-xs text-muted">System prompt</summary><pre className="mt-2 text-xs whitespace-pre-wrap">{call.opts.system}</pre></details>}
       <label className="flex flex-col gap-2 text-xs text-muted">Prompt<textarea rows={12} spellCheck={false} value={text} onChange={e => setText(e.target.value)} className={area} /></label>
       <button type="button" className={`${button} self-start`} onClick={() => { void selectedProvider.complete(text, call.opts).catch(() => { /* shown in the new row */ }); }}>Run again</button>
       <div className="text-xs text-muted">{call.error ? "Error" : "Answer"}<pre className="mt-2 max-h-96 overflow-auto text-fg whitespace-pre-wrap">{call.error ?? call.answer ?? "Still running…"}</pre></div>

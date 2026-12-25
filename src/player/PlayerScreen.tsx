@@ -544,8 +544,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
         <div className="absolute inset-x-0 top-0 bottom-[calc(var(--player-controls)+var(--caption-band))] grid place-items-center">
         <div data-testid="frame" data-chrome={chrome ? "shown" : "hidden"}
           className="relative" style={{ width: "min(100cqw, calc(max(0px, 100cqh - var(--player-controls) - var(--caption-band)) * 16 / 9))" }}>
-          <div data-testid="video" onClick={canPlay && !activeCp ? toggle : undefined}
-            className={`relative aspect-video w-full overflow-hidden bg-bg ${canPlay && !activeCp ? "cursor-pointer" : ""}`}>
+          <div data-testid="video" className="relative aspect-video w-full overflow-hidden bg-bg">
             {isSkip(current) && <SkipCard />}
             {current && !current.film && !isSkip(current) && <Stage previous={previousScene?.film ? undefined : previousScene} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotateRef={annotateRef} timeRef={localTime} snapshotRef={snapshotRef} />}
             {filmStages.map(s => s?.film && <FilmStage key={s.sceneId} film={filmEdits[s.sceneId] ?? s.film}
@@ -556,7 +555,7 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
                 onPresented: () => { setPresentedFilm(s); captureThumb(sceneIndex); },
                 onError: (err: unknown) => { queue.pause(); setError(plainError(err)); },
               } : {})} />)}
-            {hold && (waiting || (buffering && !activeCp)) && <div role="status" onClick={e => e.stopPropagation()} className="absolute inset-0 z-[4] grid cursor-default place-items-center bg-black/60 p-6 text-center">
+            {hold && (waiting || (buffering && !activeCp)) && <div role="status" className="absolute inset-0 z-[4] grid place-items-center bg-black/60 p-6 text-center">
               <div><p className="max-w-[46ch] text-fg/90">{hold.text}</p>
                 {hold.action && <button type="button" onClick={hold.action.run} className="mt-3 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">{hold.action.label}</button>}</div>
             </div>}
@@ -566,11 +565,12 @@ export default function PlayerScreen({ stream, title, kicker = "Tangent", videoI
               <div><p role="alert" className="text-muted">{error}</p>
                 {current && <button type="button" onClick={() => { setError(null); play(); }} className="mt-3 rounded-lg border border-line px-4 py-2 hover:bg-fg/10">Resume</button>}</div>
             </div>}
-            {canPlay && !playing && !buffering && !activeCp && !endView && <div className="absolute top-1/2 left-1/2 z-[5] -translate-x-1/2 -translate-y-1/2">
-              <button type="button" aria-label="Play video" onClick={e => { e.stopPropagation(); play(); }}
-                className="play-glass grid size-[72px] place-items-center rounded-full text-fg">
-                <Icon icon={PlayIcon} size={30} className="translate-x-0.5 fill-current" /></button>
-            </div>}
+            {canPlay && !activeCp && !endView && !(hold && buffering) && <button type="button"
+              aria-label={playing ? "Pause video" : "Play video"} onClick={toggle}
+              className="absolute inset-0 z-[3] grid place-items-center focus-visible:-outline-offset-4">
+              {!playing && !buffering && <span className="play-glass grid size-[72px] place-items-center rounded-full text-fg">
+                <Icon icon={PlayIcon} size={30} className="translate-x-0.5 fill-current" /></span>}
+            </button>}
             {activeCp && <CheckpointCard key={activeCp.id} checkpoint={activeCp} index={cpIndex} total={checkpoints.length} provider={provider} thumb={thumbs[activeCp.afterScene]}
               onResult={r => saveResult(activeCp.id, r)} onContinue={continueCp}
               onAskAbout={q => { setActiveCp(null); autoScene.current = null; setTab("ask"); setActiveThread(null); void send(q, null); }} />}
