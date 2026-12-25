@@ -118,7 +118,7 @@ export default function LibraryView(props: LibraryViewProps) {
   const groups = useMemo(() => scope.kind === 'home' ? [] : courseMap(props.studySources ?? [], videos), [props.studySources, videos, scope.kind]);
   if (scope.kind === 'home') return <div className="tl-page">
     <HomePage {...props} alert={alert} loadingView={loading} fileRows={fileRows} actions={actions}
-      courses={folders.length > 0 && <section className="tl-section"><h2>Recent courses</h2><ul className="tl-folders" aria-label="Recent courses" onKeyDown={e => arrowFocus(e, '.tl-folder')}>{folders.slice(0, 4).map(c => {
+      courses={folders.length > 0 && <section className="tl-section"><h2>Recent courses</h2><ul className="tl-folders" aria-label="Recent courses" onKeyDown={e => arrowFocus(e, '.tl-folder')}>{folders.slice(0, 3).map(c => {
         const made = videos.filter(v => props.appearances?.get(v.source.pdfPath)?.course?.id === c.id).length;
         return <li key={c.id}><button className="tl-folder tl-tint" title={c.name} style={colorStyle(c.color)} onClick={() => props.onOpenFolder(c.id)} onContextMenu={e => show(e, `${c.name} actions`, courseMenu(c, props.onFolderAction))} {...drop(c.id, c.id)}>
           <span className="tl-folder-back"><svg viewBox="0 0 112 15" fill="currentColor" aria-hidden="true"><path d="M0 15V13Q0 0 13 0H76C92 0 92 14 108 14H112V15Z" /></svg></span>
