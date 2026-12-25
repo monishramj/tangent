@@ -8,9 +8,9 @@ function CopyCommand({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => { void navigator.clipboard?.writeText(command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); };
   return (
-    <div className="mt-2 flex items-center gap-2 rounded-xl bg-bg py-1.5 pr-1.5 pl-3">
+    <div className="-mx-[13px] mt-2 flex items-center gap-2 rounded-[21px] bg-bg py-1.5 pr-1.5 pl-[13px] last:-mb-[7px]">
       <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-sm">{command}</code>
-      <button type="button" className="round shrink-0 rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-semibold" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
+      <button type="button" className="round h-[30px] shrink-0 rounded-full bg-surface-2 px-3 text-[13px] font-semibold" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
     </div>
   );
 }
@@ -55,11 +55,11 @@ export default function FirstLaunch({ check = runLaunchChecks, onContinue, headi
           <Title className={heading === "h1" ? "round text-3xl font-bold" : "round text-base font-semibold"}>Before you start</Title>
           <p className={`mt-2 text-sm text-muted ${heading === "h2" ? "mx-1" : ""}`}>Choose the AI provider Tangent uses to write your videos. These checks don't send a prompt.</p>
         </div>
-        {heading === "h1" && <div className="tl-box"><ProviderSelect value={provider} onChange={selectProvider} installations={checked?.result.installations} /></div>}
+        {heading === "h1" && <div className="tl-box mb-0!"><ProviderSelect value={provider} onChange={selectProvider} installations={checked?.result.installations} /></div>}
         <ul aria-label="Setup checks" className="flex flex-col gap-3">
           {busy && !result && <li className="text-sm text-subtle">Checking…</li>}
           {rows.map(row => (
-            <li key={row.id} data-status={row.ok ? "ok" : row.pending ? "pending" : "fail"} className="rounded-2xl bg-surface px-4.5 py-3.5">
+            <li key={row.id} data-status={row.ok ? "ok" : row.pending ? "pending" : "fail"} className="rounded-[28px] bg-surface px-5 py-3.5">
               <p className={`flex items-center gap-2 font-medium ${row.pending ? "text-muted" : ""}`}>
                 <span aria-hidden className={`size-2.5 rounded-full border border-fg ${row.ok ? "bg-fg" : ""}`} />
                 {row.title}

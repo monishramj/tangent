@@ -18,6 +18,7 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - The quiz has a new look, and can repeat only the questions you missed.
 - Sections in the player show their number beside the picture.
 - Course folders open when you point at them, and pages slide a little when you go in or back.
+- The empty Home has a new chalk drawing and a chalk outline, and rounded boxes fit the buttons inside them.
 
 ### Fixed
 - Captions have a reserved space below the picture at every caption size, even when the playback controls appear.

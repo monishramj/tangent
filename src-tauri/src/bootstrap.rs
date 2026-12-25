@@ -310,7 +310,8 @@ fn open_main(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         // The page reaches the window's top edge: the Mac keeps its three buttons, elsewhere the page draws them.
         #[cfg(target_os = "macos")]
         let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true)
-            .traffic_light_position(tauri::LogicalPosition::new(20.0, 28.0));
+            // 30 puts their centre at 28, level with the player's top pill (measured: the centre sits 2 above this number).
+            .traffic_light_position(tauri::LogicalPosition::new(20.0, 30.0));
         #[cfg(not(target_os = "macos"))]
         let builder = builder.decorations(false);
         let window = builder.build()?;
