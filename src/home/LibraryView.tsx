@@ -3,7 +3,7 @@ import { isPhotoSource } from "../gen/transcribe";
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '@/components/Icon';
 import { colorStyle } from '../storage/courseColors';
-import ShinyText from '@/components/ShinyText';
+import ChalkPlaceholder from "@/components/ChalkPlaceholder";
 import { arrowFocus, useContextMenu, type MenuItem } from '@/components/ui/ContextMenu';
 import { narrationLines, nowSayingAt } from '@/tutor/narration';
 import { isOfficeSource } from '../storage/library';
@@ -13,7 +13,7 @@ import { courseMap, coursePlaylist, resumeLesson, matchesSearch, searchQuery, ty
 import { CourseDrawing, courseDrawing } from './drawings';
 import VideoList, { durationLabel, minutesLeft, VideoThumb, type Appearances } from './VideoList';
 import { readCoursePage } from './coursePage';
-import { preparationLabel, type IngestItem } from './ingestQueue';
+import { isPreparing, preparationLabel, type IngestItem } from './ingestQueue';
 import useKeybinds from '@/hooks/useKeybinds';
 import CourseSearch from './CourseSearch';
 import { courseMenu, PageHead, SOURCE_DRAG, useSourceDrop, type FolderAction } from './Shell';
@@ -39,7 +39,7 @@ export type LibraryViewProps = {
   appearances?: Appearances;
   /** Everything here with its sections once read: the course's files, or the whole library on Home (for search). */
   studySources?: StudySource[];
-  pendingSources?: SourceSummary[];
+  pendingSources?: SourceSummary[]; sectionsLoading?: boolean;
   /** Files directly here: outside any course on Home, outside folders in a course. */
   sources: SourceSummary[]; videos: VideoBundle[];
   videoCounts?: Map<string, number>; moveTargets?: MoveTarget[];
@@ -112,7 +112,13 @@ export default function LibraryView(props: LibraryViewProps) {
       </li>; })}
   </ul>;
   const alert = (error || props.error) && <div className="tl-error" role="alert">{error || props.error}{props.onRetry && <button className="tl-quiet" onClick={props.onRetry}>Try again</button>}</div>;
-  const loading = props.loading && <div className="tl-loading" role="status"><ShinyText text={props.loading} color="#a6a5a0" shineColor="#fefae0" /></div>;
+  const loading = props.loading && <div className="tl-loading">
+    <p className="fade-in fade-in-late">{props.loading}</p>
+    {scope.kind === 'home' ? <>
+      <ChalkPlaceholder label={props.loading} shape="folder" count={3} className="tl-folders tl-loading-folders" />
+      <ChalkPlaceholder shape="card" count={3} className="tl-videos" />
+    </> : <ChalkPlaceholder label={props.loading} shape="row" count={4} />}
+  </div>;
   const actions = { onOpen: props.onOpenVideo, onDelete: props.onDeleteVideo, onShowCourse: props.onOpenFolder };
 
   const groups = useMemo(() => scope.kind === 'home' ? [] : courseMap(props.studySources ?? [], videos), [props.studySources, videos, scope.kind]);
@@ -134,6 +140,8 @@ export default function LibraryView(props: LibraryViewProps) {
   const playlist = page === 'playlist' ? coursePlaylist(videos, groups) : [];
   const lesson = resumeLesson(playlist);
   const pending = props.pendingSources?.filter(s => props.studySources?.some(x => x.id === s.id)) ?? [];
+  const waitingSections = props.studySources?.some(s => !s.sections && (
+    props.sectionsLoading || props.uploads?.some(u => u.path === s.pdfPath && isPreparing(u))));
   const unread = props.studySources?.filter(s => props.heldPhotos?.includes(s.pdfPath)) ?? [];
   const files = !props.studySources?.length ? 'No files yet' : `${props.studySources?.length ?? 0} ${props.studySources?.length === 1 ? 'file' : 'files'}`;
   return <div className="tl-page" style={colorStyle(scope.kind === 'folder' ? scope.course.color : scope.color)}>
@@ -156,8 +164,8 @@ export default function LibraryView(props: LibraryViewProps) {
       {showing !== 'sources' && unread.length > 0 && <div className="tl-unread"><span>{unread.length === 1 ? '1 photo has' : `${unread.length} photos have`} not been read yet, so {unread.length === 1 ? 'it is' : 'they are'} not on this page.</span>
         <button className="tl-quiet" onClick={() => unread.forEach(s => props.onTranscribe?.(s.pdfPath))}>Read {unread.length === 1 ? 'it' : 'them'}</button></div>}
       {showing !== 'sources' && pending.length > 0 && <div className="tl-pending">{fileRows(pending, 'Being read')}</div>}
-      {showing === 'map' && (counts.all || groups.some(g => g.extra.length)
-        ? <Trail key={scopeId} course={scope.name} groups={groups} make={props.make} passageIds={props.passageIds} drawing={drawing} {...actions} onChoose={props.onChooseSections ?? props.onOpenSource} onOpenSource={props.onOpenSource} />
+      {showing === 'map' && (waitingSections || counts.all || groups.some(g => g.extra.length)
+        ? <Trail key={scopeId} loading={waitingSections} course={scope.name} groups={groups} make={props.make} passageIds={props.passageIds} drawing={drawing} {...actions} onChoose={props.onChooseSections ?? props.onOpenSource} onOpenSource={props.onOpenSource} />
         : !groups.length ? <DropHere name={scope.name} onAddFiles={props.onAddFiles} />
           : !pending.length && <p className="tl-empty">No sections to show yet. Open a file under Sources to see what’s in it.</p>)}
       {showing === 'playlist' && (playlist.length ? <VideoList layout="playlist" videos={playlist} {...actions} appearances={props.appearances} label="Lessons" />

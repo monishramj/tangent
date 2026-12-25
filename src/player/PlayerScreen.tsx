@@ -29,6 +29,7 @@ import { devlog } from "@/devlog";
 import { SceneQueue } from "@motion/player/queue";
 import { bufferClock, retireAudio, unlockAudioOnGesture } from "@motion/player/bufferClock";
 import SidePanel, { type Tab } from "./SidePanel";
+import ChalkPlaceholder from "@/components/ChalkPlaceholder";
 import Loading, { useGenerationPercent } from "./Loading";
 import { askReport } from "@/report";
 import Textbook from "./Textbook";
@@ -94,13 +95,15 @@ export type PlayerProps = {
   textbook?: TextbookSource;
   /** More than one source: the textbook panel follows the beat's source. */
   followSources?: FollowSource[];
+  sourceLoading?: boolean;
 };
 
-export default function PlayerScreen({ stream, title, course, videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, trackWatch = false, startAt: openAt, getEndNavigation }: PlayerProps) {
+export default function PlayerScreen({ stream, title, course, videoId, section = "", passages = [], provider = selectedProvider, store = tauriJsonStore, videoStore, progress, hold, onBack, autoPlay = false, textbook, followSources, sourceLoading, trackWatch = false, startAt: openAt, getEndNavigation }: PlayerProps) {
   const [scenes, setScenes] = useState<StreamedScene[]>([]);
   const [current, setCurrent] = useState<StreamedScene | null>(null);
   const drawnFilms = useRef(new Set<string>()); // films with a picture to show; narration waits for its own
   const [presentedFilm, setPresentedFilm] = useState<StreamedScene | null>(null);
+  const [legacyPresented, setLegacyPresented] = useState(false);
   const [settledFilm, setSettledFilm] = useState<StreamedScene | null>(null); // the scene whose pictures are all done
   const recentFilms = useRef<StreamedScene[]>([]); // kept drawn, so going back is instant
   const dragging = useRef(false);
@@ -118,6 +121,7 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
   const [activeCp, setActiveCp] = useState<Checkpoint | null>(null);
   const [cpResults, setCpResults] = useState<Record<string, CheckpointResult>>({});
   const [threads, setThreads] = useState<Thread[]>([]);
+  const [loadedThreads, setLoadedThreads] = useState<string>();
   const [activeThread, setActiveThread] = useState<string | null>(null);
   const [thinking, setThinking] = useState(false);
   const [cc, setCc] = useState(readCc);
@@ -317,8 +321,12 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
 
   useEffect(() => {
     if (!videoId) return;
-    threadStore(store).list(videoId).then(setThreads, () => {});
+    let live = true;
+    void threadStore(store).list(videoId).then(saved => {
+      if (live) setThreads(current => [...current, ...saved.filter(thread => !current.some(t => t.id === thread.id))]);
+    }, () => {}).finally(() => { if (live) setLoadedThreads(videoId); });
     results(store).get(videoId).then(saved => setCpResults(p => { const next = { ...saved, ...p }; resultsRef.current = next; return next; }), () => {});
+    return () => { live = false; };
   }, [videoId, store]);
   /** Show and save one thread, newest first. An answer that arrives late leaves threads opened meanwhile alone. */
   const saveThread = (thread: Thread) => {
@@ -489,6 +497,8 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
     return () => offerScene(null);
   }, [dev, current, sceneIndex, filmEdits, section, provider, videoId, videoStore]);
   const waiting = !current && !error;
+  const pictureWaiting = !!current && !error && !isSkip(current)
+    && (current.film ? presentedFilm !== current && !drawnFilms.current.has(current.sceneId) : !legacyPresented);
   const p = barDuration ? time / barDuration * 100 : 0;
   const toggle = playing ? pause : play;
   const canPlay = !!current && !error;
@@ -550,8 +560,10 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
     [blocked, textbook, checkpoints.length]);
 
   const keepPicture = useCallback((i: number, url: string) => setThumbs(p => p[i] ? p : { ...p, [i]: url }), []);
-  useScenePictures(scenes, thumbs, !playing && (tab === "sections" || covered), keepPicture);
-  const sections = <Sections scenes={scenes} offsets={offsets} current={sceneIndex} pictures={thumbs}
+  const failedPictures = useScenePictures(scenes, thumbs, !playing && (tab === "sections" || covered), keepPicture);
+  const sections = !scenes.length && !done && !error && !hold
+    ? <ChalkPlaceholder shape="row" count={4} label="Loading video sections" className="m-3" />
+    : <Sections scenes={scenes} offsets={offsets} current={sceneIndex} pictures={thumbs} loadingPictures={!playing} failedPictures={failedPictures}
     onOpen={i => { setActiveCp(null); seek(offsets[i] ?? 0); }} making={generationHint} />;
   const tools: [Tab, string, string, IconName][] = [
     ...(checkpoints.length ? [["checks", `Quiz, ${answered} of ${checkpoints.length} answered`, "Quiz", "quiz"] as [Tab, string, string, IconName]] : []),
@@ -579,7 +591,7 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
           className="player-frame relative" data-film={!!current?.film || undefined}>
           <div data-testid="video" className="relative aspect-video w-full overflow-hidden bg-bg">
             {isSkip(current) && <SkipCard />}
-            {current && !current.film && !isSkip(current) && <Stage previous={previousScene?.film ? undefined : previousScene} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotateRef={annotateRef} timeRef={localTime} snapshotRef={snapshotRef} />}
+            {current && !current.film && !isSkip(current) && <Stage previous={previousScene?.film ? undefined : previousScene} scene={current.scene} timeline={current.timeline} drawRef={drawRef} annotateRef={annotateRef} timeRef={localTime} snapshotRef={snapshotRef} onReady={setLegacyPresented} />}
             {filmStages.map(s => s.film && <FilmStage key={s.sceneId} film={filmEdits[s.sceneId] ?? s.film}
               quality={quality} hidden={s !== current && s !== outgoingFilm} keep={s !== current && s !== nextFilm} isPlaying={() => queue.playing && !queue.buffering} onReady={ready => filmReady(s.sceneId, ready)}
               {...(s === current ? {
@@ -597,8 +609,9 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
               <div><p className="max-w-[46ch] text-fg/90">{hold.text}</p>
                 {hold.action && <button type="button" onClick={hold.action.run} className="mt-3 rounded-full bg-surface-2 px-4.5 py-2 hover:bg-surface-3">{hold.action.label}</button>}</div>
             </div>}
-            {!hold && waiting && <Loading percent={generationPercent} progress={progress} />}
-            {!hold && buffering && current && !activeCp && <Loading percent={generationPercent} progress={progress} compact />}
+            {!hold && waiting && <Loading percent={generationPercent} progress={progress} message={progress || !videoId ? undefined : "Opening video"} />}
+            {!hold && !error && (buffering || pictureWaiting) && current && !activeCp &&
+              <Loading percent={generationPercent} progress={progress} compact message={progress ? undefined : "Loading video"} />}
             {error && <div className="absolute inset-0 grid place-items-center p-6 text-center">
               <div><p role="alert" className="text-muted">{error}</p>
                 {current && <button type="button" onClick={() => { setError(null); play(); }} className="mt-3 mr-2 rounded-full bg-surface-2 px-4.5 py-2 hover:bg-surface-3">Resume</button>}
@@ -607,7 +620,7 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
             {canPlay && !covered && !(hold && buffering) && <button type="button"
               aria-label={playing ? "Pause video" : "Play video"} onClick={toggle}
               className="absolute inset-0 z-[3] grid place-items-center focus-visible:-outline-offset-4">
-              {!playing && !buffering && <span className="play-glass grid size-[72px] place-items-center rounded-full text-fg">
+              {!playing && !buffering && !pictureWaiting && <span className="play-glass grid size-[72px] place-items-center rounded-full text-fg">
                 <Icon icon="play" size={30} className="translate-x-0.5" /></span>}
             </button>}
           </div>
@@ -684,8 +697,10 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
       </div>
 
       {tab && <SidePanel tab={tab} onTab={setTab} onClose={() => setTab(null)} time={time} sections={sections} threads={threads} activeThread={activeThread}
-        onSelectThread={setActiveThread} onSend={send} thinking={thinking} onSeek={seek} onResume={resume}
-        textbook={followSources?.length
+        onSelectThread={setActiveThread} onSend={send} thinking={thinking} threadsLoading={!!videoId && loadedThreads !== videoId} onSeek={seek} onResume={resume}
+        textbook={sourceLoading && textbook
+          ? <ChalkPlaceholder label="Loading source" shape={isOfficeSource(textbook.pdfPath) || isPhotoSource(textbook.pdfPath) ? "line" : "page"} count={isOfficeSource(textbook.pdfPath) || isPhotoSource(textbook.pdfPath) ? 4 : 1} className="m-3" />
+          : followSources?.length
           ? <SourceFollow sources={followSources} scenes={scenes} time={time} />
           : textbook ? ((isOfficeSource(textbook.pdfPath) || isPhotoSource(textbook.pdfPath))
           ? <TextSource passages={passages} scenes={scenes} time={time} transcribed={isPhotoSource(textbook.pdfPath)} />
