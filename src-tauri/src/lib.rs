@@ -124,14 +124,16 @@ struct Sidecar {
     next_id: u64,
 }
 
-/// Three Python processes, each doing one request at a time:
+/// Python processes, each doing one request at a time:
 /// `voice` speaks (gigabytes; only for the video being made), `reader` reads a new file at background priority and
 /// waits while a video is being made, `quick` does short text work (sections, page counts, formulas) for the screen.
+/// `files` lists, downloads and deletes voices for Settings, and goes after every request.
 #[derive(Default)]
 struct State_ {
     voice: Arc<Mutex<Sidecar>>,
     reader: Arc<Mutex<Sidecar>>,
     quick: Arc<Mutex<Sidecar>>,
+    files: Arc<Mutex<Sidecar>>,
     requests: Mutex<Requests>,
 }
 
@@ -165,7 +167,7 @@ impl State_ {
     }
 
     fn connection(&self, method: &str) -> Arc<Mutex<Sidecar>> {
-        Arc::clone(match method { "tts_align" | "tts_warm" => &self.voice, "ingest_pdf" => &self.reader, _ => &self.quick })
+        Arc::clone(match method { "tts_align" | "tts_warm" => &self.voice, "ingest_pdf" => &self.reader, m if m.starts_with("voice_") => &self.files, _ => &self.quick })
     }
 }
 
@@ -357,9 +359,13 @@ async fn sidecar_call(app: tauri::AppHandle, state: State<'_, State_>, method: S
             }
         }
         let a = Ask { method: &method, params: &params, timeout: Duration::from_millis(timeout_ms.unwrap_or(300_000)), request: request.as_deref(), stoppable };
-        ask(&mut sidecar, &a, || spawn(ingest), |value| {
+        let voice_file = method.starts_with("voice_");
+        let answer = ask(&mut sidecar, &a, || spawn(ingest), |value| {
             if ingest { let _ = app.emit("ingest-progress", json!({"path": original, "progress": value})); }
-        })
+            else if voice_file { let _ = app.emit("voice-progress", value); }
+        });
+        if voice_file { sidecar.proc = None; }
+        answer
     }).await.map_err(|e| e.to_string())?.map_err(unless_closing)
 }
 
@@ -544,6 +550,8 @@ mod tests {
         let lanes = ["tts_align", "ingest_pdf", "section_text"].map(|m| state.connection(m));
         assert!(!Arc::ptr_eq(&lanes[0], &lanes[1]) && !Arc::ptr_eq(&lanes[1], &lanes[2]) && !Arc::ptr_eq(&lanes[0], &lanes[2]));
         assert!(Arc::ptr_eq(&lanes[0], &state.connection("tts_warm")));
+        let files = state.connection("voice_download");
+        assert!(lanes.iter().all(|lane| !Arc::ptr_eq(lane, &files)) && Arc::ptr_eq(&files, &state.connection("voice_status")));
         for m in ["ping", "pdf_info", "list_sections", "enrich_formulas"] { assert!(Arc::ptr_eq(&lanes[2], &state.connection(m)), "{m}"); }
     }
 

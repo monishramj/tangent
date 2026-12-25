@@ -23,6 +23,7 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - Scrollbars hidden app-wide (`src/index.css`); scrolling still works.
 
 ## Log
+- 2026-12-25 Settings has a Voice section (`settings/Voices.tsx`): samples (`src/assets/voices`, made with the real narrators), which voice speaks, download with progress, delete. A download keeps running when Settings is closed. Python side: `voice_files.py`, over its own sidecar lane (`files`) so a download never holds up a video. The pick is `choice.json` beside the models; `voices.choose` obeys it and the loaded voice changes with the next line. The voice in use cannot be deleted. Old PocketTTS files are offered for deletion, without the pieces other models share.
 - 2026-12-25 Report a problem (`src/report.ts`, `components/ReportProblem.tsx`): `askReport()` opens the sheet from Settings, the Help menu and the player's error. `plainError` keeps the last five errors in memory; `scrub` takes out paths, file names, addresses and keys, because reports are public GitHub issues. Pages open through the `open_link` command, which only knows our repository and the install guides (`menu.rs`).
   Evidence: `report.test.ts`, `ReportProblem.test.tsx`, `menu.rs` tests. Not verified: opening a browser on Windows and Linux.
 - 2026-12-25 Shared chalk loading outlines for the library, courses, sources, covers and video pictures. Missing sections keep a place on the trail while the source is read.

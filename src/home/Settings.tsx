@@ -11,6 +11,7 @@ import { version } from "../../package.json";
 
 import logo from "../../assets/tangent-icon.png";
 import ShortcutsSection from "./settings/Shortcuts";
+import Voices from "./settings/Voices";
 import ModelSetting from "./settings/ModelSetting";
 import FirstLaunch from "@/firstLaunch/FirstLaunch";
 import ProviderSelect from "@/firstLaunch/ProviderSelect";
@@ -24,7 +25,7 @@ import { displayBinding, getBinding } from '@/keybinds';
 import { CONFETTI_KEY } from '@/player/Confetti';
 import { COURSE_PAGE_KEY, readCoursePage, type CoursePage } from './coursePage';
 
-const sections = ["General", "Setup", "Playback", "Keyboard shortcuts", "Updates & About", "Developer"] as const;
+const sections = ["General", "Setup", "Voice", "Playback", "Keyboard shortcuts", "Updates & About", "Developer"] as const;
 const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2];
 function read(key: string, fallback: string) {
   try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
@@ -59,14 +60,15 @@ export default function Settings({ onBack }: { onBack: () => void }) {
       </div>
       <h2>AI</h2><ProviderSetting /><GiphySetting /></div>
     <div id="settings-1" hidden={section !== 'Setup'}>{section === 'Setup' && <FirstLaunch heading="h2" onContinue={() => { try { markChecksPassed(); } catch { /* already in the app */ } }} />}</div>
-    <div id="settings-2" hidden={section !== 'Playback'}><section className="tl-box" aria-label="Playback">
+    <div id="settings-2" hidden={section !== 'Voice'}>{section === 'Voice' && <Voices />}</div>
+    <div id="settings-3" hidden={section !== 'Playback'}><section className="tl-box" aria-label="Playback">
       <label className="tl-setting-row" htmlFor="default-speed"><span>Speed<small>Used when a video opens.</small></span><Select id="default-speed" value={speed} onChange={e => { if (save('tangent.speed', e.target.value)) setSpeed(e.target.value); }}>{speeds.map(s => <option key={s} value={s}>{s === 1 ? 'Normal' : `${s}×`}</option>)}</Select></label>
       <label className="tl-setting-row" htmlFor="default-cc"><span>Captions<small>Show the narration while watching.</small></span><Switch id="default-cc" checked={cc} onChange={on => { if (save('tangent.cc', on ? 'on' : 'off')) setCc(on); }} /></label>
       <label className="tl-setting-row" htmlFor="confetti"><span>Confetti<small>When you finish a video.</small></span><Switch id="confetti" checked={confetti} onChange={on => { if (save(CONFETTI_KEY, on ? 'on' : 'off')) setConfetti(on); }} /></label>
     </section></div>
-    <div id="settings-3" hidden={section !== 'Keyboard shortcuts'}><ShortcutsSection /></div>
-    <div id="settings-4" hidden={section !== 'Updates & About'}><Updates /></div>
-    <div id="settings-5" hidden={section !== 'Developer'}><DeveloperSetting /></div>
+    <div id="settings-4" hidden={section !== 'Keyboard shortcuts'}><ShortcutsSection /></div>
+    <div id="settings-5" hidden={section !== 'Updates & About'}><Updates /></div>
+    <div id="settings-6" hidden={section !== 'Developer'}><DeveloperSetting /></div>
   </div></div>;
 }
 
