@@ -182,6 +182,7 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
   };
   const recordPosition = useRef<(flush?: boolean) => void>(() => {});
   const back = onBack && (() => { recordPosition.current(true); onBack(); });
+  const toCourse = getEndNavigation && (() => { recordPosition.current(true); getEndNavigation().backToCourse?.(); });
   const [queue] = useState(() => new SceneQueue<StreamedScene>({
     // Web Audio, not <audio>: per-element audio-session churn deadlocks WKWebView. <audio> only where there's no AudioContext (jsdom).
     createAudio: path => typeof AudioContext === "undefined" ? new Audio(audioSrc(path)) : bufferClock(audioSrc(path)),
@@ -624,10 +625,12 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
         <div {...chromeHover} data-tauri-drag-region className="pl-pill pl-pill-close">
           <button type="button" aria-label="Back" title={course ? `Back to ${course.name}` : "Back"} onClick={back} className={iconBtn}><Icon icon="close" /></button>
         </div>
-        <div {...chromeHover} data-tauri-drag-region className="pl-pill pl-pill-title" style={colorStyle(course?.color)} title={title}>{course && <CourseDrawing drawing={courseDrawing(course.name, course.emoji)} size={18} stroke={3} />}<h1 className="round truncate">{title}</h1></div>
-        <div {...chromeHover} className="pl-pill">
+        <h1 {...chromeHover} data-tauri-drag-region className="round pl-pill pl-pill-title" style={colorStyle(course?.color)}>
+          {course && toCourse ? <button type="button" aria-label={title} title={`Go to ${course.name}`} onClick={toCourse}><CourseDrawing drawing={courseDrawing(course.name, course.emoji)} size={18} stroke={3} /><span className="truncate">{title}</span></button>
+            : <span title={title}><span className="truncate">{title}</span></span>}</h1>
+        {tab ? <span /> : <div {...chromeHover} className="pl-pill">
           {tools.map(([id, label, title, icon]) => <button key={id} type="button" aria-label={label} aria-pressed={tab === id} title={title} onClick={() => openTab(id)} className={iconBtn}><Icon icon={icon} size={21} /></button>)}
-        </div>
+        </div>}
       </header>
       <div data-hidden={!chrome || covered || undefined} inert={covered} {...chromeHover} className="chrome scrim-bottom pointer-events-none absolute inset-x-0 bottom-0 z-20 px-2 pt-10 pb-1.5 sm:px-3">
         <div className="group pointer-events-auto relative" onPointerMove={hoverMove} onPointerLeave={() => setHover(null)}>

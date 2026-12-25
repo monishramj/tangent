@@ -33,3 +33,15 @@ it('dismisses on outside press and leaves native select keys to the platform', (
   fireEvent.pointerDown(document.body);
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+it('stays open when a pressed row gets no focus, as in Safari\'s engine, and closes when focus moves on', () => {
+  const pick = vi.fn();
+  render(<><Menu label="Speed" trigger="…"><button role="menuitemradio" onClick={pick}>2×</button></Menu><button>Next</button></>);
+  fireEvent.click(screen.getByRole('button', { name: 'Speed' }));
+  const row = screen.getByRole('menuitemradio', { name: '2×' });
+  fireEvent.blur(row, { relatedTarget: null });
+  fireEvent.click(row);
+  expect(pick).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole('button', { name: 'Speed' }));
+  fireEvent.blur(screen.getByRole('menuitemradio', { name: '2×' }), { relatedTarget: screen.getByRole('button', { name: 'Next' }) });
+  expect(screen.queryByRole('menu')).toBeNull();
+});

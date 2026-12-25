@@ -1,6 +1,6 @@
 import { TextArea } from '@/components/ui/TextField';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import Icon from "@/components/Icon";
+import Icon, { type IconName } from "@/components/Icon";
 import ShinyText from "@/components/ShinyText";
 import type { Thread } from "@/storage/store";
 import RichText from "./RichText";
@@ -57,10 +57,8 @@ export default function SidePanel(p: Props) {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
-  const tabs: [Tab, string][] = [
-    ...(p.checks ? [["checks", "Quiz"] as [Tab, string]] : []), ["ask", "Chat"],
-    ...(p.textbook ? [["textbook", "Textbook"] as [Tab, string]] : []), ...(p.sections ? [["sections", "Sections"] as [Tab, string]] : []),
-  ];
+  const tabs = ([["checks", "Quiz", "quiz", p.checks], ["ask", "Chat", "chat", true], ["textbook", "Textbook", "book", p.textbook], ["sections", "Sections", "sections", p.sections]] satisfies
+    [Tab, string, IconName, ReactNode][]).filter(tab => tab[3]);
   const moveTab = (e: KeyboardEvent<HTMLElement>) => {
     const i = tabs.findIndex(t => t[0] === p.tab), n = tabs.length;
     const next = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i + n - 1) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
@@ -99,11 +97,14 @@ export default function SidePanel(p: Props) {
           resize(width + (e.key === "ArrowLeft" ? 24 : -24));
         }
       }} />
-    <div role="dialog" aria-label="Side panel" className="flex size-full flex-col overflow-hidden border-l border-line bg-surface">
-      <header data-tauri-drag-region className="flex min-h-15 items-center gap-4 border-b border-line pt-[calc(0.5rem+var(--wtop))] pr-3 pb-2 pl-4.5">
-        <div role="tablist" aria-label="Side panel" className="tl-tabs flex-wrap" onKeyDown={moveTab}>{tabs.map(([value, label]) =>
-          <button key={value} type="button" role="tab" aria-selected={p.tab === value} tabIndex={p.tab === value ? 0 : -1} onClick={() => p.onTab(value)}>{label}</button>)}</div>
-        <button type="button" aria-label="Close panel" onClick={p.onClose} className="ml-auto grid size-10 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-fg/10 hover:text-fg"><Icon icon="close" size={18} /></button>
+    <div role="dialog" aria-label="Side panel" className="flex size-full flex-col overflow-hidden border-l border-line bg-[var(--side-bg)]">
+      <header data-tauri-drag-region className="pl-side-top">
+        <div data-tauri-drag-region className="pl-pill">
+          <div role="tablist" aria-label="Side panel" className="pl-tabs" onKeyDown={moveTab}>{tabs.map(([value, label, icon]) =>
+            <button key={value} type="button" role="tab" aria-label={label} title={label} aria-selected={p.tab === value} tabIndex={p.tab === value ? 0 : -1} onClick={() => p.onTab(value)}>
+              <Icon icon={icon} size={21} />{p.tab === value && label}</button>)}</div>
+          <button type="button" aria-label="Close panel" title="Close" onClick={p.onClose} className="ml-auto grid size-10 shrink-0 place-items-center rounded-full text-fg/80 transition-colors hover:bg-surface-2 hover:text-fg"><Icon icon="close" size={20} /></button>
+        </div>
       </header>
       {p.tab === "ask" && <Ask {...p} />}
       {p.tab === "sections" && p.sections}
