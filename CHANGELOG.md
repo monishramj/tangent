@@ -9,6 +9,9 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 ### Added
 - Report a problem: in Settings, in the Help menu and where a video fails. You see everything that is sent, without file names, and post it on GitHub yourself.
 
+### Changed
+- The library, PDFs, video pictures, player and tutor show chalk outlines or a chalk ring while they load, instead of an empty space.
+
 ### Fixed
 - Links to the install guides open in your browser.
 

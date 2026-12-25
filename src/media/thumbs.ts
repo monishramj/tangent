@@ -8,7 +8,7 @@ import { devlog } from "@/devlog";
 
 // One picture per video, taken from the film itself: drawn once, stored next to the library, then only read.
 const W = 640, FILM_W = 1600, FILM_H = 900;
-const urls = new Map<string, string>();
+const urls = new Map<string, string | null>();
 /** What each video's picture was last tried from, so a failed or finished one is not tried again. */
 const tried = new Map<string, string>();
 /** Deleted videos: a picture still being drawn for one is dropped. */
@@ -79,7 +79,7 @@ export async function prepareThumbs(videos: VideoBundle[], store: JsonStore, sig
       } catch (e) { devlog(`thumbnail failed ${video.id}: ${String(e)}`); }
     }
     tried.set(video.id, of);
-    if (url) { urls.set(video.id, url); listeners.forEach(f => f()); }
+    urls.set(video.id, url || null); listeners.forEach(f => f());
   }
 }
 export function forgetThumb(videoId: string, store: JsonStore) {

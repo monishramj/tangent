@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { captionSize, stepPreference } from "@/displayPreferences";
 import { readFileSync } from "node:fs";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -14,22 +15,23 @@ import { captionCues } from "./Captions";
 import { mountFilm } from "@motion/film";
 
 const stage = vi.fn();
+let presentStage = true;
 vi.mock("@motion/film", () => ({
   MASCOT_ART: "", ACCENT: "#BC4749", LETTER_CHALK: 0.65, parseFilm: vi.fn(), parseFilmArt: vi.fn(), mountFilm: vi.fn(),
 }));
 const snap = vi.hoisted(() => ({ image: "FRAMEPNG" as string | null }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async (command: string) => command === "pdf_page" ? { path: "/page.png", width: 600, height: 800 } : null), convertFileSrc: (p: string) => p }));
-vi.mock("@/Stage", () => ({ default: (props: { snapshotRef?: { current: unknown } }) => {
+vi.mock("@/Stage", () => ({ default: (props: { snapshotRef?: { current: unknown }; onReady?: (ready: boolean) => void }) => {
   stage(props);
+  useEffect(() => { if (presentStage) props.onReady?.(true); }, [props.onReady]);
   if (props.snapshotRef) props.snapshotRef.current = async () => snap.image;
   return null;
 } }));
-vi.mock("@/components/ShinyText", () => ({ default: ({ text }: { text: string }) => <span>{text}</span> }));
 window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
 Element.prototype.scrollTo ??= function () {};
 globalThis.IntersectionObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof IntersectionObserver;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); stage.mockClear(); localStorage.clear(); snap.image = "FRAMEPNG"; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); stage.mockClear(); localStorage.clear(); snap.image = "FRAMEPNG"; presentStage = true; });
 
 type FakeAudio = EventTarget & { currentTime: number; readyState: number; play: ReturnType<typeof vi.fn>; pause: ReturnType<typeof vi.fn> };
 const sceneEvent = (id = "s1"): Extract<PipelineEvent, { type: "scene" }> => ({ type: "scene", sceneId: id, scene, timeline, wavPath: `${id}.wav`, generationMs: 1 });
@@ -73,10 +75,7 @@ it("shows progress Loading before the first scene, then the title and a 16:9 vid
   const s = setup();
   await settle();
   expect(screen.getByRole("heading", { name: "Heapify" })).toBeTruthy();
-  const waiting = screen.getByRole("status");
-  expect(waiting.getAttribute("aria-live")).toBe("polite");
-  expect(waiting.textContent).toBe("Generating video");
-  expect(screen.getByTestId("player-ring")).toBeTruthy();
+  expect(screen.getByRole("status", { name: "Opening video" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Play video" })).toBeNull();
   expect((screen.getByRole("button", { name: "Play" }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByTestId("video").className).toContain("aspect-video");
@@ -86,14 +85,22 @@ it("shows progress Loading before the first scene, then the title and a 16:9 vid
   expect(screen.getByRole("slider").getAttribute("max")).toBe(String(timeline.totalSec));
 });
 
+it("keeps a labelled loader until the stage presents its first picture", async () => {
+  presentStage = false;
+  const s = setup();
+  await startWithScene(s);
+  expect(screen.getByRole("status", { name: "Loading video" })).toBeTruthy();
+  act(() => stage.mock.lastCall?.[0].onReady(true));
+  expect(screen.queryByRole("status", { name: "Loading video" })).toBeNull();
+});
+
 it("hides the loader while playing and shows it when the scene buffers", async () => {
   const s = setup();
   await startWithScene(s);
   fireEvent.click(screen.getByRole("button", { name: "Play" }));
   expect(screen.queryByRole("status")).toBeNull();
   await act(async () => { s.audios[0].dispatchEvent(new Event("waiting")); });
-  expect(screen.getByRole("status").textContent).toBe("Updating video");
-  expect(screen.getByTestId("player-ring")).toBeTruthy();
+  expect(screen.getByRole("status", { name: "Loading video" })).toBeTruthy();
   await act(async () => { s.audios[0].dispatchEvent(new Event("canplay")); });
   expect(screen.queryByRole("status")).toBeNull();
 });

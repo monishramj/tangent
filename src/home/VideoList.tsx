@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo, useState } from 'react';
+import ChalkPlaceholder from "@/components/ChalkPlaceholder";
 import Icon from '@/components/Icon';
 import { arrowFocus, useContextMenu, type MenuItem } from '@/components/ui/ContextMenu';
 import { useThumb } from '@/media/thumbs';
@@ -31,10 +32,11 @@ export function WatchBar({ progress }: { progress?: WatchProgress }) {
   return fraction > 0 ? <progress className="tl-bar" value={fraction} max={1} aria-label="Watch progress" /> : null;
 }
 
-/** The video's own picture; videos made before films (or not drawn yet) show the course drawing. */
+/** The video's own picture; videos without a film still show the course drawing. */
 export function VideoThumb({ video, drawing = 'book', bar = true }: { video: VideoBundle; drawing?: Drawing; bar?: boolean }) {
-  const url = useThumb(video.id);
-  return <span className="tl-thumb">{url ? <img src={url} alt="" draggable={false} /> : <CourseDrawing drawing={drawing} size={54} stroke={1.8} />}
+  const url = useThumb(video.id), [waited] = useState(url === undefined); // one that is there at once does not fade in
+  return <span className="tl-thumb">{url ? <img className={waited ? 'fade-in' : undefined} src={url} alt="" draggable={false} /> : url === undefined && video.scenes.some(s => s.film)
+    ? <ChalkPlaceholder shape="frame" className="chalk-placeholder-cover" /> : <CourseDrawing drawing={drawing} size={54} stroke={1.8} />}
     {bar && <WatchBar progress={readWatchProgress(video.id)} />}</span>;
 }
 

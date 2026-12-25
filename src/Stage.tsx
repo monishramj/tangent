@@ -18,11 +18,12 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 type Props = {
   previous?: { scene: Scene; timeline: Timeline };
   scene: Scene; timeline: Timeline; drawRef: RefObject<((t: number) => void) | null>; annotateRef?: RefObject<((a: Annotation[]) => void) | null>;
+  onReady?: (ready: boolean) => void;
   timeRef?: RefObject<number>; snapshotRef?: RefObject<((maxW?: number) => Promise<string | null>) | null>;
 };
 const SNAP_MAX_W = 1280; // plenty for a vision model, and keeps the prompt small
 
-export default function Stage({ scene, timeline, previous, drawRef, annotateRef, timeRef, snapshotRef }: Props) {
+export default function Stage({ scene, timeline, previous, drawRef, annotateRef, timeRef, snapshotRef, onReady }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const math = useRef<HTMLDivElement>(null);
 
@@ -65,6 +66,7 @@ export default function Stage({ scene, timeline, previous, drawRef, annotateRef,
       } catch { return null; }
     };
     draw(last);
+    onReady?.(true);
     return () => {
       a.renderer.off("resize", onResize);
       drawRef.current = null;
@@ -73,7 +75,7 @@ export default function Stage({ scene, timeline, previous, drawRef, annotateRef,
       r.destroy(); old?.destroy();
       oldLayer.remove(); newLayer.remove();
     };
-  }, [ready, scene, timeline, previous, drawRef, annotateRef, timeRef, snapshotRef]);
+  }, [ready, scene, timeline, previous, drawRef, annotateRef, timeRef, snapshotRef, onReady]);
 
   // Declared after the renderer effect so unmount destroys the renderer first, then the app.
   // One Pixi app for the Stage's life; scene changes swap only the renderer (no destroy/re-init, no blank frame).
@@ -96,11 +98,11 @@ export default function Stage({ scene, timeline, previous, drawRef, annotateRef,
       });
     });
     ro.observe(host.current!);
-    return () => { dead = true; cancelAnimationFrame(resizeFrame); ro.disconnect(); app.current = null; if (inited) a.destroy(true); };
-  }, []);
+    return () => { dead = true; onReady?.(false); cancelAnimationFrame(resizeFrame); ro.disconnect(); app.current = null; if (inited) a.destroy(true); };
+  }, [onReady]);
 
   return (
-    <div ref={host} role="img" aria-label="Video stage" className="absolute inset-0">
+    <div ref={host} role="img" aria-label="Video stage" className={`absolute inset-0 ${ready ? "fade-in" : ""}`}>
       <div ref={math} className="pointer-events-none absolute inset-0 overflow-hidden" />
     </div>
   );
