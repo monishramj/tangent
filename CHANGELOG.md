@@ -27,7 +27,8 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - The window has no plain title bar any more: the app reaches the top edge on Mac, Windows and Linux.
 - The quiz has a new look, and can repeat only the questions you missed.
 - Sections in the player show their number beside the picture.
-- Course folders open when you point at them, and pages slide a little when you go in or back.
+- Course folders on Home have a frosted front, and a card with the course's drawing slides up when you point at them. Pinned courses in the sidebar are rows in the course's colour.
+- Pages slide a little when you go in or back.
 - The empty Home has a new chalk drawing and a chalk outline, and rounded boxes fit the buttons inside them.
 
 ### Fixed
