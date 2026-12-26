@@ -20,6 +20,7 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 ### Fixed
 - Links to the install guides open in your browser.
 - The Mac's window buttons are level with the bar at the top of the player again.
+- Caramel says "Tangent" right at the start of a sentence, no longer with a hard g.
 
 ## [0.3.1] - 2026-12-25
 

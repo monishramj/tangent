@@ -75,6 +75,9 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 - The scene retry sends the previous JSON along with the validator errors, and TTS audio is reused across DSL retries.
 
 ## Log
+- 2026-12-25 Caramel read "Tangent" with a hard g whenever it had a capital (all 15 takes, both speakers); it now gets "Tanjent", the words on screen stay. Lowercase "tangent", "tangential" and "cotangent" were right and are left alone.
+  Evidence: `test_voices.py`; a phoneme model (wav2vec2-lv-60-espeak) heard the soft g in every respelled take. The letter aligner in `check` can't tell the two apart.
+
 - 2026-12-24 The storyboard's sample layout had real numbers (900x350). GPT-6.2 Sol copied them, so every scene was one wide drawing, and drawings 700 or wider are only outlined. The sample now has letters, with sizes in words and one thing per drawing. Two live Codex runs of the same section: three solid drawings each (was one outline). Not run on Claude yet.
 
 - 2026-12-24 scene questions on time: a scene's checked questions are sent as soon as they are ready (`quizCame` in `streamVideo.ts`). Before, late ones waited for the next scene, and the last scene's waited for the end set.

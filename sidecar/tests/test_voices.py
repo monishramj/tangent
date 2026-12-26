@@ -103,6 +103,7 @@ def test_too_slow_a_mac_changes_narrator_for_good(monkeypatch):
 
 def test_pause_marks_become_what_each_narrator_understands():
     assert voices.Caramel.text(None, "Look, it moves.", [0]) == "Look, <p:200> it moves."
+    assert voices.Caramel.text(None, "Tangent lines: a tangent.", []) == "Tanjent lines: a tangent."
     assert voices.Neutts.text(None, "Look, it moves.", [0]) == "Look. It moves."
     assert voices.Neutts.text(None, "Now it moves.", [0]) == "Now, it moves."
 
