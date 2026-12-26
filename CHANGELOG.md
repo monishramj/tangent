@@ -15,7 +15,7 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - Your first video waits while you try its buttons: press each one to see what it does, or skip. Settings, How it works, explains them all and can show both again.
 
 ### Changed
-- The library, PDFs, video pictures, player and tutor show chalk outlines or a chalk ring while they load, instead of an empty space.
+- The library, PDFs, video pictures, player and tutor show chalk outlines that draw themselves, or a chalk ring, while they load, instead of an empty space.
 
 ### Fixed
 - Links to the install guides open in your browser.

@@ -166,6 +166,19 @@ body {
   content:"";position:absolute;left:10px;top:calc(50% - 3px);width:55%;height:6px;
 }
 .chalk-placeholder-cover { position:absolute;inset:0; }
+/* Drawn like chalk one after the other, then wiped. In steps, so a slow computer paints nine times a second and not sixty. */
+.chalk-placeholder > span { animation:chalk-drawn 2.8s calc(.2s + var(--turn,0)*.22s) steps(9) infinite both; }
+.chalk-placeholder > span:nth-child(2) { --turn:1; }
+.chalk-placeholder > span:nth-child(3) { --turn:2; }
+.chalk-placeholder > span:nth-child(4) { --turn:3; }
+.chalk-placeholder > span:nth-child(n+5) { --turn:4; }
+/* The room above is for a folder's tab. */
+@keyframes chalk-drawn {
+  0% { clip-path:inset(-32px 100% 0 -1px); }
+  35%, 62% { clip-path:inset(-32px -1px 0 -1px); }
+  100% { clip-path:inset(-32px -1px 0 100%); }
+}
+@media (prefers-reduced-motion:reduce) { .chalk-placeholder > span { animation:none; } }
 
 /* Player chrome over the video: fades with opacity only (no layout shift, no canvas resize). */
 .chrome { transition: opacity 260ms ease-out, visibility 0s; animation: fade-in 180ms 300ms ease-out backwards; }
