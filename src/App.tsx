@@ -75,7 +75,7 @@ export default function App({ provider, store = tauriJsonStore, videoStore = tau
   useEffect(() => { if (inLibrary) syncMenu({ player: false }); }, [inLibrary]);
   const open = (video: VideoBundle, at?: number) => setScreen(jobs.snapshot().some(j => j.id === video.id)
     ? { s: 'making', id: video.id, back: libraryRoute } : { s: 'watch', video, at, back: libraryRoute });
-  if (!ready) return <><FirstLaunch onContinue={() => { try { markChecksPassed(); } catch { /* this session still continues */ } setReady(true); }} /><ReportHost /></>;
+  if (!ready) return <><FirstLaunch onContinue={() => { try { markChecksPassed(); } catch { /* this session still continues */ } setReady(true); }} onLater={() => setReady(true)} /><ReportHost /></>;
   return <PdfRelinkContext.Provider value={findPdf}>
     <div hidden={!inLibrary}><Home store={videoStore} jsonStore={store} provider={provider} route={libraryRoute} active={inLibrary} onNavigate={setScreen} courseNameRef={courseName} courseEndRef={courseEnd} pdfRelinkRef={pdfRelink}
       jobs={jobs} onOpenVideo={open}

@@ -107,6 +107,16 @@ it("holds the library until Claude checks pass", async () => {
   expect(localStorage.getItem("tangent.checksPassed")).toBe("1");
 });
 
+it("opens without an AI for now, and asks again next time", async () => {
+  localStorage.removeItem("tangent.checksPassed");
+  vi.mocked(invoke).mockImplementation(async cmd => cmd === "launch_checks"
+    ? { installed: "missing", version: null, signedIn: "skipped" } : null);
+  render(<App provider={provider} store={memoryJsonStore()} videoStore={fakeVideoStore([])} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Do this later" }));
+  expect(await screen.findByRole("heading", { name: "Welcome to Tangent" })).toBeTruthy();
+  expect(localStorage.getItem("tangent.checksPassed")).toBeNull();
+});
+
 it('opens Settings by shortcut while watching, with hidden library shortcuts disabled', async () => {
   render(<App provider={provider} store={memoryJsonStore()} videoStore={fakeVideoStore([vid])} initial={{ s: 'watch', video: vid }} />);
   await screen.findByRole('slider');

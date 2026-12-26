@@ -146,3 +146,4 @@ Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-
 - 2026-12-24 Release 0.3.0. Voice files published as `narrator-1` (download checksum matches). Intel Mac build dropped: setup could never finish there (no torch or voice wheels).
   The first packaged test found the setup button below the window's edge; the window is taller now and says things once.
 - 2026-12-25 Release 0.3.2. README pictures show the sample cache video, with real tutor answers; the sample page now shows the captions of the film itself and can take an answer from `window.tutor`.
+- 2026-12-25 First launch of the built Linux app on a server, before publishing 0.3.2: the setup window showed the menu bar (hidden now, as in the main window), a title touched the corner buttons with wider letters, and "Do this later" led to a page with no way past.
