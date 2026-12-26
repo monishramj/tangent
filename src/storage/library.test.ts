@@ -5,7 +5,7 @@ import type { VideoBundle } from './videos';
 
 it('persists folders, stable sources and moves; deleting a folder keeps sources', async () => {
   const store = memoryJsonStore();
-  let library = addFolder(emptyLibrary(), ' CS 251 ', '🌳');
+  let library = addFolder(emptyLibrary(), ' CS 101 ', '🌳');
   const id = library.folders[0].id;
   library = addSource(library, '/book.pdf', id);
   library = addSource(library, '/book.pdf');
@@ -26,7 +26,7 @@ it('recents contain saved scenes only, newest first, scoped to source paths', ()
   expect(recentVideos(videos, new Set(['/a.pdf'])).map(v => v.id)).toEqual(['old']);
 });
 it('courses hold one level of folders; deleting cascades PDFs to the right place', () => {
-  let library = addFolder(emptyLibrary(), 'STAT 350');
+  let library = addFolder(emptyLibrary(), 'STAT 101');
   const course = library.folders[0].id;
   library = addFolder(library, 'Unit 1', '', course);
   const unit = library.folders[1].id;

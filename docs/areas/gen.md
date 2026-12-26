@@ -66,7 +66,7 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
 ### Correctness & grounding
 - **Computed visuals:** algorithm traces and numeric results come from real code, not the LLM (`op` actions on components). LLMs botch hand-traced states.
 - Every script claim carries a source anchor (`cite`); a verification pass checks the script against the IR section before scene generation.
-- **Golden set:** ~5 CS 251 sections as a regression suite (sync failures, invalid DSL, factual drift, pacing).
+- **Golden set:** ~5 data structures sections as a regression suite (sync failures, invalid DSL, factual drift, pacing).
 
 - `streamVideo` must import `resolveAnchor` (its absence crashed every scene).
 
@@ -90,7 +90,7 @@ Reproduce the bundled run with `TANGENT_FACTCHECK_EVAL=1`; add `TANGENT_FACTCHEC
   Measured on the M4 Max (4 threads, nice 10): Caramel 0.46 s of work per second of speech, 0.52-0.58 with the check and retries, 3.6 GB; NeuTTS 0.035, 0.66 GB. About a quarter of Caramel takes fail the check; spoken maths fails more often than prose.
   The aligner cannot hear number words (its training text had none), so numbers are not checked. Not verified: any listening, Windows, Linux, 8 GB Macs.
 - 2026-12-24 The faster start is on by default (owner's decision): opening scenes of 25, 25, 35 and 50 s, drawings beside the cue sheet, voice and cues during the fact check, visual checks only when they fit before playback. First scene in 35-54 s in test runs, down from 100-125 s.
-  Real app, STAT 350: the first run (9.3, five scenes) needed 81 s of formula reading, then 82 s to the first scene; one drawing call took 62 s and another wrote 13,000 characters of repeated shapes by hand. Planned pieces are now drawn in up to three calls side by side, with a cap on shapes, and a call that hangs is asked again after 45 s. The next run (9.2) needed 36 s for formulas at four pages at once (now eight), then 46 s to the first scene.
+  Real app, statistics: the first run (9.3, five scenes) needed 81 s of formula reading, then 82 s to the first scene; one drawing call took 62 s and another wrote 13,000 characters of repeated shapes by hand. Planned pieces are now drawn in up to three calls side by side, with a cap on shapes, and a call that hangs is asked again after 45 s. The next run (9.2) needed 36 s for formulas at four pages at once (now eight), then 46 s to the first scene.
   Fixed 2026-12-24: text fades out before a moving camera cuts it (`edgeFade` in the film engine); a slope is built as run, rise, the equation in words, then symbols; a film under 75 s is two even scenes, and small label repairs of later scenes stop when playback needs the scene (scenes with broken steps or more than three flaws still wait). Curves with a range written right to left are drawn now.
   Six live scenes with Caramel-2: first scene ready after 38.9 s (slope), 44.1 s and 56.9 s (pen, waiting for its drawings, not the voice). Scene 2 was on time in the slope film and the last pen film. Not verified: the real app.
 - 2026-12-23 The script step now defaults to Sonnet too (owner's decision): Haiku only for drawings, checks and repairs. Not timed in this mix yet.

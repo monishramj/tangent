@@ -59,11 +59,11 @@ Area note. Newest Log entries first, ≤ 6 lines each.
 - **Reaction gifs** between content beats (see below) as punctuation.
 - Style is a swappable layer (palette, type, easing, transition set, texture), so other packs can come later.
 
-## Dogfood courses (Fall 2026) → visual vocabulary
-- **CS 251** (data structures & algorithms): array/pointer traces, tree rotations, heaps, graph traversals. **MVP dogfood course.**
-- **CS 250** (computer architecture, LEGv8, zyBook): datapath/pipeline diagrams, signals through muxes/ALU, instruction encoding.
-- **STAT 350**: distributions morphing, shaded areas, sampling simulations.
-- **CS 334** (graphics): matrices acting on geometry, 3D transforms, rasterization.
+## Subjects → visual vocabulary
+- **Data structures and algorithms:** array/pointer traces, tree rotations, heaps, graph traversals. **The first subject.**
+- **Computer architecture** (LEGv8): datapath/pipeline diagrams, signals through muxes/ALU, instruction encoding.
+- **Statistics:** distributions morphing, shaded areas, sampling simulations.
+- **Computer graphics:** matrices acting on geometry, 3D transforms, rasterization.
 
 ## Tree component
 - `Tree` has a `kind`: `bst` (default), `avl`, `redblack`, `btree`, `heap`, `generic`. Each kind owns its ops, registered by kind. Node data is nested (`keys`, `children`, optional `color`) so B-trees (many keys per node) fit; level-order arrays stay as shorthand for binary kinds.

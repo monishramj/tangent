@@ -30,7 +30,7 @@ function status(stops: Stop[]) {
 
 /** Past this many chapters across several files, the strip shows files with one bar per chapter. */
 const STRIP_CHAPTERS = 14;
-/** "STAT 350 - Chapter 7.pdf" in the course STAT 350 → "Chapter 7". */
+/** "STAT 101 - Chapter 7.pdf" in the course STAT 101 → "Chapter 7". */
 export function fileLabel(name: string, course: string) {
   const plain = name.replace(/\.\w+$/, '');
   const rest = course && plain.toLowerCase().startsWith(course.toLowerCase()) ? plain.slice(course.length).replace(/^[\s\-–—_:]+/, '') : '';

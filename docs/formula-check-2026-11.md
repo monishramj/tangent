@@ -10,7 +10,7 @@ A geometric match is not evidence of accurate transcription. The 10 purposive ex
 
 ## Input and method
 
-- Owner's local `STAT 350 - Chapter 7 - Sampling Distributions.pdf` (102 pages), source pages **33, 39, 43, 58, 83**, copied in that order into a five-page temporary PDF. Chapter 8 was unnecessary.
+- Owner's local statistics chapter (PDF, 102 pages), source pages **33, 39, 43, 58, 83**, copied in that order into a five-page temporary PDF. Chapter 8 was unnecessary.
 - Selection heuristic: count `=`, `∑`, `σ`, `μ`, `√`, `±`, `≤`, `≥` in each PDFium text layer, choose the five highest counts (descending tuple order breaks ties), then confirm all five rendered pages visually. Scores were 33, 35, 36, 33, 44 respectively. This is a deliberately dense exercise/solution sample, not an unbiased chapter accuracy estimate.
 - Real production JSON-lines RPC sequence: `ingest_pdf({path, assets_dir})`, then `enrich_formulas({path, ir, ids})` selecting every section ID of the five-page sample. No mock models, replacement algorithm, or synthetic IR.
 - Scratch wrapper delegates unchanged to production `_convert_pdf` and `match_formulas`, recording returned formula boxes/text and actual wanted/found/matched maps; the production RPC loop, section selection and splicing still run. Assertions checked response IDs, pending-formula presence, and removal of the selected pending map. All 30 initial regions were empty-text pending formulas. Per source page, counts were **4, 5, 8, 6, 7**; decoded and matched counts were identical on every page. This measures regions Docling labels formula, not recall of every inline expression on the source.

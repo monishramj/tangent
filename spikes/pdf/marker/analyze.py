@@ -1,7 +1,7 @@
 import re, sys, glob, json, pypdfium2 as p
 res = {}
-for f in ["ch-1_cs250_txtbook","ch-2_cs250_txtbook","cs-3_cs250_txtbook","ch-4_cs250_txtbook","stat350_ch5_joint_pmfs"]:
-    pdf = f"../inputs/cs250/{f}.pdf" if "cs250" in f else f"../inputs/{f}.pdf"
+for f in sys.argv[1:]:  # names of PDFs in ../inputs, without .pdf
+    pdf = f"../inputs/{f}.pdf"
     d = p.PdfDocument(pdf); n = len(d)
     txt = [d[i].get_textpage().get_text_range() for i in range(n)]
     md = open(f"out/{f}/{f}/{f}.md").read()

@@ -120,9 +120,9 @@ it('creates a course and a folder inside it, imports there, renames and deletes 
   const { container, jsonStore } = setup();
   await waitFor(() => expect(screen.queryByRole('status', { name: 'Opening your library' })).toBeNull());
   fireEvent.click(screen.getByRole('button', { name: 'New course' }));
-  fireEvent.change(screen.getByLabelText('Course name'), { target: { value: 'CS 251' } });
+  fireEvent.change(screen.getByLabelText('Course name'), { target: { value: 'CS 101' } });
   fireEvent.click(screen.getByRole('button', { name: 'Create course' }));
-  await screen.findByRole('heading', { name: /CS 251/ });
+  await screen.findByRole('heading', { name: /CS 101/ });
   fireEvent.click(screen.getByRole('button', { name: 'Course actions' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'New folder' }));
   fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'Exam 2' } });
@@ -143,7 +143,7 @@ it('creates a course and a folder inside it, imports there, renames and deletes 
   fireEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Delete folder…' }));
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete folder' })).getByRole('button', { name: 'Delete folder' }));
-  await screen.findByRole('heading', { name: /CS 251/ });
+  await screen.findByRole('heading', { name: /CS 101/ });
   expect((jsonStore.data.get('library') as { sources: { folderId: string }[] }).sources[0].folderId).toBe(library.folders[0].id);
   fireEvent.click(screen.getByRole('button', { name: 'Course actions' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Delete course…' }));

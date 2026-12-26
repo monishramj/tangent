@@ -278,7 +278,7 @@ const dr = (d, size = 19, stroke = 3) => `<svg class="tl-drawing" viewBox="0 0 3
 const ib = (icon, label, act = '', extra = '') => `<button class="ib" aria-label="${label}" title="${label}" ${act ? `data-act="${act}"` : ''} ${extra}>${I(icon)}</button>`;
 const lights = '<span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>';
 const sys = body => `<div class="win"><div class="sysbar">${lights}Tangent</div>${body}</div>`;
-const COURSES = [['ocean', 'Oceanography', 'globe', '3 files, 9 videos'], ['stat', 'STAT 350', 'bars', '2 files, 14 videos'], ['logic', 'Critical Thinking', 'mind', '1 file, 5 videos'], ['bio', 'BIO 230', 'cell', '4 files, 2 videos']];
+const COURSES = [['ocean', 'Oceanography', 'globe', '3 files, 9 videos'], ['stat', 'STAT 101', 'bars', '2 files, 14 videos'], ['logic', 'Critical Thinking', 'mind', '1 file, 5 videos'], ['bio', 'BIO 101', 'cell', '4 files, 2 videos']];
 
 // Chalk pictures, in the 1600 by 900 frame of the films.
 const T = (x, y, s, size = 46, fill = '#f3f2ee') => `<text x="${x}" y="${y}" text-anchor="middle" font-family="ui-rounded,'SF Pro Rounded',system-ui" font-weight="700" font-size="${size}" fill="${fill}">${s}</text>`;
@@ -397,7 +397,7 @@ S.push({ id: 'course', short: 'Course page', title: 'Course page: search, icon, 
     const sb = side(act, { list });
     if (v === 'home') {
       const f = (c, big) => `<li><button class="tl-folder" data-act="go" data-v="ocean" ${big ? 'style="min-height:112px"' : ''}>${dr(c[2], big ? 44 : 30, 2.4)}<span class="tl-row-text"><strong ${big ? 'style="font-size:18px"' : ''}>${c[1]}</strong><small>${c[3]}</small></span>${pinned(c) && !big ? `<span class="sub" style="align-self:flex-start">${PIN()}</span>` : ''}</button></li>`;
-      const three = 'style="grid-template-columns:repeat(3,1fr)"', hiddenLine = `<button class="tl-text-button" data-act="showHidden" style="margin:14px 0 0 -10px">${s.showHidden ? 'Hide BIO 230 again' : 'Show 1 hidden course'}</button>`, hid = s.showHidden ? `<ul class="tl-folders" ${three.replace('"grid', '"opacity:.65;grid')}>${f(all[3])}</ul>` : '';
+      const three = 'style="grid-template-columns:repeat(3,1fr)"', hiddenLine = `<button class="tl-text-button" data-act="showHidden" style="margin:14px 0 0 -10px">${s.showHidden ? 'Hide BIO 101 again' : 'Show 1 hidden course'}</button>`, hid = s.showHidden ? `<ul class="tl-folders" ${three.replace('"grid', '"opacity:.65;grid')}>${f(all[3])}</ul>` : '';
       const body = [`<h2>Courses</h2><ul class="tl-folders" ${three}>${sorted.map(c => f(c)).join('')}</ul>`,
         `<h2>Pinned</h2><ul class="tl-folders" style="grid-template-columns:1fr 1fr">${sorted.filter(pinned).map(c => f(c, true)).join('')}</ul><h2 style="margin-top:28px">Courses</h2><ul class="tl-folders" ${three}>${sorted.filter(c => !pinned(c)).map(c => f(c)).join('')}</ul>`,
         `<div class="tl-list-head"><h2 style="color:var(--fg)">Courses</h2><span class="tl-tabs" style="margin:0"><button aria-pressed="${!s.showHidden}" data-act="showHidden">Showing</button><button aria-pressed="${!!s.showHidden}" data-act="showHidden">Hidden</button></span></div><ul class="tl-folders" ${three}>${(s.showHidden ? [all[3]] : sorted).map(c => f(c)).join('')}</ul>`,

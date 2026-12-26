@@ -15,12 +15,12 @@ RTF = total synthesis wall time / generated speech duration, excluding the inser
 | Qwen3-TTS 1.7B VoiceDesign 4-bit, warm narrator | MLX / Metal | 13.111 / 26.000 | **0.504** | Apache-2.0 | About 2.0× real time; independently designs each text's voice from the same description |
 | Chatterbox TTS 4-bit, Alba clone | MLX / Metal | 15.454 / 23.880 | **0.647** | Upstream MIT; conversion card does not separately declare a license | About 1.5× real time; uses the first 7.2 seconds of the generated PocketTTS sample as reference; this is original Chatterbox, not Chatterbox Turbo |
 
-Absolute MP4 paths:
+MP4 files:
 
-- `/Users/monishramj/Documents/Code/orca/workspaces/tangent/voice-samples/voice-samples/kokoro-af_heart.mp4`
-- `/Users/monishramj/Documents/Code/orca/workspaces/tangent/voice-samples/voice-samples/voicestudio-pockettts-alba.mp4`
-- `/Users/monishramj/Documents/Code/orca/workspaces/tangent/voice-samples/voice-samples/voicestudio-qwen3-warm-narrator.mp4`
-- `/Users/monishramj/Documents/Code/orca/workspaces/tangent/voice-samples/voice-samples/voicestudio-chatterbox-alba-clone.mp4`
+- `voice-samples/kokoro-af_heart.mp4`
+- `voice-samples/voicestudio-pockettts-alba.mp4`
+- `voice-samples/voicestudio-qwen3-warm-narrator.mp4`
+- `voice-samples/voicestudio-chatterbox-alba-clone.mp4`
 
 Each has a sibling JSON file with exact measurements and per-text timings. File durations including the gaps are 25.25, 22.12, 27.00 and 24.88 seconds respectively. Qwen's first text took 7.862 seconds versus 2.766 and 2.483 for subsequent texts; Chatterbox took 7.850, 3.507 and 4.097. Model load/setup wall times were 9.394, 18.509, 3.425 and 1.806 seconds in table order; they include import/download work where applicable and are not comparable cold-start benchmarks.
 
@@ -65,7 +65,7 @@ VoiceStudio also exposes a headless OpenAI-compatible `POST /v1/audio/speech` en
 
 ## Installation footprint and reproducibility
 
-No global packages installed; candidate SDKs are in `/private/tmp/voicestudio-eval.XOecJ3/venv` (about **1.1 GiB**, shared dependencies). Versions: Python 3.12.14, PyTorch 2.15.0, mlx-audio 0.6.5, MLX 0.32.4, PocketTTS **2.1.0**, matching VoiceStudio's PocketTTS pin. `HF_HOME=/private/tmp/voicestudio-eval.XOecJ3/hf` was set only on evaluation commands. The worktree had no sidecar venv, so the baseline used the existing sibling sidecar venv via `UV_PROJECT_ENVIRONMENT=/Users/monishramj/Documents/Code/orca/workspaces/tangent/audio-issue/sidecar/.venv` and `cd sidecar && uv run --no-sync python ...`; it was not synchronized or modified.
+No global packages installed; candidate SDKs are in `/private/tmp/voicestudio-eval.XOecJ3/venv` (about **1.1 GiB**, shared dependencies). Versions: Python 3.12.14, PyTorch 2.15.0, mlx-audio 0.6.5, MLX 0.32.4, PocketTTS **2.1.0**, matching VoiceStudio's PocketTTS pin. `HF_HOME=/private/tmp/voicestudio-eval.XOecJ3/hf` was set only on evaluation commands. The worktree had no sidecar venv, so the baseline used the existing sibling sidecar venv via `UV_PROJECT_ENVIRONMENT=~/Documents/Code/orca/workspaces/tangent/audio-issue/sidecar/.venv` and `cd sidecar && uv run --no-sync python ...`; it was not synchronized or modified.
 
 Actual selected checkpoint file sizes (decimal bytes, summing snapshot files including symlink targets):
 

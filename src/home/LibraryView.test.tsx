@@ -6,10 +6,10 @@ import type { VideoBundle } from '../storage/videos';
 import { SOURCE_DRAG, Sidebar } from './Shell';
 
 const props = (over: Partial<LibraryViewProps> = {}): LibraryViewProps => ({
-  scope: { kind: 'course', id: 'stat', name: 'STAT 350' },
+  scope: { kind: 'course', id: 'stat', name: 'STAT 101' },
   folders: [{ id: 'unit1', name: 'Unit 1', count: 2 }],
   sources: [0, 1].map(i => ({ id: `${i}`, name: `Chapter ${i}.pdf`, pdfPath: `/${i}.pdf`, folderId: 'stat' })), videos: [],
-  moveTargets: [{ id: null, name: 'Home (no course)' }, { id: 'stat', name: 'STAT 350' }, { id: 'unit1', name: 'Unit 1', indent: true }],
+  moveTargets: [{ id: null, name: 'Home (no course)' }, { id: 'stat', name: 'STAT 101' }, { id: 'unit1', name: 'Unit 1', indent: true }],
   onOpenFolder: vi.fn(), onOpenSource: vi.fn(), onOpenVideo: vi.fn(), onAddFiles: vi.fn(), onFolderAction: vi.fn(),
   onMoveSource: vi.fn(), onDeleteSource: vi.fn(), ...over,
 });
@@ -36,7 +36,7 @@ it('right-click opens one menu with move targets; picking one moves the file', (
   openSources();
   fireEvent.contextMenu(row(/^Chapter 0\.pdf/), { clientX: 40, clientY: 50 });
   const menu = screen.getByRole('menu', { name: 'Chapter 0.pdf actions' });
-  expect(within(menu).getByRole('menuitemradio', { name: 'STAT 350' }).getAttribute('aria-checked')).toBe('true');
+  expect(within(menu).getByRole('menuitemradio', { name: 'STAT 101' }).getAttribute('aria-checked')).toBe('true');
   fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Unit 1' }));
   expect(p.onMoveSource).toHaveBeenCalledWith('0', 'unit1');
   expect(screen.queryByRole('menu')).toBeNull();
@@ -87,9 +87,9 @@ it('dragging a file onto a folder row moves it there; plain file drags are ignor
 });
 
 it('a folder page links back to its course and offers folder actions', () => {
-  const p = props({ scope: { kind: 'folder', id: 'unit1', name: 'Unit 1', course: { id: 'stat', name: 'STAT 350' } }, folders: [] });
+  const p = props({ scope: { kind: 'folder', id: 'unit1', name: 'Unit 1', course: { id: 'stat', name: 'STAT 101' } }, folders: [] });
   render(<LibraryView {...p} />);
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('button', { name: 'STAT 350' }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('button', { name: 'STAT 101' }));
   expect(p.onOpenFolder).toHaveBeenCalledWith('stat');
   fireEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Rename folder' }));
@@ -109,8 +109,8 @@ it('Escape from a right-click menu returns focus to the row', () => {
 
 it('arrow keys inside a sidebar menu stay in the menu', () => {
   const onFolderAction = vi.fn();
-  render(<Sidebar courses={[{ id: 'stat', name: 'STAT 350', emoji: '', folders: [] }]} active="home" onHome={vi.fn()} onOpenFolder={vi.fn()} onSettings={vi.fn()} onFolderAction={onFolderAction} onDropSource={vi.fn()} />);
-  fireEvent.contextMenu(screen.getByRole('button', { name: /STAT 350/ }), { clientX: 10, clientY: 10 });
+  render(<Sidebar courses={[{ id: 'stat', name: 'STAT 101', emoji: '', folders: [] }]} active="home" onHome={vi.fn()} onOpenFolder={vi.fn()} onSettings={vi.fn()} onFolderAction={onFolderAction} onDropSource={vi.fn()} />);
+  fireEvent.contextMenu(screen.getByRole('button', { name: /STAT 101/ }), { clientX: 10, clientY: 10 });
   const menu = screen.getByRole('menu');
   expect(document.activeElement?.textContent).toBe('Edit course');
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
@@ -204,7 +204,7 @@ it('chapter strip: one bar per section with its state; a chapter opens from it',
 it('chapter strip: many chapters across files become one group per file, one bar per chapter', () => {
   const sections = Array.from({ length: 8 }, (_, c) => [
     { id: `${c}`, title: `${c + 1} Chapter`, level: 1, anchors: [] }, { id: `${c}.1`, title: 'One', level: 2, anchors: [] }]).flat();
-  const files = ['STAT 350 - Sampling.pdf', 'notes.pdf'].map((name, i) => ({ id: `${i}`, name, pdfPath: `/${i}.pdf`, folderId: 'stat', sections }));
+  const files = ['STAT 101 - Sampling.pdf', 'notes.pdf'].map((name, i) => ({ id: `${i}`, name, pdfPath: `/${i}.pdf`, folderId: 'stat', sections }));
   render(<LibraryView {...props({ sources: files as LibraryViewProps['sources'], studySources: files as LibraryViewProps['studySources'] })} />);
   const strip = screen.getByRole('navigation', { name: 'Chapters' });
   expect(within(strip).getAllByRole('button').map(b => b.textContent)).toEqual(['Sampling', 'notes']);
@@ -238,10 +238,10 @@ it('Clear drops the picks; folders open from Sources', () => {
 });
 
 it('Home shows recent courses as folders; one opens, takes a dropped file, and hides while searching', () => {
-  const p = props({ scope: { kind: 'home' }, folders: [{ id: 'stat', name: 'STAT 350', count: 2 }, { id: 'bio', name: 'BIOL 110', count: 1 }], studySources: [{ id: '0', name: 'Chapter 0.pdf', pdfPath: '/0.pdf', folderId: 'stat' }] });
+  const p = props({ scope: { kind: 'home' }, folders: [{ id: 'stat', name: 'STAT 101', count: 2 }, { id: 'bio', name: 'BIOL 110', count: 1 }], studySources: [{ id: '0', name: 'Chapter 0.pdf', pdfPath: '/0.pdf', folderId: 'stat' }] });
   render(<LibraryView {...p} />);
   const folders = within(screen.getByRole('list', { name: 'Recent courses' })).getAllByRole('button');
-  expect(folders.map(f => f.textContent)).toEqual(['STAT 3502 files', 'BIOL 1101 file']);
+  expect(folders.map(f => f.textContent)).toEqual(['STAT 1012 files', 'BIOL 1101 file']);
   fireEvent.click(folders[1]);
   expect(p.onOpenFolder).toHaveBeenCalledWith('bio');
   fireEvent.drop(folders[0], { dataTransfer: { types: [SOURCE_DRAG], getData: () => '1' } });

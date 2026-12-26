@@ -100,7 +100,7 @@ Updated 2026-11-15. Nothing below is started until Monish says go.
    Done when: tests show it pausing and resuming.
 
 7. **Check lazy formula decoding** (Claude Sonnet, runs alone)
-   One real run on ≤ 15 formula-heavy STAT 350 pages you choose. Stops itself if the Mac gets hot or it passes
+   One real run on ≤ 15 formula-heavy statistics pages you choose. Stops itself if the Mac gets hot or it passes
    15 minutes. Reports how many formulas were matched, how much waiting it adds before a video, and whether 10
    decoded formulas look right. If fewer than 90% match, the fix becomes its own job.
 
@@ -135,7 +135,7 @@ Updated 2026-11-15. Nothing below is started until Monish says go.
     Textbook exercises still come first.
 
 14. **Grow the test set** (Gemini or Cursor, I record)
-    Add STAT 350 and CS 251 sections from your dogfooding. Your books stay on your machine (never in the repo).
+    Add statistics and data structures sections from your dogfooding. Your books stay on your machine (never in the repo).
     For GitHub's checks, use openly licensed textbook sections (e.g. OpenStax).
 
 15. **When a scene fails, retry, then say so** (Codex/Cursor)
@@ -177,7 +177,7 @@ Updated 2026-11-15. Nothing below is started until Monish says go.
 
 24. **Open-source cleanup** (Claude Sonnet, Cursor)
     LICENSE (MIT), credits for libraries used, new README (install steps per system), remove textbook content from
-    the repo (a STAT 350 test file is in it now), check Anthropic's terms for using `claude -p` from an app.
+    the repo (a statistics test file is in it now), check Anthropic's terms for using `claude -p` from an app.
 
 25. **Beta test on all 3 systems.** Mac on your machine; Windows/Linux on a VM or real machine.
 
@@ -201,11 +201,11 @@ the ones they depend on finish.
 
 ## What I need from you, and when
 
-- **Now:** which PDF fails to load (name, page)? Which STAT 350 pages for the formula test? OK to push main?
+- **Now:** which PDF fails to load (name, page)? Which statistics pages for the formula test? OK to push main?
 - **After the mockups:** braces or lines?
 - **After CI is set up:** turn on required checks and add the release signing key to GitHub (I give you commands).
 - **After the faster-start job:** listen to one video.
-- **Before release:** MIT licence OK? Who tests Windows/Linux? Remove the STAT 350 file from git history too?
+- **Before release:** MIT licence OK? Who tests Windows/Linux? Remove the statistics file from git history too?
 
 ## Your dogfood feedback
 

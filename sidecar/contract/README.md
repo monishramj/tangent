@@ -88,7 +88,7 @@ taskpolicy -b env OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
   uv run --project sidecar python -m pytest sidecar/tests/test_ingest.py -m slow -s
 ```
 
-It parses `spikes/pdf/inputs/stat350_ch5_joint_pmfs.pdf` once, checks all 13 page
+It parses `spikes/pdf/inputs/chapter.pdf` once, checks all 13 page
 anchors and available LaTeX, verifies extracted figure paths, and reports wall
 seconds, section count, LaTeX survival, and figure count. It writes `ir.json`
 and `metrics.json` alongside figure files in pytest's temporary directory.

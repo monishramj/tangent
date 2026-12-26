@@ -1,4 +1,4 @@
-Executable=/Users/monishramj/Documents/Code/orca/workspaces/tangent/w7-smoke/src-tauri/target/release/bundle/macos/Tangent.app/Contents/MacOS/Tangent
+Executable=src-tauri/target/release/bundle/macos/Tangent.app/Contents/MacOS/Tangent
 Identifier=com.tangent.app
 Format=app bundle with Mach-O thin (arm64)
 CodeDirectory v=20400 size=17480 flags=0x2(adhoc) hashes=540+3 location=embedded

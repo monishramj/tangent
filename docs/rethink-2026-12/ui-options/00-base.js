@@ -5,7 +5,7 @@ const dr = (d, size = 19, stroke = 3) => `<svg class="tl-drawing" viewBox="0 0 3
 const ib = (icon, label, act = '', extra = '') => `<button class="ib" aria-label="${label}" title="${label}" ${act ? `data-act="${act}"` : ''} ${extra}>${I(icon)}</button>`;
 const lights = '<span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>';
 const sys = body => `<div class="win"><div class="sysbar">${lights}Tangent</div>${body}</div>`;
-const COURSES = [['ocean', 'Oceanography', 'globe', '3 files, 9 videos'], ['stat', 'STAT 350', 'bars', '2 files, 14 videos'], ['logic', 'Critical Thinking', 'mind', '1 file, 5 videos'], ['bio', 'BIO 230', 'cell', '4 files, 2 videos']];
+const COURSES = [['ocean', 'Oceanography', 'globe', '3 files, 9 videos'], ['stat', 'STAT 101', 'bars', '2 files, 14 videos'], ['logic', 'Critical Thinking', 'mind', '1 file, 5 videos'], ['bio', 'BIO 101', 'cell', '4 files, 2 videos']];
 
 // Chalk pictures, in the 1600 by 900 frame of the films.
 const T = (x, y, s, size = 46, fill = '#f3f2ee') => `<text x="${x}" y="${y}" text-anchor="middle" font-family="ui-rounded,'SF Pro Rounded',system-ui" font-weight="700" font-size="${size}" fill="${fill}">${s}</text>`;

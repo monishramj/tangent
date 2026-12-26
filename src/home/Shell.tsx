@@ -164,7 +164,7 @@ export function FolderDialog({ action, folder, isCourse, colors = [], onCreate, 
       : <form onSubmit={e => { e.preventDefault(); if (name.trim()) void run(() => create ? onCreate(name.trim(), drawing, isCourse ? color : undefined) : onEdit({ name: name.trim(), ...(edit && { emoji: drawing, color, pinned, hidden }) })); }}>
         <div><label htmlFor={nameId}>{Noun} name</label><div className="tl-name">
           {(create || edit) && isCourse && <LookPicker drawing={drawing} color={color} onDrawing={setPicked} onColor={setColor} />}
-          <TextField id={nameId} autoFocus required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder={isCourse ? 'e.g. STAT 350' : 'e.g. Exam 2'} /></div></div>
+          <TextField id={nameId} autoFocus required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder={isCourse ? 'e.g. Statistics' : 'e.g. Exam 2'} /></div></div>
         {edit && <div>
           <label className="tl-setting-row"><span>Pin to the top</span><input type="checkbox" role="switch" className="tl-switch" checked={pinned} onChange={e => setPinned(e.target.checked)} /></label>
           <label className="tl-setting-row"><span>Hide this course<small>It moves to “Hidden” in the sidebar. Nothing is deleted.</small></span><input type="checkbox" role="switch" aria-label="Hide this course" className="tl-switch" checked={hidden} onChange={e => setHidden(e.target.checked)} /></label></div>}

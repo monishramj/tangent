@@ -6,7 +6,7 @@ import { SAMPLES as CLAUDE } from "../tpl/claude";
 
 export const SAMPLE_SAY = "First the parent compares with both children, then the bigger child swaps up and we check again.";
 export const TEMPLATE_SAMPLES: Record<TemplateName, unknown> = {
-  title: { text: "Heapify", kicker: "CS 251", emoji: "🔥" },
+  title: { text: "Heapify", kicker: "CS 101", emoji: "🔥" },
   stat: { value: 42, suffix: "%", label: "faster lookups", icon: "rocket" },
   versus: { left: { title: "Array", icon: "list", points: ["fast index"] }, right: { title: "Linked list", icon: "link", points: ["cheap insert", "slow scan"] } },
   list: { title: "Heap rules", items: [{ text: "complete tree", at: "parent" }, { text: "parent is bigger", icon: "arrow-up" }, { text: "root is max" }] },

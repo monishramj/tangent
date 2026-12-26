@@ -9,7 +9,7 @@ TANGENT_HEAVY_SLOTS=1 scripts/heavy.sh taskpolicy -b bunx tauri build --bundles 
 The release compilation finished in 12m 02s and produced the app below. **The overall command exited 1** after creating the app and updater archive because `TAURI_SIGNING_PRIVATE_KEY` was not supplied. This does not invalidate the ad-hoc app signature; updater signing/distribution was not tested. No rebuild, signing-key access, installation over `/Applications`, or code changes were made.
 
 Built app for the owner:
-`/Users/monishramj/Documents/Code/orca/workspaces/tangent/w7-smoke/src-tauri/target/release/bundle/macos/Tangent.app`
+`src-tauri/target/release/bundle/macos/Tangent.app`
 
 ## Results
 

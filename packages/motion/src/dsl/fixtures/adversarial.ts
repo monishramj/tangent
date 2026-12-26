@@ -2,7 +2,7 @@
 // either lay out with no overlap and nothing off-frame, or fail closed with a layout error for its beat.
 const long = "every parent is at least as big as both of its children";
 export const ADVERSARIAL: { name: string; template: string; variant?: string; data: unknown }[] = [
-  { name: "long title", template: "title", variant: "slam", data: { text: "Why binary heaps beat sorted arrays for priority queues", kicker: "CS 251 data structures", emoji: "🔥" } },
+  { name: "long title", template: "title", variant: "slam", data: { text: "Why binary heaps beat sorted arrays for priority queues", kicker: "CS 101 data structures", emoji: "🔥" } },
   { name: "long title words", template: "title", variant: "words", data: { text: "Amortized analysis of dynamic array doubling", icon: "chart" } },
   { name: "long versus", template: "versus", variant: "split", data: { left: { title: "Contiguous dynamic array", icon: "list", points: ["fast index by position", "contiguous memory", "cache friendly scans"] }, right: { title: "Doubly linked list", icon: "link", points: ["cheap insert anywhere", "slow scan from the head", "extra pointer per node"] } } },
   { name: "long versus cards", template: "versus", variant: "cards", data: { left: { title: "Array", points: [long, long, long] }, right: { title: "Linked list", points: [long, long] } } },
@@ -25,7 +25,7 @@ export const ADVERSARIAL: { name: string; template: string; variant?: string; da
   { name: "long flipcard", template: "flipcard", variant: "card", data: { front: "What is the time complexity of building a heap from n elements?", back: "Linear time, because most nodes sit near the bottom" } },
   { name: "long analogy", template: "analogy", variant: "arrow", data: { left: { label: "Binary heap priority queue", icon: "hierarchy" }, right: { label: "Hospital emergency room triage", icon: "user-group" }, relation: "works just like", note: "the most urgent case is always handled first, whoever arrived earlier" } },
   { name: "long stat", template: "stat", variant: "center", data: { value: 1234567, suffix: " ops/s", label: "operations per second on a modern laptop with one core" } },
-  { name: "long title left", template: "title", variant: "left", data: { text: "Why binary heaps beat sorted arrays for priority queues", kicker: "CS 251 data structures", icon: "hierarchy" } },
+  { name: "long title left", template: "title", variant: "left", data: { text: "Why binary heaps beat sorted arrays for priority queues", kicker: "CS 101 data structures", icon: "hierarchy" } },
   { name: "long versus stack", template: "versus", variant: "stack", data: { left: { title: "Contiguous dynamic array", icon: "list", points: [long, long, long] }, right: { title: "Doubly linked list", points: [long, long, long] } } },
   { name: "long list cards (6)", template: "list", variant: "cards", data: { title: "Insert into a binary heap", items: Array.from({ length: 6 }, () => ({ text: long, sub: long })) } },
   { name: "long callout quote", template: "callout", variant: "quote-side", data: { text: "Premature optimization is the root of all evil, or at least most of it, in programming", by: "Donald Knuth" } },

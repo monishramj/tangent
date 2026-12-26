@@ -103,7 +103,7 @@ def test_inline_math_collapse():
     assert "needs_math_check" not in out[1]
 
 
-WATERMARK = "©zyBooks 01/15/26 14:03 EST 1234567 Jane Q Student PURDUECS250Fall2026"
+WATERMARK = "©zyBooks 01/15/26 14:03 EST 1234567 Jane Q Student STATECS101Fall2026"
 
 
 def test_watermarks_and_footers_stripped_before_text_leaves_sidecar():

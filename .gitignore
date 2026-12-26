@@ -19,7 +19,6 @@ src-tauri/gen
 *.pdf
 spikes/pdf/inputs
 sidecar/tests/fixtures/*_ir.json
-**/*stat350*
 spikes/pdf/**/out
 spikes/**/.venv
 spikes/**/out/*.wav

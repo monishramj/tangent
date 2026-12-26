@@ -154,7 +154,7 @@ It is a vitest file (skipped unless `TANGENT_EVAL` is set) because the motion pa
 (delete it afterwards).
 
 Golden set (`scripts/eval-golden.json`): 3 Bioethics sections from the cached test PDF IR (app data, with passages)
-and 2 numeric STAT 350 sections from the committed sidecar fixture. Every model answer is recorded by
+and 2 numeric statistics sections from the committed sidecar fixture. Every model answer is recorded by
 sha256(model + prompt) in `<appData>/eval/recordings.json` (outside the repo: it contains textbook text), so a
 re-run with the same prompts replays offline and deterministically. Metrics per section: beats, attempts, cut beats,
 remaining lint violations, beats with an unsupported number (deterministic), beats an LLM judge (sonnet) calls

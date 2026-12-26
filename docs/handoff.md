@@ -20,4 +20,4 @@ Merged into v1: CI, slim CLAUDE.md, long-PDF fix, style slips+tutor, testing gui
 Finish #33/#38/#40; blank-window + SIGTERM fix (security: capabilities); release build + smoke re-run (docs/mac-smoke-2026-11.md); step 25 = Mac-only beta test (Windows/Linux only need CI build+pass); step 26 draft release via the tag workflow (docs/release.md; owner adds TAURI_SIGNING_PRIVATE_KEY(+_PASSWORD) secrets and publishes); nits: photo auto-enqueue on load can re-call cloud without confirm (Home.tsx ~76), partial-state cue on picker titles, thin SectionPicker test, lazy formula decoding ~15 s/page.
 
 ## Owner decisions pending
-MIT licence OK; history rewrite to drop STAT 350 content from git history; Anthropic terms for `claude -p` (docs/open-source.md); listen checks (step 11 join, audio after #40); release secrets; who tests Windows/Linux (decided: nobody in v1).
+MIT licence OK; history rewrite to drop statistics content from git history; Anthropic terms for `claude -p` (docs/open-source.md); listen checks (step 11 join, audio after #40); release secrets; who tests Windows/Linux (decided: nobody in v1).

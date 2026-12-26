@@ -54,7 +54,7 @@ Step 21 addresses the ledger below. Windows CI on that PR is the confirmation; t
 - No local models, judge, scene, native, Rust or Python checks; semantic accuracy is not established by numeric/lint replay.
 
 ### 2026-11-16 — Step 14: public eval sections and private manifests
-- Added five CC BY 4.0 OpenStax Statistics sections; provenance, expected facts/numbers and owner-only STAT 350/CS 251 TODO templates in `docs/eval-set.md`.
+- Added five CC BY 4.0 OpenStax Statistics sections; provenance, expected facts/numbers and owner-only statistics/data structures TODO templates in `docs/eval-set.md`.
 - Optional ignored local manifest/IR paths and absent replay answers skip explicitly; public replay slot is empty pending coordinator recording.
 - Evidence: offline `scripts/eval-set` + `scripts/eval-generation`, 2 files / 4 tests passed; five recording misses skipped, zero model calls.
 - Current calculus source is CC BY-NC-SA, so used only verified CC BY statistics; no generation-accuracy or native/sidecar checks. `nice` requested but sandbox denied priority changes.

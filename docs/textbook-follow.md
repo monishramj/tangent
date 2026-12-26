@@ -90,5 +90,5 @@ Tests to make pass: `src/follow/follow.test.ts`, `src/player/Textbook.test.tsx`,
   `renderPage`), but `tsc` passes only once both are merged (B uses A's `PipelineEvent.passages`, `sectionsPassages`,
   `sectionPages`, `pdfPage`, `boxesAt`). Merge A first, then B.
 - `CLAUDE.md`: each package adds its own bullet under *Current state*; resolve the trivial merge in CLAUDE.md.
-- Dogfood after merge: re-ingest one CS 251 chapter (new IR with passages), make a Detailed video, open Textbook.
+- Dogfood after merge: re-ingest one data structures chapter (new IR with passages), make a Detailed video, open Textbook.
   Check that highlights land on the right paragraph and that follow / Back to current feel right.

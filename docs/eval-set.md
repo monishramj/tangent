@@ -2,9 +2,9 @@
 
 `scripts/eval-golden.json` is the public manifest. `scripts/eval-local.json` is an optional,
 gitignored manifest with the same schema, appended after the public entries. No owner textbook
-text, PDFs, extracted IR, or private recordings belong in git. The old Bioethics/STAT 350
+text, PDFs, extracted IR, or private recordings belong in git. The old bioethics/statistics
 manifest references have been replaced by the public set below; historical results remain in
-`generation-accuracy.md`. Plan step 24 has already removed the old sidecar STAT fixture;
+`generation-accuracy.md`. Plan step 24 has already removed the old sidecar statistics fixture;
 this public set adds no owner textbook content back.
 
 ## Public fixtures and license
@@ -58,18 +58,18 @@ checks entailment. Fixture validation runs without `TANGENT_EVAL` or model acces
 ```json
 [
   {
-    "name": "STAT 350: TODO section title",
-    "pdf": "/TODO/STAT350.pdf",
+    "name": "Statistics: TODO section title",
+    "pdf": "/TODO/statistics.pdf",
     "pages": [0, 0],
-    "ir": "scripts/eval-local/TODO-stat350-ir.json",
+    "ir": "scripts/eval-local/TODO-statistics-ir.json",
     "section": "TODO-section-id",
     "expected": { "facts": ["TODO: supported facts from selected pages"], "numbers": [] }
   },
   {
-    "name": "CS 251: TODO section title",
-    "pdf": "/TODO/CS251.pdf",
+    "name": "Data structures: TODO section title",
+    "pdf": "/TODO/data-structures.pdf",
     "pages": [0, 0],
-    "ir": "scripts/eval-local/TODO-cs251-ir.json",
+    "ir": "scripts/eval-local/TODO-data-structures-ir.json",
     "section": "TODO-section-id",
     "expected": { "facts": ["TODO: supported facts from selected pages"], "numbers": [] }
   }
