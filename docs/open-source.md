@@ -26,6 +26,6 @@ Questions to answer from those pages, not from this repo:
 
 ## Git history
 
-`sidecar/tests/fixtures/stat350_ch5_ir.json` and the course-page screenshots listed in the packaging log were removed from the tree with `git rm`. They are still in older commits. Rewriting history to purge them is an owner decision (plan step 24, “Before release”). Do not force-push that rewrite without an explicit yes.
+The STAT 350 chapter, the course-page screenshots and the notes that quoted course PDFs were taken out of every branch and tag on 2026-12-25, on the owner's decision, so all commit ids changed that day. A clone from before then still has them: clone again instead of pushing from it.
 
 The scripts under `spikes/pdf/` that quoted course PDFs, and the formulas copied from a course chapter into a test and a note, were removed on 2026-12-25. Every text in the history was then compared with the owner's books (runs of 9 words): only the fixture above and those quotes matched.

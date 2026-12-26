@@ -21,12 +21,12 @@ A change is "done" when you can show **exact commands, pass counts, and what you
 
 ### Real bugs these exist for (all from this repo's history)
 
-- **Typecheck + Vitest.** `5287b19` fixed App tests that still expected the old "Library" heading after a UI rename; the Home screen's tests had been missed once and broke the v1 branch. Rule: run the full test file you touch plus anything that imports it. CI runs everything, so a missed file cannot hide.
-- **Vitest, regression tests.** `dfca90c` (audio could be blocked by WebKit until a user gesture) now has tests in `packages/motion/src/player/bufferClock.test.ts` ("a context that never starts… fails play() loudly"). The background-preparation bug where untidied titles marked a PDF Failed and re-called the LLM on every launch got `ingestQueue`/`sourceQueue` tests (see history.md, 2026-11-13).
+- **Typecheck + Vitest.** `c223458` fixed App tests that still expected the old "Library" heading after a UI rename; the Home screen's tests had been missed once and broke the v1 branch. Rule: run the full test file you touch plus anything that imports it. CI runs everything, so a missed file cannot hide.
+- **Vitest, regression tests.** `459a9d7` (audio could be blocked by WebKit until a user gesture) now has tests in `packages/motion/src/player/bufferClock.test.ts` ("a context that never starts… fails play() loudly"). The background-preparation bug where untidied titles marked a PDF Failed and re-called the LLM on every launch got `ingestQueue`/`sourceQueue` tests (see history.md, 2026-11-13).
 - **Rust.** The streamed-zoom/page-cache race (2026-11-11) was a truncated or missing page-cache PNG; Rust tests in `src-tauri` (`pages::tests`) cover the cache key, pruning and cache hits. Windows currently fails 3 of them with "access denied" (see Open issues in testing.md).
 - **Python.** Sidecar tests guard the stdout-must-stay-clean RPC protocol (`test_rpc.py`, `test_ingest.py`) and the ingest CPU limits (`test_limits.py`), which exist because Docling runs hot (2026-11-13 cooler-ingest entry).
-- **Windows advisory.** `96780b6` fixed Windows CLI discovery and Docling device selection; the first CI run still found 3 Rust + 7 Python failures plus 5 fixture errors on Windows that macOS never showed (macOS-only paths, no `os.nice`). That is exactly what Windows CI is for, and why it is allowed to be red for now.
-- **Secrets.** `31815f6` (webview may read only allowlisted secrets, owner-only files) is the kind of rule that needs a test, not a promise.
+- **Windows advisory.** `9378c59` fixed Windows CLI discovery and Docling device selection; the first CI run still found 3 Rust + 7 Python failures plus 5 fixture errors on Windows that macOS never showed (macOS-only paths, no `os.nice`). That is exactly what Windows CI is for, and why it is allowed to be red for now.
+- **Secrets.** `9419350` (webview may read only allowlisted secrets, owner-only files) is the kind of rule that needs a test, not a promise.
 - **Hooks.** `.githooks/pre-commit` refuses code changes with no `docs/history.md` or area-note entry and typechecks when `.ts/.tsx` is staged. `.githooks/pre-push` runs `bun run test:focused` on only the directories you changed (everything if root config changed). Focused is a speed-up, not a replacement for CI.
 
 ## Day to day

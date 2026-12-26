@@ -1,4 +1,4 @@
-# Polish review of v1 (audit of `origin/v1` @ 5681a7e, 2026-11-16)
+# Polish review of v1 (audit of `origin/v1` @ 2f36467, 2026-11-16)
 
 Read-only audit. Ranked P0 (broken / teaches wrong / data loss / security / release blocker) > P1 (visible bug or rough edge in everyday use) > P2 (polish, consistency, dead code). Effort S (<1 h) / M (half day) / L (day+).
 Screenshots: `docs/polish-review/` (library, folder, source, make-video, loading, first-run, settings). They come from dev pages with mocked IPC, not the packaged app.

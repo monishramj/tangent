@@ -1,6 +1,6 @@
 # Mac release smoke after PRs #40 and #41 (2026-11-16 UTC)
 
-Tested `origin/v1` at `b9daaed` after fetching both merges, in the `monishramj/w7-smoke` worktree on macOS arm64. One local build only:
+Tested `origin/v1` at `d22e6b7` after fetching both merges, in the `monishramj/w7-smoke` worktree on macOS arm64. One local build only:
 
 ```sh
 TANGENT_HEAVY_SLOTS=1 scripts/heavy.sh taskpolicy -b bunx tauri build --bundles app
@@ -39,7 +39,7 @@ The first push’s repository hook ran Vitest: 85 test files passed, 1 skipped; 
 
 ---
 
-# Mac smoke, v1 tip 736a520 (2026-11-16)
+# Mac smoke, v1 tip b9c06d8 (2026-11-16)
 
 Local release build (ad-hoc), `bunx tauri build --bundles app --config '{"identifier":"com.tangent.smoke"}'` under `taskpolicy -b ... scripts/heavy.sh`, CARGO_BUILD_JOBS=2, separate target dir. The identifier override gave a separate data dir (`com.tangent.smoke`), so the owner's `com.tangent.app` data and `/Applications/Tangent.app` were not touched. Synthetic docs only (1-page PDF, 2-slide PPTX, tiny DOCX, 8x8 white PNG). The app was driven with `orca computer`. Build outputs and the smoke data dir were deleted afterwards.
 

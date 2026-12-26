@@ -95,4 +95,4 @@ Built on [Docling](https://github.com/docling-project/docling), [Caramel-2](http
 
 [PolyForm Shield 1.0.0](LICENSE) © 2026 Monish Ramesh J
 
-You can read, use, change and share Tangent for free, including at school and inside your company. You can't use it to offer a product that competes with Tangent, such as a renamed copy, whether paid or free. Parts made by others keep their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Versions published up to commit `5a73c00` were released under MIT.
+You can read, use, change and share Tangent for free, including at school and inside your company. You can't use it to offer a product that competes with Tangent, such as a renamed copy, whether paid or free. Parts made by others keep their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Versions published up to commit `91c8530` were released under MIT.

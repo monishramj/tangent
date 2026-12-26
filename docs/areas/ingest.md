@@ -46,7 +46,7 @@ Token agreement is a conservative guard, not proof of mathematical equivalence; 
   Four threads, heavy slot, nice 10 driver/19 sidecar; 95.35 s total, 21/21 nominal thermal samples, 15-minute/serious-heat abort guard.
   Ten rendered-source comparisons expose numeric/notation/LaTeX errors despite matching; separate fidelity job proposed in `docs/formula-check-2026-11.md`, no fix here.
   Pre-push vitest unavailable (command not found); documentation push bypass recorded in report.
-  Evidence is starting revision a2162af; rebase leaves decoding/matching unchanged. New chunk joining, full video, warm/download timing and renderer execution not checked.
+  Evidence is starting revision 82cedf8; rebase leaves decoding/matching unchanged. New chunk joining, full video, warm/download timing and renderer execution not checked.
 - 2026-11-16: Guard lazy formula splicing with numeric/symbol/script/malformed checks, safe source fallback and explicit fidelity/counter metadata.
   Number-free unverified placeholders reach markdown, passages and exercises, excluding suspect values from narration and numeric grounding.
   Evidence: recorded step-7 strings plus synthetic regressions; 117 passed, 2 model tests deselected through `scripts/heavy.sh` at nice 10.
