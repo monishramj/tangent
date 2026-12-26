@@ -1,7 +1,7 @@
 // Dev check: the real app on made-up books and videos, without Tauri, models or network.
 // ?route=home|empty|course|long|new|folder|source|settings|setup|watch|ending
 // &reading keeps an import pending. &loading holds the route's main wait; values pages, document,
-// cover, source, sections, chat and tutor isolate those waits for inspection. &tour=new|list|player shows the tour. &many adds made-up voices. &os=mac|win|linux sets window buttons.
+// cover, source, sections, chat and tutor isolate those waits for inspection. &tour=new|list|player shows the tour. &many adds made-up voices. window.tutor(prompt) answers in the chat. &os=mac|win|linux sets window buttons.
 import { createRoot } from 'react-dom/client';
 import App from '../App';
 import PlayerScreen from '../player/PlayerScreen';
@@ -12,7 +12,7 @@ import type { LibraryRoute } from '../home/Home';
 import type { IR, SectionIR } from '../home/api';
 import { memoryJsonStore, sourceFor } from '../storage/store';
 import { fakeVideoStore, type StoredScene, type VideoBundle } from '../storage/videos';
-import { scene, timeline } from '@motion/stage/demo';
+import { scene } from '@motion/stage/demo';
 import cacheSheet from '../../packages/motion/src/film/fixtures/cache-motion.txt?raw';
 import cacheArt from '../../packages/motion/src/film/fixtures/cache-art.txt?raw';
 import cacheTiming from '../../packages/motion/src/film/fixtures/cache-timing.json';
@@ -58,7 +58,9 @@ const folderOf: Record<string, string | null> = { calculus: 'calc', caches: 'arc
 const cover = (name: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 98"><rect width="76" height="98" fill="#d9d6cc"/><path d="M0 0h76v30H0z" fill="#4b5a68"/><text x="8" y="50" font-family="system-ui" font-size="9">${name.split(/[ .]/)[0]}</text></svg>`)}`;
 const sources = (Object.keys(names) as (keyof typeof names)[]).map(k => ({ ...sourceFor(path(k)), folderId: folderOf[k], pageCount: { calculus: 873, caches: 412, biology: 1475, notes: 12, matrices: 9 }[k], thumbnailUrl: cover(names[k]) }));
 
-const stored = (film: FilmScene, durationSec: number): StoredScene => ({ sceneId: 'one', scene, timeline: { ...timeline, totalSec: durationSec }, film, audioFile: '/silence.wav', durationSec });
+// Captions are what the film itself says.
+const stored = (film: FilmScene, durationSec: number): StoredScene => ({ sceneId: 'one', scene: { ...scene, beats: film.timing.says.map(say => ({ say, actions: [] })) },
+  timeline: { events: film.timing.segs.flatMap(([start, end], beat) => start < durationSec ? [{ start, end, verb: 'say' as const, beat, args: {} }] : []), totalSec: durationSec, insertedSilences: [] }, film, audioFile: '/silence.wav', durationSec });
 const makeVideo = (id: string, title: string, bookName: keyof typeof names, sectionId: string, film: keyof typeof films, shown: number, minutes: number, seen: number | 'watched' = 0, age = 1): VideoBundle => {
   const total = minutes * 60;
   if (seen) localStorage.setItem(`tangent.watch.${id}`, JSON.stringify({ position: seen === 'watched' ? total : seen * total, duration: total, watched: seen === 'watched', updatedAt: Date.now() - age * 1e6 }));
@@ -69,8 +71,8 @@ const makeVideo = (id: string, title: string, bookName: keyof typeof names, sect
 const videos = [
   makeVideo('d1', 'Defining the derivative', 'calculus', 'c3s1', 'deriv', 34, 8, .62, 1), makeVideo('d2', 'The derivative as a function', 'calculus', 'c3s2', 'deriv', 57, 6.8, 0, 2), makeVideo('d3', 'Derivatives as rates of change', 'calculus', 'c3s4+c3s5+c3s6', 'deriv', 20, 5.9, 0, 3),
   makeVideo('d4', 'A preview of calculus', 'calculus', 'c2s1', 'deriv', 15, 6.2, 'watched', 20), makeVideo('d5', 'The limit of a function', 'calculus', 'c2s2', 'deriv', 26, 7.7, 'watched', 19), makeVideo('d6', 'The limit laws', 'calculus', 'c2s3', 'deriv', 45, 5.5, 'watched', 18),
-  makeVideo('m1', 'What a cache holds', 'caches', 'c1s1', 'cache', 4, 5.3, 'watched', 12), makeVideo('m2', 'Direct-mapped caches', 'caches', 'c1s2', 'cache', 20, 6.5, 'watched', 11), makeVideo('m3', 'When two blocks collide', 'caches', 'c1s3', 'cache', 12.5, 4.7, .35, 10), makeVideo('m4', 'Fully associative caches', 'caches', 'c1s4', 'cache', 32, 5, 0, 9),
-  makeVideo('b1', 'How vaccines work', 'biology', 'c12s2', 'vax', 17.7, 7.4, .8, 5), makeVideo('b2', 'Antibodies', 'biology', 'c12s3', 'vax', 44, 6.1, 0, 6), makeVideo('b3', 'Immune memory', 'biology', 'c12s5', 'vax', 56, 6.9, 0, 7),
+  makeVideo('m1', 'What a cache holds', 'caches', 'c1s1', 'cache', 4, 5.3, 'watched', 12), makeVideo('m2', 'Direct-mapped caches', 'caches', 'c1s2', 'cache', 20, 6.5, .35, .5), makeVideo('m3', 'When two blocks collide', 'caches', 'c1s3', 'cache', 12.5, 4.7, .35, 10), makeVideo('m4', 'Fully associative caches', 'caches', 'c1s4', 'cache', 32, 5, 0, 9),
+  makeVideo('b1', 'How vaccines work', 'biology', 'c12s2', 'vax', 17.7, 7.4, .8, 5), makeVideo('b2', 'Antibodies', 'biology', 'c12s3', 'vax', 44, 6.1, 0, .8), makeVideo('b3', 'Immune memory', 'biology', 'c12s5', 'vax', 56, 6.9, 0, 7),
   { ...makeVideo('b4', 'Cell structure', 'biology', 'c4', 'vax', 9, 5, 0, 30), scenes: [{ ...stored(films.vax, 300), film: undefined }], complete: false },
 ];
 
@@ -152,6 +154,6 @@ const fixtureVideo = {
 const pendingStream: AsyncIterable<PipelineEvent> = { [Symbol.asyncIterator]: () => ({ next: wait }) };
 createRoot(document.getElementById('root')!).render(at === 'watch' && loading === 'sections'
   ? <PlayerScreen title="Slopes in five parts" stream={pendingStream} store={store} onBack={() => {}} />
-  : <App store={store} videoStore={fakeVideoStore(none ? [] : videos)} provider={{ complete: async () => loading === 'tutor' ? wait() : '{}' }}
+  : <App store={store} videoStore={fakeVideoStore(none ? [] : videos)} provider={{ complete: async prompt => loading === 'tutor' ? wait() : (window as { tutor?: (prompt: string) => string }).tutor?.(prompt) ?? '{}' }}
   initial={at === 'ending' || opening ? { s: 'watch', video: opening ? fixtureVideo : tour as VideoBundle, at: loading && loading !== 'seek' ? 6 : undefined, back: { s: 'folder', folderId: 'calc' } } : routes[at === 'watch' ? 'course' : at] ?? { s: 'home' }} />);
 if (at === 'watch' && !opening) setTimeout(() => document.querySelector<HTMLElement>('[title="The derivative as a function"]')?.click(), 1500);

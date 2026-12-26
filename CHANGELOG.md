@@ -6,6 +6,8 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-25
+
 ### Added
 - A new setup: a chalk board in the middle of your screen that explains Tangent out loud, lets you hear and pick a voice, connects Claude or Codex, and draws itself in while things download. You can tuck it into a corner meanwhile.
 - The logo is drawn in when Tangent opens.

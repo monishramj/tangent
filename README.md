@@ -11,7 +11,7 @@ Turn a textbook section into a narrated video, drawn in chalk. Pause it any time
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 ![Status](https://img.shields.io/badge/status-beta-orange)
 
-<img src="docs/readme/player.png" width="760" alt="A Tangent video: a chalk curve with a red line touching it at one point" />
+<img src="docs/readme/player.png" width="760" alt="A Tangent video about caches: blocks fighting over one slot while a chalk stickman despairs" />
 
 </div>
 

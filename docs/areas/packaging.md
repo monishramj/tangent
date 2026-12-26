@@ -145,3 +145,4 @@ Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-
 - 2026-12-24 Licence changed from MIT to PolyForm Shield 1.0.0 (owner's choice: free to read, use and change, at work too, but not to offer as a competing product). It was PolyForm Noncommercial for one commit, 989066a. Set in `LICENSE`, README, `package.json` and every new release's notes. Versions up to 5a73c00 stay MIT.
 - 2026-12-24 Release 0.3.0. Voice files published as `narrator-1` (download checksum matches). Intel Mac build dropped: setup could never finish there (no torch or voice wheels).
   The first packaged test found the setup button below the window's edge; the window is taller now and says things once.
+- 2026-12-25 Release 0.3.2. README pictures show the sample cache video, with real tutor answers; the sample page now shows the captions of the film itself and can take an answer from `window.tutor`.
