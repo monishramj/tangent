@@ -691,14 +691,14 @@ export default function PlayerScreen({ stream, title, course, videoId, section =
           })}
         </div>
         <div className="pointer-events-auto flex items-center gap-0.5 text-sm text-fg/80 tabular-nums">
-          <button type="button" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause" : "Play"} data-tour="play" disabled={!canPlay} onClick={toggle} className={iconBtn}>
+          <button type="button" aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause" : "Play"} disabled={!canPlay} onClick={toggle} className={iconBtn}>
             <Icon icon={playing ? "pause" : "play"} /></button>
           <button type="button" aria-label="Back 10 seconds" title="Back 10 seconds" disabled={!canPlay} onClick={() => seek(time - 10)} className={iconBtn}><Icon icon="back10" /></button>
           <button type="button" aria-label="Forward 10 seconds" title="Forward 10 seconds" disabled={!canPlay} onClick={() => seek(time + 10)} className={iconBtn}><Icon icon="forward10" /></button>
           <span title={generationHint || undefined} className="ml-1 whitespace-nowrap">{clock(time)} <span className="text-fg/50">/ {clock(duration)}</span></span>
           <div className="ml-auto flex items-center gap-0.5">
-            <button type="button" data-tour="captions" aria-label="Captions" aria-pressed={cc} title="Captions" onClick={toggleCc} className={iconBtn}><Icon icon="captions" /></button>
-            <div data-tour="settings"><PlayerSettings open={settingsOpen} onOpenChange={setSettingsOpen} speed={speed} onSpeed={changeSpeed} className={iconBtn}
+            <button type="button" aria-label="Captions" aria-pressed={cc} title="Captions" onClick={toggleCc} className={iconBtn}><Icon icon="captions" /></button>
+            <div><PlayerSettings open={settingsOpen} onOpenChange={setSettingsOpen} speed={speed} onSpeed={changeSpeed} className={iconBtn}
               quality={current?.film && { status: qualityStatus?.sceneId === current.sceneId && qualityStatus.status.requested === quality ? qualityStatus.status : undefined }} /></div>
             <button type="button" aria-label="Toggle fullscreen" title="Fullscreen" onClick={fullscreen} className={iconBtn}><Icon icon="fullscreen" size={20} /></button>
           </div>

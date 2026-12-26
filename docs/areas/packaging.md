@@ -66,6 +66,7 @@ Proof without ML installation: `scripts/heavy.sh cargo test --manifest-path src-
 - Merged (2026-11-10, via `review/merge-all`): the audio fix, the Settings side panel + file-based secrets, PocketTTS replacing Kokoro, and the homepage dev design pages (`src/dev/home-design*`).
 
 ## Log
+- 2026-12-25 No course text is left in the tree: `formula_decodes.json` has made-up formulas with the same reading mistakes, the table in `formula-check-2026-11.md` keeps only the verdicts, two note scripts in `spikes/pdf` are gone. Old commits still hold a STAT 350 chapter and four page pictures (see `open-source.md`). README rewritten with new pictures.
 - 2026-12-25 Caramel's eight clips (setup and the voice samples in Settings) are new, clean recordings: the cleanest of 5 to 11 takes per line, quieter between words, softer S, 192 kbps (900 KB, was 316). `lines.json` has their timing. Monish approved them by ear.
   Evidence: a cleanliness score (SQUIM, up to about 4.6) went from 1.3-3.4 to 3.7-4.1 for the man and stayed near 4 for the woman; all interface and sidecar tests pass. Not verified: watched in the real setup window.
 - 2026-12-25 The voice menu opens down. `bootstrap_stretch({height})` makes the window taller for it (keeping its top edge; on the Mac in one `setFrame`, since `setContentSize` keeps the bottom) and returns the room there is; without enough it opens up, as it always does on Linux. Closed, the window is its own size again, because its clear part catches clicks.
