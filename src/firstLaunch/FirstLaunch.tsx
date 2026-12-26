@@ -16,8 +16,8 @@ function CopyCommand({ command }: { command: string }) {
   );
 }
 
-export default function FirstLaunch({ check = runLaunchChecks, onContinue, heading = "h1" }: {
-  check?: (provider: ProviderName) => Promise<LaunchChecks>; onContinue: () => void; heading?: "h1" | "h2";
+export default function FirstLaunch({ check = runLaunchChecks, onContinue, onLater, heading = "h1" }: {
+  check?: (provider: ProviderName) => Promise<LaunchChecks>; onContinue: () => void; onLater?: () => void; heading?: "h1" | "h2";
 }) {
   const checkRef = useRef(check);
   checkRef.current = check;
@@ -78,6 +78,7 @@ export default function FirstLaunch({ check = runLaunchChecks, onContinue, headi
         <div className="flex gap-3">
           <button type="button" className="round h-10 rounded-full bg-surface-2 px-4.5 text-sm font-semibold disabled:opacity-40" disabled={busy} onClick={() => void run()}>Re-check</button>
           <button type="button" className="round h-10 rounded-full bg-fg px-4.5 text-sm font-semibold text-bg disabled:opacity-40" disabled={!ready || busy} onClick={onContinue}>Continue</button>
+          {onLater && !ready && <button type="button" className="round h-10 rounded-full px-4.5 text-sm font-semibold text-muted hover:text-fg" onClick={onLater}>Do this later</button>}
         </div>
       </div>
     </Page>

@@ -11,6 +11,8 @@ button { margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;
 .su-board,.su-pill,.su-tucked { background:#000;box-shadow:0 0 0 1px #fefae024,0 18px 44px #0007,0 5px 14px #0005; }
 .su-board { position:relative;width:620px;height:416px;border-radius:30px;display:flex;flex-direction:column; }
 .su-title { flex:none;height:66px;margin:0;padding-top:32px;text-align:center;font:700 25px/1.2 var(--round); }
+/* The letters are wider off the Mac, and have to clear the two corner buttons. */
+@supports not (font:-apple-system-body) { .su-title { font-size:21px;line-height:30px; } }
 .su-picture { position:relative;flex:1;min-height:0;margin-top:22px;display:grid;place-items:center; } .su-title+.su-picture { margin-top:8px; }
 .su-caption { flex:none;min-height:58px;padding:0 24px;display:grid;place-items:center;text-align:center; }
 .su-dots { flex:none;height:44px;padding-bottom:8px;display:flex;align-items:center;justify-content:center;gap:4px; }
