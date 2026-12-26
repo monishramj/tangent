@@ -4,79 +4,88 @@
 
 # Tangent
 
-Turn a textbook section into a narrated, animated video. Pause it any time and ask a question.
+Turn a textbook section into a narrated video, drawn in chalk. Pause it any time and ask a question.
 
 [![License: PolyForm Shield](https://img.shields.io/badge/license-PolyForm%20Shield-blue.svg)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/monishramj/tangent?include_prereleases&label=release)](https://github.com/monishramj/tangent/releases)
+[![Latest release](https://img.shields.io/github/v/release/monishramj/tangent?label=release)](https://github.com/monishramj/tangent/releases/latest)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 ![Status](https://img.shields.io/badge/status-beta-orange)
 
-<img src="docs/readme/ask.png" width="760" alt="Tangent player paused with the Ask panel open" />
+<img src="docs/readme/player.png" width="760" alt="A Tangent video: a chalk curve with a red line touching it at one point" />
 
 </div>
 
-Tangent takes a textbook PDF, slide deck, Word file or photo of notes and turns a section into a narrated, animated video. The script is written to be heard, the narration is generated locally, and the animation is timed to the spoken words.
+Give Tangent a textbook PDF, slides, a Word file or a photo of your notes and pick a section. It writes a script meant to be heard, reads it aloud on your own computer, and draws along as it speaks.
 
-Pause at any point to ask a question. The tutor answers about the scene on screen, then you resume the video.
+- **Ask anything.** Pause and ask about what is on the screen. The answer knows what was just said.
+- **Get quizzed.** The video stops now and then with a question, or take them all as one quiz.
+- **Follow the book.** Your own pages open next to the video and move along with it.
+- **Keep your courses together.** Every course has a map of its sections, and Tangent remembers where you stopped.
+- **Pick the voice.** Caramel or NeuTTS Mini, with different speakers in each.
 
-> **Beta.** Tested by hand on macOS only. Windows and Linux installers are built but have not been run on those systems.
+> **Beta.** Tested by hand on a Mac only. The Linux version has also been run on a server; Windows is checked by automated tests only.
+
+| Ask about what is on the screen | Your library |
+| --- | --- |
+| ![The player with the chat open next to the video](docs/readme/ask.png) | ![Home, with the last video, recent courses and all videos](docs/readme/home.png) |
 
 ## Install
 
-Grab the installer for your system from [Releases](https://github.com/monishramj/tangent/releases).
+Get the installer for your system from [the latest release](https://github.com/monishramj/tangent/releases/latest).
 
-**macOS** (Apple Silicon only): open the `.dmg` and drag Tangent to Applications. The app is signed ad hoc and not notarized, so macOS may refuse to open it. If that happens, try to open it once, then go to System Settings, Privacy & Security, and click Open Anyway. You can also run `xattr -dr com.apple.quarantine /Applications/Tangent.app`.
-
-**Windows** (x64): run the `-setup.exe` or the `.msi`. It's unsigned, so SmartScreen will warn you. Click More info, then Run anyway.
-
-**Linux** (x64): use the `.AppImage` (`chmod +x` it first), or install the `.deb` or `.rpm`.
+- **macOS** (Apple Silicon): open the `.dmg` and drag Tangent to Applications. The app is not notarized by Apple yet, so macOS may refuse to open it. Try to open it once, then go to System Settings, Privacy & Security, and click Open Anyway. Or run `xattr -dr com.apple.quarantine /Applications/Tangent.app`.
+- **Windows** (x64): run the `-setup.exe` or the `.msi`. It isn't signed yet, so SmartScreen warns you. Click More info, then Run anyway.
+- **Linux** (x64): use the `.AppImage` (`chmod +x` it first), the `.deb` or the `.rpm`.
 
 ## First launch
 
-On first launch Tangent downloads its Python runtime, document tools and voice model, about 2 to 3 GB. Cancelling or retrying reuses what has already downloaded.
+A short setup shows you how Tangent works, lets you hear and pick a voice, and connects the AI that writes your videos. That is [Claude Code](https://code.claude.com) or [Codex](https://developers.openai.com/codex/cli): install one and log in with your own account. No API key is needed.
 
-[Claude Code](https://code.claude.com) must be installed and logged in. Tangent calls the `claude` command to write scripts and answer questions, so no API key is needed. A "Before you start" screen checks this.
+Meanwhile it downloads its tools, up to 1.5 GB, and the voice:
 
-Local models such as Ollama are not supported yet. A provider interface exists, but no local provider works end to end, so the app does not offer one.
+| Voice | Size | Runs on |
+| --- | --- | --- |
+| Caramel | 3.7 GB | Macs with Apple Silicon and 12 GB of memory or more |
+| NeuTTS Mini | 80 MB | everything else |
 
-Whether distributing an app that runs on a user's Claude Code login is permitted is still being checked against Anthropic's terms. See [docs/open-source.md](docs/open-source.md).
+If you cancel or lose the connection, it goes on where it stopped.
+
+Whether an app may run on a user's Claude Code login is still being checked against Anthropic's terms. See [docs/open-source.md](docs/open-source.md).
 
 ## How it works
 
 ```
 PDF / PPTX / DOCX / photo
   -> sections (Docling)
-  -> script written for speech (Claude Code)
+  -> a script written for speech (Claude Code or Codex)
   -> math and numbers made speakable, checked against the source
-  -> narration (Caramel-2 on Apple Silicon, NeuTTS Mini 1 elsewhere) and word-level timing
-  -> animated scenes from templates
-  -> player on one audio clock, with the tutor for your questions
+  -> narration on your computer (Caramel-2 or NeuTTS Mini 1), with the time of every word
+  -> chalk drawings that move with the words
+  -> the player, with quizzes and the tutor
 ```
 
-Scenes stream in, so playback starts once the first is ready. Saved videos replay without further model calls. Visuals such as arrays and trees are computed rather than drawn from memory, a side panel follows the source text, and questions are kept as threads. Reaction GIFs need a GIPHY key in Settings; without one they show as text cards.
+A video starts as soon as its first part is ready, and the rest is made while you watch. Saved videos play again without the AI.
 
-![Player](docs/readme/player.png)
-
-Tangent is a Tauri (Rust) app with a React and PixiJS front end and a Python sidecar run through `uv`. The animation engine is in `packages/motion`. Area notes are in [docs/areas](docs/areas/).
+Tangent is a [Tauri](https://tauri.app) app (Rust) with a React front end and a Python sidecar run through `uv`. The animation engine is in `packages/motion`. Notes on each part are in [docs/areas](docs/areas/).
 
 ## Privacy
 
-Parsing and narration run on your computer. Only the text the `claude` command needs to write a script or answer a question leaves it, through your own Claude account. No textbook or course material is included in this repository or the installers. Tangent stores no API keys; an optional GIPHY key is kept in a file readable only by your user.
+Reading your files and speaking happen on your computer. Only the text needed to write a script or answer a question leaves it, through your own Claude or OpenAI account. Tangent stores no API keys for them; an optional GIPHY key is kept in a file only you can read.
+
+If something breaks, Report a problem in the app shows you everything it would send, without file names, before you post it yourself.
+
+This repository and the installers contain no one's textbook. The only book text is a few short passages from OpenStax, used in tests under their [CC BY 4.0 licence](docs/eval-set.md).
 
 ## Development
 
-Requires [bun](https://bun.sh), [uv](https://docs.astral.sh/uv/), Rust, and a logged-in `claude`.
+You need [bun](https://bun.sh), [uv](https://docs.astral.sh/uv/), Rust, and `claude` or `codex` logged in.
 
 ```sh
 bun install
 bunx tauri dev
 ```
 
-Testing is described in [docs/testing-and-ci.md](docs/testing-and-ci.md). Releases:  [docs/release.md](docs/release.md). Project notes: [docs/README.md](docs/README.md).
-
-## Roadmap
-
-The first public beta is in progress. Planned for v2: MP4 export, a video editor, a usage meter and Klipy GIFs.
+[Testing](docs/testing-and-ci.md) · [Releasing](docs/release.md) · [All project notes](docs/README.md) · [Changelog](CHANGELOG.md)
 
 ## Credits
 

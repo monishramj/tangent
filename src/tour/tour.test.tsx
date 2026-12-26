@@ -45,23 +45,23 @@ it('the first steps: one at a time, crossed out when done, gone when hidden', ()
 const player = (ids: string[], onDone: () => void) => render(<main><header>{ids.map(id => <button key={id} data-tour={id} />)}</header><PlayerTour onDone={onDone} /></main>);
 it('each button says what it does; after the last one the video starts by itself', () => {
   vi.useFakeTimers(); const done = vi.fn();
-  player(['play', 'ask', 'captions'], done);
+  player(['ask', 'textbook', 'sections'], done);
   expect(screen.queryByRole('button', { name: 'Quiz' })).toBeNull(); // this video has none
-  for (const [id, count] of [['play', '1 of 3'], ['ask', '2 of 3'], ['ask', '2 of 3']]) {
+  for (const [id, count] of [['ask', '1 of 3'], ['textbook', '2 of 3'], ['textbook', '2 of 3']]) {
     const b = playerButtons.find(x => x.id === id)!;
     fireEvent.click(screen.getByRole('button', { name: b.name }));
     expect(screen.getByRole('heading').textContent).toBe(b.name);
     expect(screen.getByText(b.text)).toBeTruthy(); expect(screen.getByText(count)).toBeTruthy();
   }
   act(() => vi.advanceTimersByTime(LAST_MS * 2)); expect(done).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Captions' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sections' }));
   expect(screen.getByRole('button', { name: 'Start the video' })).toBeTruthy();
   act(() => vi.advanceTimersByTime(LAST_MS - 100)); expect(done).not.toHaveBeenCalled();
   act(() => vi.advanceTimersByTime(200)); expect(done).toHaveBeenCalledOnce();
 });
 
 it('Skip ends it at once', () => {
-  const done = vi.fn(); player(['play', 'ask'], done);
+  const done = vi.fn(); player(['ask', 'sections'], done);
   fireEvent.click(screen.getByRole('button', { name: 'Skip' })); expect(done).toHaveBeenCalledOnce();
 });
 

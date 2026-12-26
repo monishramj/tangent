@@ -12,7 +12,7 @@ Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump
 - Report a problem: in Settings, in the Help menu and where a video fails. You see everything that is sent, without file names, and post it on GitHub yourself.
 - Pick the voice that reads your videos, and who speaks in it: Caramel as a woman or a man, NeuTTS Mini as Caramel, Amelia or Oscar. In setup, and later in Settings, Voice, where you can also delete the files of a voice you don't use.
 - First steps for someone new: a short list in the sidebar, from adding a book to answering a question.
-- Your first video waits while you try its buttons: press each one to see what it does, or skip. Settings, How it works, explains them all and can show both again.
+- Your first video waits while you try the buttons at its top: press each one to see what it does, or skip. Settings, How it works, explains them too and can show both again.
 
 ### Changed
 - The library, PDFs, video pictures, player and tutor show chalk outlines that draw themselves, or a chalk ring, while they load, instead of an empty space.
