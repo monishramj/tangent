@@ -26,6 +26,6 @@ Questions to answer from those pages, not from this repo:
 
 ## Git history
 
-The statistics chapter, the course-page screenshots and the notes that quoted course PDFs were taken out of every branch and tag on 2026-12-25, on the owner's decision, so all commit ids changed that day. A clone from before then still has them: clone again instead of pushing from it.
+The statistics chapter, the course-page screenshots and the notes that quoted course PDFs were taken out of every branch and tag on 2026-12-25, on the owner's decision, so all commit ids changed that day. They changed once more on 2026-12-26, when the owner's private email address was replaced in every commit. A clone from before then still has them: clone again instead of pushing from it.
 
 The scripts under `spikes/pdf/` that quoted course PDFs, and the formulas copied from a course chapter into a test and a note, were removed on 2026-12-25. Every text in the history was then compared with the owner's books (runs of 9 words): only the fixture above and those quotes matched.

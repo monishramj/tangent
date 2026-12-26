@@ -2,7 +2,7 @@
 
 All notable changes are documented here, following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump commits `009e699` and `4d0921d` because their tags do not exist. v0.1.3 was built locally, not published.
+Historical seed: v0.1.2 is tagged; v0.1.1 and v0.1.3 are taken from version-bump commits `870e297` and `3214374` because their tags do not exist. v0.1.3 was built locally, not published.
 
 ## [Unreleased]
 
@@ -156,7 +156,7 @@ First public beta for macOS, Windows and Linux.
 ### Added
 - Personal macOS releases with signed Tauri updater artifacts and in-app update checks.
 
-[Unreleased]: https://github.com/monishramj/tangent/compare/4d0921d...HEAD
-[0.1.3]: https://github.com/monishramj/tangent/compare/v0.1.2...4d0921d
-[0.1.2]: https://github.com/monishramj/tangent/compare/009e699...v0.1.2
-[0.1.1]: https://github.com/monishramj/tangent/commit/009e699
+[Unreleased]: https://github.com/monishramj/tangent/compare/3214374...HEAD
+[0.1.3]: https://github.com/monishramj/tangent/compare/v0.1.2...3214374
+[0.1.2]: https://github.com/monishramj/tangent/compare/870e297...v0.1.2
+[0.1.1]: https://github.com/monishramj/tangent/commit/870e297
