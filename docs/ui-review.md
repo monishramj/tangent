@@ -1,6 +1,6 @@
 # Tangent UI review
 
-Reviewed 2026-11-13 at `793975d`, on `monishramj/ui-review`. Recommendations only; no application changes.
+Reviewed 2026-11-13 at `bb22993`, on `monishramj/ui-review`. Recommendations only; no application changes.
 
 Tangent already has a coherent black-and-white palette, strong video artwork, restrained copy, and a useful sources-first model. The main polish gap is the shell: large editorial headings, a decorative bookshelf, repeated page headers, floating glass, and hidden navigation make a working study library feel like a product landing page. The highest-value change is a compact, persistent desktop shell around the existing content—not another visual-effects pass.
 

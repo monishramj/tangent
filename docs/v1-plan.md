@@ -53,7 +53,7 @@ Updated 2026-11-15. Nothing below is started until Monish says go.
 
 ## Phase 1: Foundations
 
-1. **Commit leftover work on main.** Done (`03d2fab`).
+1. **Commit leftover work on main.** Done (`8898ecd`).
 
 2. **Slim CLAUDE.md** (Sonnet)
    CLAUDE.md is 92 KB and every worker reads all of it. Cut it to about 8 KB: rules, architecture, current state,

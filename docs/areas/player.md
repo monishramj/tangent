@@ -88,7 +88,7 @@ Visuals are scheduled *to* the audio, never the reverse.
   Evidence: real audio-clock frame + follow scroll regression; 96 tests in PlayerScreen, Textbook, SourceFollow, SidePanel, App, App.generation and SourceView; TypeScript passes. Playback clock and Textbook follow logic unchanged.
   Not verified: native WKWebView playback with a stationary cursor.
 
-- 2026-11-16 **Open issue: installed-build silence remains unexplained.** The owner heard no audio from `/Applications/Tangent.app` at `b9daaed` (ad-hoc, no hardened runtime), but confirmed audible old-bundle playback in instrumented current-v1 (`d86644f`) dev and release builds.
+- 2026-11-16 **Open issue: installed-build silence remains unexplained.** The owner heard no audio from `/Applications/Tangent.app` at `d22e6b7` (ad-hoc, no hardened runtime), but confirmed audible old-bundle playback in instrumented current-v1 (`2b50204`) dev and release builds.
   Native measurements for `vmwh7y0mfvjpz4` scene 1: running 48 kHz context; 1,176,000 decoded mono frames; peak 0.720925; direct two-channel destination routing; live analyser peak 0.428199; no CSP/decode errors.
   Old/new-runtime saved WAVs are 24 kHz mono PCM16, peaks 0.720367/0.670654 and RMS 0.115406/0.109868; both runtime environments have matching TTS/audio package versions and identical `tts.py`. No new synthesis was run.
   Player clock files and CSP/asset scope are unchanged since v0.1.3; release uses BufferClock, not the HTMLAudio fallback, and its signature has `flags=0x2` with no entitlements. Updater signing failed for the absent private key after the app bundle built.

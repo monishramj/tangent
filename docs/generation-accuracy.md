@@ -164,7 +164,7 @@ unsupported, and script generation time (recorded wall time of the model calls).
 
 | | Sections | Beats | Beats with unsupported number | Judge: unsupported beats | Mean script time | Retries |
 |---|---|---|---|---|---|---|
-| Before (prompt + checks at `ccc9655`) | 5 | 39 | 0 (1 before the derived-arithmetic rule) | **2 (5.1%)** | 8.5 s | 0 |
+| Before (prompt + checks at `cfb6b49`) | 5 | 39 | 0 (1 before the derived-arithmetic rule) | **2 (5.1%)** | 8.5 s | 0 |
 | After (this change) | 5 | 35 | 0 | **0 (0%)** | 8.7 s | 1 (malformed JSON, full regen) |
 
 - The two "before" beats the judge flagged were an overstatement ("Real moral arguments **never** arrive tidy" where
