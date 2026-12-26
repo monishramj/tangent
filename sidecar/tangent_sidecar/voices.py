@@ -386,7 +386,8 @@ class Caramel:
         self.known = measured()
 
     def text(self, text, pauses):
-        """Its own pause marks, which it breathes on rather than reads."""
+        """Its own pause marks, which it breathes on rather than reads. With a capital, "Tangent" gets a hard g."""
+        text = text.replace("Tangent", "Tanjent")
         return " ".join(w + (" <p:200>" if i in pauses else "") for i, w in enumerate(text.split()))
 
     def _speed(self, text):
