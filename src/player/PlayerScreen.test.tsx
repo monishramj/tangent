@@ -968,8 +968,8 @@ it("the first video waits until its buttons are explained, or skipped", async ()
   fireEvent.keyDown(window, { key: " ", code: "Space" }); fireEvent.keyDown(window, { key: "a" });
   expect(s.audios.every(a => !a.play.mock.calls.length)).toBe(true);
   expect(screen.queryByLabelText("Ask about this moment")).toBeNull();
-  // Every button it explains is really there.
-  for (const name of ["Play and pause", "Ask a question", "Sections", "Captions", "Playback settings"]) expect(within(tour).getByRole("button", { name })).toBeTruthy();
+  // Every button it explains is really there; the ones that explain themselves are left out.
+  expect(within(tour).getAllByRole("button").map(b => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Skip", "Ask a question", "Sections"]);
   await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
   expect(screen.queryByRole("dialog", { name: "What the buttons do" })).toBeNull();
   expect(s.audios.some(a => a.play.mock.calls.length)).toBe(true);

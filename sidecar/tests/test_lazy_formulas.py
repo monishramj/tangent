@@ -79,13 +79,13 @@ def test_recorded_formula_decodes():
         else:
             assert fidelity == "fallback", (n, reasons)
         if n == "11":
-            assert "numbers" in reasons and "0.8413" in replacement and "0.813" not in replacement
+            assert "numbers" in reasons and "0.9332" in replacement and "0.932 " not in replacement
         if n == "22":
             assert "symbols" in reasons and r"\bar" in replacement
         if n == "28":
             assert "malformed LaTeX" in reasons
         if n in {"3", "4"}:
-            assert "6 4" not in replacement and "64" in replacement
+            assert "8 1" not in replacement and "81" in replacement
 
 
 def test_formula_fidelity_cases():

@@ -43,6 +43,8 @@ Visuals are scheduled *to* the audio, never the reverse.
 - `Stage` keeps one Pixi app across scenes. `Player` smooths the coarse `currentTime` between updates (capped at 0.25 s) but ends scenes on the raw clock.
 
 ## Log
+- 2026-12-25 The tour leaves out play, captions and settings, which explain themselves (Monish): only Quiz, Ask, Textbook and Sections are ringed, and Settings lists the same four.
+  Evidence: `tour.test.tsx`, `PlayerScreen.test.tsx`; photographed in Chromium at 1280×800.
 - 2026-12-25 `tour/PlayerTour.tsx` lies over the first video, which doesn't start until every button was pressed once, Skip or Escape. It measures the real buttons by `data-tour`, so a new button only needs that attribute and a line in `tour/buttons.ts`. The rest of the player is `inert` and its shortcuts are off meanwhile; the window buttons stay usable.
   Evidence: `tour.test.tsx`, `PlayerScreen.test.tsx`; photographed in Chromium and WebKit, 1280×800 and 760×520. Not verified: the real app's window.
 - 2026-12-25 The player uses the shared chalk ring before the first picture and when a seek waits. PDF and text panels, chat and tutor replies have chalk outlines while their contents load.

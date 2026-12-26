@@ -24,18 +24,18 @@ A geometric match is not evidence of accurate transcription. The 10 purposive ex
 
 IDs identify actual pending formula regions. Source expressions below are manually transcribed from the rendered original pages; decoder output is copied verbatim, including whitespace between digits. Ordinary TeX math whitespace is harmless. These examples deliberately cover simple fractions, a long equation, prose-containing crops, a multiline equation, notation and checkmarks; they are not a random accuracy sample.
 
-| ID / original page | What the source shows (LaTeX) | Actual decoded LaTeX | Judgment |
-| --- | --- | --- | --- |
-| 1 / 33 | `\sigma_{\bar X}=8/\sqrt{16}=8/4=2\ \mathrm{ms}` | `\sigma _ { \bar { X } } = \frac { 8 } { \sqrt { 1 6 } } = \frac { 8 } { 4 } = 2 \ m s` | Right. |
-| 3 / 33 | `\mathrm{SE}_{old}/\mathrm{SE}_{new}=(\sigma/\sqrt{n_{old}})/(\sigma/\sqrt{n_{new}})=\sqrt{n_{new}/n_{old}}=\sqrt{64/16}=2` | `\text {In general} \colon \frac { \text {SE} _ { o l d } } { \text {SE} _ { n e w } } = \frac { \sigma / \sqrt { n _ { o l d } } } { \sigma / \sqrt { n _ { n o w } } } = \sqrt { \frac { n _ { n o w } } { n _ { o l d } } } = \sqrt { \frac { 6 4 } { 1 6 } } = 2 .` | Wrong: reads new as now in two subscripts. |
-| 4 / 33 | `\text{We need }\sigma/\sqrt n\le1,\text{ which gives }\sqrt n\ge\sigma=8,\text{ so }n\ge64.` | `\ W \text { need } \frac { \sigma } { \sqrt { n } } \leq 1 , \text { which gives } \sqrt { n } \geq \sigma = 8 , \text { so } n \geq 6 4 .` | Wrong prose: "We need" becomes "W need" (`\ ` is a TeX space); the inequality itself is right. |
-| 8 / 39 | `3=20/\sqrt n\Rightarrow\sqrt n=20/3\Rightarrow n=(20/3)^2=400/9=44.44` | `3 = \frac { 2 0 } { \sqrt { n } } \, \Longrightarrow \, \sqrt { n } = \frac { 2 0 } { 3 } \, \Longrightarrow \, n = \left ( \frac { 2 0 } { 3 } \right ) ^ { 2 } = \frac { 4 0 0 } { 9 } = 4 4 . 4 4` | Right. |
-| 11 / 43 | `P(X>35)=P(Z>(35-32)/3)=P(Z>1.00)=1-0.8413=0.1587` | `P ( X > 3 5 ) = P \left ( Z > \frac { 3 5 - 3 2 } { 3 } \right ) = P ( Z > 1 . 0 0 ) = 1 - 0 . 8 1 3 = 0 . 1 5 8 7` | Wrong: 0.8413 becomes 0.813, contradicting the retained answer. |
-| 14 / 43 | `P(\bar X>33)=P(Z>(33-32)/0.866)=P(Z>1.15)=1-\Phi(1.15)=1-0.8749=0.1251` | `P ( \bar { X } > 3 3 ) & = P \left ( Z > \frac { 3 3 - 3 2 } { 0 . 8 6 6 } \right ) = P ( Z > 1 . 1 5 ) \\ & = 1 - \Phi ( 1 . 1 5 ) = 1 - 0 . 8 7 4 9 = 0 . 1 2 5 1` | Math right; raw alignment markers `&` and `\\` have no enclosing aligned environment when production wraps this in `$$`. |
-| 18 / 58 | `P(\bar X>52)\approx P(Z>(52-50)/2)=P(Z>1.00)=1-0.8413=0.1587` | `P ( \bar { X } > 5 2 ) \approx P \left ( Z > \frac { 5 2 - 5 0 } { 2 } \right ) = P ( Z > 1 . 0 0 ) = 1 - 0 . 8 4 1 3 = 0 . 1 5 8 7` | Right. |
-| 22 / 58 | `\sigma_{\bar X}=8/\sqrt{256}=0.5\ \mathrm g` | `\sigma _ { X } = \frac { 8 } { \sqrt { 2 5 6 } } = 0 . 5 \, g` | Wrong: drops the bar on X, changing the standard-error notation. |
-| 25 / 83 | `\mu=np=90,\quad\sigma^2=np(1-p)=200(0.45)(0.55)=49.5;\quad X\overset{approx}{\sim}N(90,49.5),\quad\sigma=\sqrt{49.5}=7.04` | `\mu = n p = 9 0 , \quad \sigma ^ { 2 } = n p ( 1 - p ) = 2 0 0 ( 0 . 4 5 ) ( 0 . 5 5 ) = 4 9 . 5 \\ \\ X ^ { \text {approx} } \sim N ( 9 0 , 4 9 . 5 ) , \quad \text {with } \sigma = \sqrt { 4 9 . 5 } = 7 . 0 4` | Math right: the detected crop merges two display lines; approx is placed above X rather than above the relation. |
-| 28 / 83 | `\bullet\ n(1-p)=500(0.98)=490\ge10\quad\checkmark` | `\bullet \ n ( 1 - p ) = 5 0 0 ( 0 . 9 8 ) = 4 9 0 \geq 1 0 \, \sqrt { \ }` | Wrong: the checkmark becomes an empty square-root expression. |
+| ID / original page | Judgment |
+| --- | --- |
+| 1 / 33 | Right. |
+| 3 / 33 | Wrong: reads new as now in two subscripts. |
+| 4 / 33 | Wrong prose: "We need" becomes "W need" (`\ ` is a TeX space); the inequality itself is right. |
+| 8 / 39 | Right. |
+| 11 / 43 | Wrong: 0.8413 becomes 0.813, contradicting the retained answer. |
+| 14 / 43 | Math right; raw alignment markers `&` and `\\` have no enclosing aligned environment when production wraps this in `$$`. |
+| 18 / 58 | Right. |
+| 22 / 58 | Wrong: drops the bar on X, changing the standard-error notation. |
+| 25 / 83 | Math right: the detected crop merges two display lines; approx is placed above X rather than above the relation. |
+| 28 / 83 | Wrong: the checkmark becomes an empty square-root expression. |
 
 ## Separate follow-up proposed
 

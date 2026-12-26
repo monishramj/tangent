@@ -28,4 +28,4 @@ Questions to answer from those pages, not from this repo:
 
 `sidecar/tests/fixtures/stat350_ch5_ir.json` and the course-page screenshots listed in the packaging log were removed from the tree with `git rm`. They are still in older commits. Rewriting history to purge them is an owner decision (plan step 24, “Before release”). Do not force-push that rewrite without an explicit yes.
 
-Spike scripts under `spikes/pdf/` still contain short benchmark notes that quote course PDFs. Those files are code, not the PDFs. Deleting or rewriting the notes is the same owner decision.
+The scripts under `spikes/pdf/` that quoted course PDFs, and the formulas copied from a course chapter into a test and a note, were removed on 2026-12-25. Every text in the history was then compared with the owner's books (runs of 9 words): only the fixture above and those quotes matched.
